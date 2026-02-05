@@ -1543,3 +1543,7 @@ class VectorType(_CassandraType):
     @classmethod
     def cql_parameterized_type(cls):
         return "%s<%s, %s>" % (cls.typename, cls.subtype.cql_parameterized_type(), cls.vector_size)
+
+
+# Lets the Cython decoder detect an overridden or patched deserialize()
+_stock_vector_deserialize = VectorType.deserialize.__func__

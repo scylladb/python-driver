@@ -181,6 +181,56 @@ cdef class DesVarcharType(DesUTF8Type):
     pass
 
 
+#--------------------------------------------------------------------------
+# Vector deserialization
+
+# Exact classes only: a subclass may override deserialize(), and other subtypes
+# (e.g. smallint) have vint-prefixed elements.
+cdef tuple _bulk_vector_subtypes = (
+    cqltypes.FloatType, cqltypes.DoubleType, cqltypes.Int32Type, cqltypes.LongType)
+
+
+cdef list _unpack_vector(Buffer *buf, Py_ssize_t vector_size, num_t *dummy=NULL):
+    cdef Py_ssize_t i
+    cdef Buffer elem_buf
+    cdef list result = [None] * vector_size
+
+    for i in range(vector_size):
+        slice_buffer(buf, &elem_buf, i * sizeof(num_t), sizeof(num_t))
+        result[i] = unpack_num[num_t](&elem_buf)
+
+    return result
+
+
+cdef class DesVectorType(Deserializer):
+    """Decode vectors of fixed-size numbers without a Python call per element"""
+
+    cdef object subtype
+    cdef Py_ssize_t vector_size
+
+    def __init__(self, cqltype):
+        super().__init__(cqltype)
+        self.subtype = cqltype.subtype
+        self.vector_size = cqltype.vector_size
+
+    cdef deserialize(self, Buffer *buf, int protocol_version):
+        if self.subtype is cqltypes.FloatType:
+            if buf.size == self.vector_size * <Py_ssize_t>sizeof(float):
+                return _unpack_vector[float](buf, self.vector_size)
+        elif self.subtype is cqltypes.DoubleType:
+            if buf.size == self.vector_size * <Py_ssize_t>sizeof(double):
+                return _unpack_vector[double](buf, self.vector_size)
+        elif self.subtype is cqltypes.Int32Type:
+            if buf.size == self.vector_size * <Py_ssize_t>sizeof(int32_t):
+                return _unpack_vector[int32_t](buf, self.vector_size)
+        elif self.subtype is cqltypes.LongType:
+            if buf.size == self.vector_size * <Py_ssize_t>sizeof(int64_t):
+                return _unpack_vector[int64_t](buf, self.vector_size)
+
+        # Wrong size: let the Python decoder raise its usual error
+        return self.cqltype.deserialize(to_bytes(buf), protocol_version)
+
+
 cdef class _DesParameterizedType(Deserializer):
 
     cdef object subtypes
@@ -478,6 +528,9 @@ cpdef Deserializer find_deserializer(cqltype):
         cls = DesReversedType
     elif issubclass(cqltype, cqltypes.FrozenType):
         cls = DesFrozenType
+    elif (issubclass(cqltype, cqltypes.VectorType) and cqltype.subtype in _bulk_vector_subtypes
+          and getattr(cqltype.deserialize, '__func__', None) is cqltypes._stock_vector_deserialize):
+        cls = DesVectorType
     else:
         cls = GenericDeserializer
 

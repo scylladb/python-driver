@@ -17,7 +17,11 @@ import unittest
 
 import pytest
 
-from cassandra.cqltypes import Int32Type, ListType, MapType, SetType, int32_pack
+from cassandra import DriverException, cqltypes
+from cassandra.cqltypes import (
+    DoubleType, FloatType, Int32Type, ListType, LongType, MapType, SetType,
+    ShortType, UTF8Type, VectorType, int32_pack
+)
 from cassandra.cython_deps import HAVE_CYTHON
 from cassandra.protocol import ProtocolHandler, ResultMessage, RESULT_KIND_ROWS
 from tests.unit.cython.utils import cyimport, cythontest
@@ -70,6 +74,14 @@ def test_cython_collection_with_null_element(collection_type, items):
 
 
 @cythontest
+def test_cython_collection_with_oversized_element_length():
+    # offset + length overflows a 32-bit int, which must not bypass the bounds check
+    encoded = int32_pack(1) + int32_pack(2 ** 31 - 1) + int32_pack(42)
+    with pytest.raises(DriverException, match="Buffer slice out of bounds"):
+        decode_cython_collection(ListType.apply_parameters([Int32Type]), encoded)
+
+
+@cythontest
 @pytest.mark.parametrize("entries", [
     [(None, 42)],
     [(42, None)],
@@ -90,3 +102,63 @@ def test_cython_map_with_null_entry(entries):
         None if key is None else int32_pack(key): index
         for index, (key, _) in enumerate(entries)
     }
+
+
+@cythontest
+@pytest.mark.parametrize("size", [1, 3, 64])
+@pytest.mark.parametrize("subtype, start", [
+    (FloatType, -1.5), (DoubleType, -1e300), (Int32Type, -2 ** 31), (LongType, -2 ** 63),
+])
+def test_cython_numeric_vector(subtype, start, size):
+    from cassandra.deserializers import find_deserializer
+    vector = VectorType.apply_parameters([subtype, size], None)
+    assert type(find_deserializer(vector)).__name__ == "DesVectorType"
+    items = [start + i for i in range(size)]
+    encoded = vector.serialize(items, 4)
+    assert decode_cython_collection(vector, encoded) == items
+    for malformed in (encoded[:-1], encoded + b"\x00"):
+        with pytest.raises(DriverException, match="to have serialized size"):
+            decode_cython_collection(vector, malformed)
+
+
+class _NegatedInt32Type(Int32Type):
+    @staticmethod
+    def deserialize(byts, protocol_version):
+        return -Int32Type.deserialize(byts, protocol_version)
+
+
+@cythontest
+@pytest.mark.parametrize("subtype, items, expected", [
+    (ShortType, [1, -2], [1, -2]),  # vint-prefixed elements
+    (UTF8Type, ["ab", "cde"], ["ab", "cde"]),
+    (_NegatedInt32Type, [1, -2], [-1, 2]),
+])
+def test_cython_vector_without_bulk_decoder(subtype, items, expected):
+    vector = VectorType.apply_parameters([subtype, len(items)], None)
+    assert decode_cython_collection(vector, vector.serialize(items, 4)) == expected
+
+
+@cythontest
+def test_cython_vector_subclass_overriding_deserialize(monkeypatch):
+    # Defining a CassandraType registers it by name; restore the registry afterwards.
+    monkeypatch.setattr(cqltypes, "_casstypes", dict(cqltypes._casstypes))
+
+    class TupleVectorType(VectorType):
+        @classmethod
+        def deserialize(cls, byts, protocol_version):
+            return tuple(super().deserialize(byts, protocol_version))
+
+    vector = TupleVectorType.apply_parameters([Int32Type, 2], None)
+    assert decode_cython_collection(vector, vector.serialize([1, -2], 4)) == (1, -2)
+
+
+@cythontest
+@pytest.mark.parametrize("patch", [
+    classmethod(lambda cls, byts, protocol_version: "patched"),
+    staticmethod(lambda byts, protocol_version: "patched"),
+])
+def test_cython_vector_honours_patched_deserialize(monkeypatch, patch):
+    vector = VectorType.apply_parameters([Int32Type, 2], None)
+    encoded = vector.serialize([1, -2], 4)
+    monkeypatch.setattr(VectorType, "deserialize", patch)
+    assert decode_cython_collection(vector, encoded) == "patched"
