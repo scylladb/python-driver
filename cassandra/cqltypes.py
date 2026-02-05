@@ -1481,6 +1481,16 @@ class VectorType(_CassandraType):
     typename = 'vector'
     vector_size = 0
     subtype = None
+    _vector_struct = None  # struct.Struct for the whole vector, if it has a bulk codec
+    # Exact classes only: a subclass may override serialize/deserialize.
+    # smallint/tinyint are missing because their vector elements are vint-framed.
+    _struct_formats = {FloatType: 'f', DoubleType: 'd', Int32Type: 'i', LongType: 'q'}
+
+    def __init_subclass__(cls, **kwargs):
+        # Per class, so that a subclass never inherits a codec for other parameters.
+        super().__init_subclass__(**kwargs)
+        fmt = cls._struct_formats.get(cls.subtype)
+        cls._vector_struct = struct.Struct('>%d%s' % (cls.vector_size, fmt)) if fmt else None
 
     @classmethod
     def serial_size(cls):
@@ -1503,25 +1513,54 @@ class VectorType(_CassandraType):
                 raise ValueError(
                     "Expected vector of type {0} and dimension {1} to have serialized size {2}; observed serialized size of {3} instead"\
                     .format(cls.subtype.typename, cls.vector_size, expected_byte_size, len(byts)))
-            indexes = (serialized_size * x for x in range(0, cls.vector_size))
-            return [cls.subtype.deserialize(byts[idx:idx + serialized_size], protocol_version) for idx in indexes]
 
+            # Bulk deserialization for common numeric types via a cached struct.Struct
+            if cls._vector_struct is not None:
+                return list(cls._vector_struct.unpack(byts))
+            # Fallback: element-by-element deserialization for other fixed-size types
+            result = [None] * cls.vector_size
+            subtype_deserialize = cls.subtype.deserialize
+            offset = 0
+            for i in range(cls.vector_size):
+                result[i] = subtype_deserialize(byts[offset:offset + serialized_size], protocol_version)
+                offset += serialized_size
+            return result
+
+        # Variable-size subtype path
+        result = [None] * cls.vector_size
         idx = 0
-        rv = []
-        while (len(rv) < cls.vector_size):
+        byts_len = len(byts)
+        subtype_deserialize = cls.subtype.deserialize
+
+        for i in range(cls.vector_size):
+            if idx >= byts_len:
+                raise ValueError("Error reading additional data during vector deserialization after successfully adding {} elements"
+                    .format(i))
+
             try:
                 size, bytes_read = uvint_unpack(byts[idx:])
-                idx += bytes_read
-                rv.append(cls.subtype.deserialize(byts[idx:idx + size], protocol_version))
-                idx += size
-            except:
-                raise ValueError("Error reading additional data during vector deserialization after successfully adding {} elements"\
-                .format(len(rv)))
+            except IndexError:
+                raise ValueError("Error reading additional data during vector deserialization after successfully adding {} elements"
+                    .format(i))
 
-        # If we have any additional data in the serialized vector treat that as an error as well
-        if idx < len(byts):
+            idx += bytes_read
+
+            if idx + size > byts_len:
+                raise ValueError("Error reading additional data during vector deserialization after successfully adding {} elements"
+                    .format(i))
+
+            try:
+                result[i] = subtype_deserialize(byts[idx:idx + size], protocol_version)
+            except Exception as e:
+                raise ValueError("Error deserializing element {} during vector deserialization after successfully adding {} elements"
+                    .format(i, i)) from e
+            idx += size
+
+        # Check for additional data
+        if idx < byts_len:
             raise ValueError("Additional bytes remaining after vector deserialization completed")
-        return rv
+
+        return result
 
     @classmethod
     def serialize(cls, v, protocol_version):
@@ -1532,6 +1571,9 @@ class VectorType(_CassandraType):
                 .format(cls.vector_size, cls.subtype.typename, v_length))
 
         serialized_size = cls.subtype.serial_size()
+        # Bulk serialization for known numeric types (symmetric with struct.unpack in deserialize)
+        if cls._vector_struct is not None and serialized_size is not None:
+            return cls._vector_struct.pack(*v)
         buf = io.BytesIO()
         for item in v:
             item_bytes = cls.subtype.serialize(item, protocol_version)
