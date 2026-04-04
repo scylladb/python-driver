@@ -1030,21 +1030,64 @@ class BatchMessage(_MessageType):
         self.tablet_version_block = tablet_version_block
 
     def send_body(self, f, protocol_version, protocol_features=None):
-        write_byte(f, self.batch_type.value)
-        write_short(f, len(self.queries))
+        # Join small fields into few f.write() calls; large values are written
+        # directly and the buffer is flushed at the shared byte thresholds.
+        _i32 = int32_pack
+        _u16 = uint16_pack
+        _u8 = uint8_pack
+        parts = [_u8(self.batch_type.value), _u16(len(self.queries))]
+        _p = parts.append
+        buffered = 3  # bytes in parts (batch type + count so far)
         for prepared, string_or_query_id, params in self.queries:
             if not prepared:
-                write_byte(f, 0)
-                write_longstring(f, string_or_query_id)
+                _p(_u8(0))
+                if isinstance(string_or_query_id, str):
+                    string_or_query_id = string_or_query_id.encode('utf8')
+                n = len(string_or_query_id)
+                _p(_i32(n))
+                if n >= _WRITE_QUERY_PARAMS_DIRECT_THRESHOLD:
+                    f.write(b"".join(parts))
+                    f.write(string_or_query_id)
+                    parts.clear()
+                    buffered = 0
+                else:
+                    _p(string_or_query_id)
+                    buffered += 5 + n
             else:
-                write_byte(f, 1)
-                write_short(f, len(string_or_query_id))
-                f.write(string_or_query_id)
-            write_short(f, len(params))
+                _p(_u8(1))
+                _p(_u16(len(string_or_query_id)))
+                _p(string_or_query_id)
+                buffered += 3 + len(string_or_query_id)
+            _p(_u16(len(params)))
+            buffered += 2
             for param in params:
-                write_value(f, param)
+                # bytes first: one class check skips the None/UNSET tests per param
+                if param.__class__ is not bytes and (
+                        param is None or param is _UNSET_VALUE):
+                    _p(_i32(-1) if param is None else _i32(-2))
+                    buffered += 4
+                else:
+                    n = len(param)
+                    _p(_i32(n))
+                    if n >= _WRITE_QUERY_PARAMS_DIRECT_THRESHOLD:
+                        # large values are written as-is, never copied into the join
+                        f.write(b"".join(parts))
+                        f.write(param)
+                        parts.clear()
+                        buffered = 0
+                        continue
+                    _p(param)
+                    buffered += 4 + n
+                if buffered >= _WRITE_QUERY_PARAMS_FLUSH_THRESHOLD:
+                    f.write(b"".join(parts))
+                    parts.clear()
+                    buffered = 0
+            if buffered >= _WRITE_QUERY_PARAMS_FLUSH_THRESHOLD:
+                f.write(b"".join(parts))
+                parts.clear()
+                buffered = 0
 
-        write_consistency_level(f, self.consistency_level)
+        _p(_u16(self.consistency_level))
         flags = 0
         if self.serial_consistency_level:
             flags |= _WITH_SERIAL_CONSISTENCY_FLAG
@@ -1058,26 +1101,32 @@ class BatchMessage(_MessageType):
                     "Keyspaces may only be set on queries with protocol version "
                     "5 or higher. Consider setting Cluster.protocol_version to 5.")
         if ProtocolVersion.uses_int_query_flags(protocol_version):
-            write_int(f, flags)
+            _p(_i32(flags))
         else:
-            write_byte(f, flags)
+            _p(_u8(flags))
 
         if self.serial_consistency_level:
-            write_consistency_level(f, self.serial_consistency_level)
+            _p(_u16(self.serial_consistency_level))
         if self.timestamp is not None:
-            write_long(f, self.timestamp)
+            _p(uint64_pack(self.timestamp))
 
         if ProtocolVersion.uses_keyspace_flag(protocol_version):
             if self.keyspace is not None:
-                write_string(f, self.keyspace)
+                ks = self.keyspace
+                if isinstance(ks, str):
+                    ks = ks.encode('utf8')
+                _p(_u16(len(ks)))
+                _p(ks)
 
         if protocol_features is not None and protocol_features.tablets_routing_v2:
             # A V2 connection makes the server read a routing hint at the end of
             # every BATCH, so always write one: the index of the statement the
             # batch is routed by, then the tablet_version_block for its tablet.
             # The server ignores the block when there is no routing statement.
-            write_short(f, self.routing_statement_index)
-            write_byte(f, self.tablet_version_block if self.tablet_version_block is not None else 0)
+            _p(_u16(self.routing_statement_index))
+            _p(_u8(self.tablet_version_block if self.tablet_version_block is not None else 0))
+
+        f.write(b"".join(parts))
 
 
 known_event_types = frozenset((
