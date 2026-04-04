@@ -13,6 +13,7 @@
 # limitations under the License.
 
 import io
+import itertools
 import struct
 import unittest
 
@@ -25,10 +26,11 @@ from cassandra.protocol import (
     BatchMessage, StartupMessage, OptionsMessage, RegisterMessage,
     AuthResponseMessage, ProtocolHandler, _MessageType,
     ResultMessage, RESULT_KIND_ROWS,
-    _UNSET_VALUE, write_value, write_string, write_longstring,
-    write_consistency_level, write_byte, write_uint,
+    _UNSET_VALUE, write_value, write_byte, write_short, write_longstring,
+    write_consistency_level, write_int, write_long, write_string, write_uint,
     _VALUES_FLAG, _WRITE_QUERY_PARAMS_DIRECT_THRESHOLD,
     _WRITE_QUERY_PARAMS_FLUSH_THRESHOLD,
+    _WITH_SERIAL_CONSISTENCY_FLAG, _PROTOCOL_TIMESTAMP_FLAG, _WITH_KEYSPACE_FLAG
 )
 from cassandra.protocol_features import ProtocolFeatures
 from cassandra.query import BatchType
@@ -421,28 +423,37 @@ class MessageTest(unittest.TestCase):
 
     def test_batch_message_with_keyspace(self):
         self.maxDiff = None
-        io = Mock(name='io')
+        buf = io.BytesIO()
         batch = BatchMessage(
             batch_type=BatchType.LOGGED,
-            queries=((False, 'stmt a', ('param a',)),
-                     (False, 'stmt b', ('param b',)),
-                     (False, 'stmt c', ('param c',))
+            queries=((False, 'stmt a', (b'param a',)),
+                     (False, 'stmt b', (b'param b',)),
+                     (False, 'stmt c', (b'param c',))
                      ),
             consistency_level=3,
             keyspace='ks'
         )
-        batch.send_body(io, protocol_version=5)
-        self._check_calls(io,
-            ((b'\x00',), (b'\x00\x03',), (b'\x00',),
-             (b'\x00\x00\x00\x06',), (b'stmt a',),
-             (b'\x00\x01',), (b'\x00\x00\x00\x07',), ('param a',),
-             (b'\x00',), (b'\x00\x00\x00\x06',), (b'stmt b',),
-             (b'\x00\x01',), (b'\x00\x00\x00\x07',), ('param b',),
-             (b'\x00',), (b'\x00\x00\x00\x06',), (b'stmt c',),
-             (b'\x00\x01',), (b'\x00\x00\x00\x07',), ('param c',),
-             (b'\x00\x03',),
-             (b'\x00\x00\x00\x80',), (b'\x00\x02',), (b'ks',))
+        batch.send_body(buf, protocol_version=5)
+        expected = (
+            b'\x00'              # batch type LOGGED
+            b'\x00\x03'         # 3 queries
+            b'\x00'              # not prepared
+            b'\x00\x00\x00\x06' b'stmt a'  # longstring 'stmt a'
+            b'\x00\x01'         # 1 param
+            b'\x00\x00\x00\x07' b'param a'  # write_value 'param a'
+            b'\x00'              # not prepared
+            b'\x00\x00\x00\x06' b'stmt b'
+            b'\x00\x01'
+            b'\x00\x00\x00\x07' b'param b'
+            b'\x00'
+            b'\x00\x00\x00\x06' b'stmt c'
+            b'\x00\x01'
+            b'\x00\x00\x00\x07' b'param c'
+            b'\x00\x03'         # consistency level
+            b'\x00\x00\x00\x80'  # flags (keyspace)
+            b'\x00\x02' b'ks'   # keyspace
         )
+        self.assertEqual(buf.getvalue(), expected)
 
 
 class ProtocolFeaturesPlumbingTest(unittest.TestCase):
@@ -984,3 +995,298 @@ class WriteQueryParamsBufferAccumulationTest(unittest.TestCase):
                 len(chunk),
                 _WRITE_QUERY_PARAMS_FLUSH_THRESHOLD
                 + 4 + _WRITE_QUERY_PARAMS_DIRECT_THRESHOLD - 1)
+
+    # -- BatchMessage buffer accumulation tests ---------------------------
+
+    @staticmethod
+    def _batch_msg_bytes(queries, protocol_version=4, **kwargs):
+        """Serialize a BatchMessage and return the raw bytes."""
+        msg = BatchMessage(batch_type=BatchType.LOGGED, queries=queries,
+                           consistency_level=1, **kwargs)
+        buf = io.BytesIO()
+        msg.send_body(buf, protocol_version)
+        return buf.getvalue()
+
+    def test_batch_prepared_queries_with_params(self):
+        """Batch of prepared queries with byte params serializes correctly."""
+        queries = [
+            (True, b'\x01\x02\x03\x04', [b'val1', b'val2']),
+            (True, b'\x01\x02\x03\x04', [b'val3', None]),
+        ]
+        raw = self._batch_msg_bytes(queries)
+        self.assertIn(b'val1', raw)
+        self.assertIn(b'val2', raw)
+        self.assertIn(b'val3', raw)
+        self.assertIn(int32_pack(-1), raw)  # NULL
+
+    def test_batch_unprepared_queries(self):
+        """Batch of unprepared (string) queries serializes correctly."""
+        queries = [
+            (False, 'INSERT INTO t (k) VALUES (?)', [b'\x01']),
+            (False, 'INSERT INTO t (k) VALUES (?)', [b'\x02']),
+        ]
+        raw = self._batch_msg_bytes(queries)
+        self.assertIn(b'INSERT INTO t (k) VALUES (?)', raw)
+
+    def test_batch_mixed_prepared_unprepared(self):
+        """Batch mixing prepared and unprepared queries."""
+        queries = [
+            (False, 'SELECT 1', []),
+            (True, b'\xab\xcd', [b'data']),
+        ]
+        raw = self._batch_msg_bytes(queries)
+        self.assertIn(b'SELECT 1', raw)
+        self.assertIn(b'data', raw)
+
+    def test_batch_empty_queries(self):
+        """Batch with zero queries."""
+        raw = self._batch_msg_bytes([])
+        self.assertIn(uint16_pack(0), raw)
+
+    def test_batch_many_queries(self):
+        """Batch with 50 queries to exercise accumulation at scale."""
+        queries = [
+            (True, b'\x01\x02', [b'param_%03d' % i])
+            for i in range(50)
+        ]
+        raw = self._batch_msg_bytes(queries)
+        self.assertIn(uint16_pack(50), raw)
+        for i in range(50):
+            self.assertIn(b'param_%03d' % i, raw)
+
+    def test_batch_null_and_unset_params(self):
+        """Batch params with NULL and UNSET values."""
+        queries = [
+            (True, b'\x01', [None, _UNSET_VALUE, b'ok']),
+        ]
+        raw = self._batch_msg_bytes(queries, protocol_version=4)
+        self.assertIn(int32_pack(-1), raw)   # NULL
+        self.assertIn(int32_pack(-2), raw)   # UNSET
+        self.assertIn(b'ok', raw)
+
+    def test_batch_vector_params(self):
+        """Batch with large vector params (simulating bulk vector INSERT)."""
+        vector = struct.pack('128f', *([0.5] * 128))
+        queries = [
+            (True, b'\x01\x02', [int32_pack(i), vector])
+            for i in range(10)
+        ]
+        raw = self._batch_msg_bytes(queries)
+        # 10 copies of the vector should appear
+        count = 0
+        start = 0
+        while True:
+            idx = raw.find(vector, start)
+            if idx == -1:
+                break
+            count += 1
+            start = idx + 1
+        self.assertEqual(count, 10)
+
+    def test_batch_send_body_single_write_call_prepared_params(self):
+        """Prepared-statement params must emit exactly one f.write() call."""
+        queries = [(True, b'\x01\x02', [b'val1', None, _UNSET_VALUE])]
+        msg = BatchMessage(batch_type=BatchType.LOGGED, queries=queries,
+                           consistency_level=1)
+        w = _WriteCountingStream()
+        msg.send_body(w, protocol_version=4)
+        self.assertEqual(len(w.writes), 1)
+
+    def test_batch_send_body_single_write_call_unprepared_params(self):
+        """Unprepared (string query) params must emit exactly one f.write() call."""
+        queries = [
+            (False, 'SELECT 1', [b'a', b'b']),
+            (False, 'SELECT 2', [None]),
+        ]
+        msg = BatchMessage(batch_type=BatchType.LOGGED, queries=queries,
+                           consistency_level=1)
+        w = _WriteCountingStream()
+        msg.send_body(w, protocol_version=4)
+        self.assertEqual(len(w.writes), 1)
+
+    def test_batch_send_body_single_write_call_with_trailer_fields(self):
+        """Optional trailer fields (serial CL, timestamp, keyspace): one write()."""
+        queries = [
+            (True, b'\x01\x02', [b'val1', None]),
+            (False, 'SELECT 1', [_UNSET_VALUE]),
+        ]
+        msg = BatchMessage(batch_type=BatchType.LOGGED, queries=queries,
+                           consistency_level=1, serial_consistency_level=8,
+                           timestamp=12345, keyspace='ks')
+        w = _WriteCountingStream()
+        msg.send_body(w, protocol_version=5)
+        self.assertEqual(len(w.writes), 1)
+
+    def test_batch_send_body_matches_reference_bytes(self):
+        """Accumulated send_body output must equal the wire format, byte for byte."""
+        queries = [
+            (True, b'\x01\x02\x03\x04', [b'val1', None]),
+            (False, 'INSERT INTO t (k) VALUES (?)', [b'\x02', _UNSET_VALUE]),
+            (True, b'\xaa\xbb\xcc\xdd', [b'']),
+        ]
+        msg = BatchMessage(batch_type=BatchType.LOGGED, queries=queries,
+                           consistency_level=1, serial_consistency_level=8,
+                           timestamp=12345, keyspace='ks')
+        buf = io.BytesIO()
+        msg.send_body(buf, protocol_version=5)
+
+        expected = struct.pack('>B', BatchType.LOGGED.value) + struct.pack('>H', len(queries))
+        # query 1: prepared, one value and one NULL param
+        expected += struct.pack('>B', 1) + struct.pack('>H', len(queries[0][1])) + queries[0][1]
+        expected += struct.pack('>H', 2)
+        expected += struct.pack('>i', len(b'val1')) + b'val1'
+        expected += struct.pack('>i', -1)
+        # query 2: unprepared, one value and one UNSET param
+        stmt = queries[1][1].encode('utf8')
+        expected += struct.pack('>B', 0) + struct.pack('>i', len(stmt)) + stmt
+        expected += struct.pack('>H', 2)
+        expected += struct.pack('>i', 1) + b'\x02'
+        expected += struct.pack('>i', -2)
+        # query 3: prepared, one empty-bytes param
+        expected += struct.pack('>B', 1) + struct.pack('>H', len(queries[2][1])) + queries[2][1]
+        expected += struct.pack('>H', 1) + struct.pack('>i', 0)
+        # consistency level, int flags (protocol v5), serial consistency, timestamp, keyspace
+        expected += struct.pack('>H', 1)
+        expected += struct.pack('>i', 0x10 | 0x20 | 0x80)
+        expected += struct.pack('>H', 8)
+        expected += struct.pack('>q', 12345)
+        ks = b'ks'
+        expected += struct.pack('>H', len(ks)) + ks
+
+        self.assertEqual(buf.getvalue(), expected)
+
+    @staticmethod
+    def _legacy_batch_send_body(msg, f, protocol_version, protocol_features=None):
+        """Pre-optimization BatchMessage.send_body (per-field writes)."""
+        write_byte(f, msg.batch_type.value)
+        write_short(f, len(msg.queries))
+        for prepared, string_or_query_id, params in msg.queries:
+            if not prepared:
+                write_byte(f, 0)
+                write_longstring(f, string_or_query_id)
+            else:
+                write_byte(f, 1)
+                write_short(f, len(string_or_query_id))
+                f.write(string_or_query_id)
+            write_short(f, len(params))
+            for param in params:
+                write_value(f, param)
+        write_consistency_level(f, msg.consistency_level)
+        flags = 0
+        if msg.serial_consistency_level:
+            flags |= _WITH_SERIAL_CONSISTENCY_FLAG
+        if msg.timestamp is not None:
+            flags |= _PROTOCOL_TIMESTAMP_FLAG
+        if msg.keyspace:
+            flags |= _WITH_KEYSPACE_FLAG
+        if ProtocolVersion.uses_int_query_flags(protocol_version):
+            write_int(f, flags)
+        else:
+            write_byte(f, flags)
+        if msg.serial_consistency_level:
+            write_consistency_level(f, msg.serial_consistency_level)
+        if msg.timestamp is not None:
+            write_long(f, msg.timestamp)
+        if (ProtocolVersion.uses_keyspace_flag(protocol_version)
+                and msg.keyspace is not None):
+            write_string(f, msg.keyspace)
+        if protocol_features is not None and protocol_features.tablets_routing_v2:
+            write_short(f, msg.routing_statement_index)
+            write_byte(f, msg.tablet_version_block or 0)
+
+    def test_batch_send_body_matches_legacy_across_matrix(self):
+        """Byte-identical to the per-field writes; small bodies use one write()."""
+        query_sets = [
+            [],
+            [(False, 'SELECT 1', [])],
+            [(True, b'\x01\x02', [b'a', None, _UNSET_VALUE, b''])],
+            [(False, 'INSERT INTO t (k) VALUES (?)', [b'\x01']),
+             (True, b'\xaa\xbb', [b'x' * 300, None])],
+            [(False, 'INSERT INTO t (k) VALUES (\u00e9\u4e2d\U0001f600)',
+              ['\u00e9\u4e2d\U0001f600'.encode('utf8')])],
+            [(False, 'SELECT \u00e9', [])],
+        ]
+        trailers = [
+            {},
+            {'serial_consistency_level': 8},
+            {'timestamp': 12345},
+            {'timestamp': 0},
+            {'serial_consistency_level': 9, 'timestamp': 7, 'keyspace': 'ks'},
+            {'keyspace': 'ks'},
+            {'routing_statement_index': 0, 'tablet_version_block': 3},
+        ]
+        v2 = ProtocolFeatures(tablets_routing_v2=True)
+        for pv, queries, kw, pf in itertools.product(
+                (3, 4, 5, 6), query_sets, trailers, (None, v2)):
+            msg = BatchMessage(BatchType.UNLOGGED, queries, 1, **kw)
+            ctx = (pv, queries, kw, pf)
+            if kw.get('keyspace') and not ProtocolVersion.uses_keyspace_flag(pv):
+                with self.assertRaises(UnsupportedOperation):
+                    msg.send_body(io.BytesIO(), pv, pf)
+                continue
+            old, new, w = io.BytesIO(), io.BytesIO(), _WriteCountingStream()
+            self._legacy_batch_send_body(msg, old, pv, pf)
+            msg.send_body(new, pv, pf)
+            msg.send_body(w, pv, pf)
+            self.assertEqual(new.getvalue(), old.getvalue(), ctx)
+            if not any(len(p) >= _WRITE_QUERY_PARAMS_DIRECT_THRESHOLD
+                       for _, _, ps in queries for p in ps
+                       if isinstance(p, bytes)):
+                self.assertEqual(len(w.writes), 1, ctx)
+
+    def test_batch_large_unprepared_query_written_directly(self):
+        """A large unprepared query string bypasses the join buffer."""
+        stmt = 'SELECT * FROM t WHERE k IN (%s)' % ','.join(['1'] * 200)
+        msg = BatchMessage(BatchType.LOGGED, [(False, stmt, [b'a'])], 1)
+        w = _WriteCountingStream()
+        msg.send_body(w, 4)
+        self.assertEqual(w.writes[1], stmt.encode('utf8'))
+        self.assertEqual(len(w.writes), 3)
+        old = io.BytesIO()
+        self._legacy_batch_send_body(msg, old, 4)
+        self.assertEqual(w.getvalue(), old.getvalue())
+
+    def test_batch_flush_bounds_every_write(self):
+        """No write exceeds the flush threshold by more than one small item."""
+        small = b'p' * (_WRITE_QUERY_PARAMS_DIRECT_THRESHOLD - 1)
+        cases = {
+            'small params': [(True, b'\x01', [small] * 100)] * 10,
+            'null params': [(True, b'\x01' * 16, [None] * 20)] * 3000,
+            'unset params': [(True, b'\x01', [_UNSET_VALUE] * 20)] * 3000,
+            'no params': [(False, 'INSERT INTO t (k) VALUES (1)', [])] * 5000,
+        }
+        # one statement header or one buffered param may cross the threshold
+        limit = (_WRITE_QUERY_PARAMS_FLUSH_THRESHOLD
+                 + _WRITE_QUERY_PARAMS_DIRECT_THRESHOLD + 8)
+        for name, queries in cases.items():
+            msg = BatchMessage(BatchType.LOGGED, queries, 1)
+            w = _WriteCountingStream()
+            msg.send_body(w, 4)
+            self.assertGreater(len(w.writes), 1, name)
+            self.assertLessEqual(max(map(len, w.writes)), limit, name)
+            old = io.BytesIO()
+            self._legacy_batch_send_body(msg, old, 4)
+            self.assertEqual(w.getvalue(), old.getvalue(), name)
+
+    def test_batch_multibyte_str_framing(self):
+        """Lengths are byte counts, not characters, for str queries/keyspace."""
+        stmt, ks = 'SELECT \u00e9\u4e2d\U0001f600', 'k\u00e9'
+        msg = BatchMessage(BatchType.LOGGED, [(False, stmt, [])], 1, keyspace=ks)
+        buf = io.BytesIO()
+        msg.send_body(buf, 5)
+        raw = buf.getvalue()
+        self.assertIn(int32_pack(len(stmt.encode('utf8'))) + stmt.encode('utf8'), raw)
+        ks_bytes = ks.encode('utf8')
+        self.assertTrue(raw.endswith(uint16_pack(len(ks_bytes)) + ks_bytes))
+
+    def test_batch_large_param_written_directly_and_bytes_match(self):
+        """Large params bypass the join buffer (extra write) without changing bytes."""
+        big = b'x' * (_WRITE_QUERY_PARAMS_DIRECT_THRESHOLD * 4)
+        msg = BatchMessage(BatchType.LOGGED, [(True, b'\x01', [b'a', big, b'b'])], 1)
+        w = _WriteCountingStream()
+        msg.send_body(w, 4)
+        self.assertEqual(len(w.writes), 3)
+        old, new = io.BytesIO(), io.BytesIO()
+        self._legacy_batch_send_body(msg, old, 4)
+        msg.send_body(new, 4)
+        self.assertEqual(new.getvalue(), old.getvalue())
