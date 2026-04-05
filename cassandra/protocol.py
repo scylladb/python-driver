@@ -74,6 +74,10 @@ _message_types_by_opcode = {}
 
 _UNSET_VALUE = object()
 
+# Pre-computed packed constants for null/unset markers
+_INT32_NEG1 = int32_pack(-1)   # null value marker
+_INT32_NEG2 = int32_pack(-2)   # unset value marker
+
 
 def register_class(cls):
     _message_types_by_opcode[cls.opcode] = cls
@@ -623,9 +627,9 @@ class _QueryMessage(_MessageType):
                 # cannot reach _WRITE_QUERY_PARAMS_FLUSH_THRESHOLD
                 for param in params:
                     if param is None:
-                        parts.append(_int32_pack(-1))
+                        parts.append(_INT32_NEG1)
                     elif param is _UNSET_VALUE:
-                        parts.append(_int32_pack(-2))
+                        parts.append(_INT32_NEG2)
                     else:
                         n = len(param)
                         parts.append(_int32_pack(n))
@@ -641,10 +645,10 @@ class _QueryMessage(_MessageType):
                 buffered = 2  # the count prefix in parts[0]
                 for param in params:
                     if param is None:
-                        parts.append(_int32_pack(-1))
+                        parts.append(_INT32_NEG1)
                         buffered += 4
                     elif param is _UNSET_VALUE:
-                        parts.append(_int32_pack(-2))
+                        parts.append(_INT32_NEG2)
                         buffered += 4
                     else:
                         n = len(param)
@@ -1064,7 +1068,7 @@ class BatchMessage(_MessageType):
                 # bytes first: one class check skips the None/UNSET tests per param
                 if param.__class__ is not bytes and (
                         param is None or param is _UNSET_VALUE):
-                    _p(_i32(-1) if param is None else _i32(-2))
+                    _p(_INT32_NEG1 if param is None else _INT32_NEG2)
                     buffered += 4
                 else:
                     n = len(param)
