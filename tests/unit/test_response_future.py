@@ -928,7 +928,8 @@ class ResponseFutureTests(unittest.TestCase):
         assert not failed_connection.orphaned_request_ids
 
     def make_mock_response(self, col_names, rows):
-        return Mock(spec=ResultMessage, kind=RESULT_KIND_ROWS, column_names=col_names, parsed_rows=rows, paging_state=None, col_types=None)
+        return Mock(spec=ResultMessage, kind=RESULT_KIND_ROWS, column_names=col_names, parsed_rows=rows,
+                    paging_state=None, col_types=None, trace_id=None, warnings=None, custom_payload=None)
 
     def test_result_message(self):
         session = self.make_basic_session()
@@ -1371,7 +1372,8 @@ class ResponseFutureTests(unittest.TestCase):
 
         result = Mock(spec=ResultMessage,
                       kind=RESULT_KIND_SET_KEYSPACE,
-                      results="keyspace1")
+                      results="keyspace1",
+                      trace_id=None, warnings=None, custom_payload=None)
         rf._set_result(None, None, None, result)
         rf._set_keyspace_completed({})
         assert not rf.result()
@@ -1385,7 +1387,8 @@ class ResponseFutureTests(unittest.TestCase):
                        'keyspace': "keyspace1", "table": "table1"}
         result = Mock(spec=ResultMessage,
                       kind=RESULT_KIND_SCHEMA_CHANGE,
-                      schema_change_event=event_results)
+                      schema_change_event=event_results,
+                      trace_id=None, warnings=None, custom_payload=None)
         connection = Mock()
         # Skip tablet-payload parsing for this mocked response/connection pair.
         connection.features.tablets_routing_v2 = False
@@ -1397,7 +1400,8 @@ class ResponseFutureTests(unittest.TestCase):
         session = self.make_session()
         rf = self.make_response_future(session)
         rf.send_request()
-        result = Mock(spec=ResultMessage, kind=999, results=[1, 2, 3])
+        result = Mock(spec=ResultMessage, kind=999, results=[1, 2, 3],
+                      trace_id=None, warnings=None, custom_payload=None)
         rf._set_result(None, None, None, result)
         assert rf.result()[0] == result
 
