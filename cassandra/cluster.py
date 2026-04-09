@@ -8380,34 +8380,36 @@ class ResponseFuture(object):
             if pool and not pool.is_shutdown:
                 pool.return_connection(connection)
 
-            trace_id = getattr(response, 'trace_id', None)
-            if trace_id:
-                if not self._query_traces:
-                    self._query_traces = []
-                self._query_traces.append(QueryTrace(trace_id, self.session))
-
-            self._warnings = getattr(response, 'warnings', None)
-            self._custom_payload = getattr(response, 'custom_payload', None)
-
-            if self._custom_payload and connection is not None:
-                # Parse the routing payload according to what the connection that
-                # *served this request* negotiated, not the control connection:
-                # different nodes may negotiate different extensions, and each
-                # payload key matches the extension its own connection negotiated.
-                if connection.features.tablets_routing_v2 and 'tablets-routing-v2' in self._custom_payload:
-                    ctype = ResponseFuture._TABLET_ROUTING_V2_CTYPE
-                    if ctype is None:
-                        ctype = types.lookup_casstype('TupleType(LongType, LongType, ListType(TupleType(UUIDType, Int32Type)), LongType)')
-                        ResponseFuture._TABLET_ROUTING_V2_CTYPE = ctype
-                    self._cache_tablet_from_payload('tablets-routing-v2', ctype)
-                elif connection.features.tablets_routing_v1 and 'tablets-routing-v1' in self._custom_payload:
-                    ctype = ResponseFuture._TABLET_ROUTING_CTYPE
-                    if ctype is None:
-                        ctype = types.lookup_casstype('TupleType(LongType, LongType, ListType(TupleType(UUIDType, Int32Type)))')
-                        ResponseFuture._TABLET_ROUTING_CTYPE = ctype
-                    self._cache_tablet_from_payload('tablets-routing-v1', ctype)
-
             if isinstance(response, ResultMessage):
+                # Hot path: direct slot reads instead of getattr().
+                trace_id = response.trace_id
+                if trace_id:
+                    if not self._query_traces:
+                        self._query_traces = []
+                    self._query_traces.append(QueryTrace(trace_id, self.session))
+
+                self._warnings = response.warnings
+                custom_payload = response.custom_payload
+                self._custom_payload = custom_payload
+
+                if custom_payload and connection is not None:
+                    # Parse the routing payload according to what the connection that
+                    # *served this request* negotiated, not the control connection:
+                    # different nodes may negotiate different extensions, and each
+                    # payload key matches the extension its own connection negotiated.
+                    if connection.features.tablets_routing_v2 and 'tablets-routing-v2' in custom_payload:
+                        ctype = ResponseFuture._TABLET_ROUTING_V2_CTYPE
+                        if ctype is None:
+                            ctype = types.lookup_casstype('TupleType(LongType, LongType, ListType(TupleType(UUIDType, Int32Type)), LongType)')
+                            ResponseFuture._TABLET_ROUTING_V2_CTYPE = ctype
+                        self._cache_tablet_from_payload('tablets-routing-v2', ctype)
+                    elif connection.features.tablets_routing_v1 and 'tablets-routing-v1' in custom_payload:
+                        ctype = ResponseFuture._TABLET_ROUTING_CTYPE
+                        if ctype is None:
+                            ctype = types.lookup_casstype('TupleType(LongType, LongType, ListType(TupleType(UUIDType, Int32Type)))')
+                            ResponseFuture._TABLET_ROUTING_CTYPE = ctype
+                        self._cache_tablet_from_payload('tablets-routing-v1', ctype)
+
                 if response.kind == RESULT_KIND_SET_KEYSPACE:
                     session = getattr(self, 'session', None)
                     if connection is not None:
@@ -8470,6 +8472,15 @@ class ResponseFuture(object):
                 else:
                     self._set_final_result(response)
             elif isinstance(response, ErrorMessage):
+                trace_id = response.trace_id
+                if trace_id:
+                    if not self._query_traces:
+                        self._query_traces = []
+                    self._query_traces.append(QueryTrace(trace_id, self.session))
+
+                self._warnings = response.warnings
+                self._custom_payload = response.custom_payload
+
                 retry_policy = self._retry_policy
 
                 if isinstance(response, ReadTimeoutErrorMessage):
@@ -8553,18 +8564,25 @@ class ResponseFuture(object):
 
                 self._handle_retry_decision(retry, response, host)
             elif isinstance(response, ConnectionException):
+                # Don't report a previous attempt's warnings/payload.
+                self._warnings = None
+                self._custom_payload = None
                 if self._metrics is not None:
                     self._metrics.on_connection_error()
                 if not isinstance(response, ConnectionShutdown):
                     self._connection.defunct(response)
                 self._handle_request_error(response, host)
             elif isinstance(response, Exception):
+                self._warnings = None
+                self._custom_payload = None
                 if hasattr(response, 'to_exception'):
                     self._set_final_exception(response.to_exception())
                 else:
                     self._set_final_exception(response)
             else:
                 # we got some other kind of response message
+                self._warnings = None
+                self._custom_payload = None
                 msg = "Got unexpected message: %r" % (response,)
                 exc = ConnectionException(msg, host)
                 self._cancel_timer()
