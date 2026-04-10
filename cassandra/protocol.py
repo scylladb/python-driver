@@ -550,6 +550,9 @@ _PAGING_OPTIONS_FLAG = 0x80000000
 
 class _QueryMessage(_MessageType):
 
+    # Class default so _set_result can read it without getattr().
+    continuous_paging_options = None
+
     def __init__(self, query_params, consistency_level,
                  serial_consistency_level=None, fetch_size=None,
                  paging_state=None, timestamp=None, skip_meta=False,
@@ -968,6 +971,9 @@ _NO_ROUTING_STATEMENT = 0xFFFF
 class BatchMessage(_MessageType):
     opcode = 0x0D
     name = 'BATCH'
+
+    # Class default so _set_result can read it without getattr().
+    continuous_paging_options = None
 
     def __init__(self, batch_type, queries, consistency_level,
                  serial_consistency_level=None, timestamp=None,
