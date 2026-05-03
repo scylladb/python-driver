@@ -6841,6 +6841,10 @@ class ControlConnection(object):
             if self._is_shutdown:
                 return
 
+            # Track whether a specific connection was requested (e.g. after DDL,
+            # we must query the coordinator node). If not, we use (and can refresh)
+            # the control connection.
+            explicit_connection = bool(connection)
             if not connection:
                 connection = self._connection
 
@@ -6858,6 +6862,10 @@ class ControlConnection(object):
             elapsed = 0
             cl = ConsistencyLevel.ONE
             schema_mismatches = None
+            # The error of the last check, if it got no response, and the
+            # endpoint of the connection which the check was sent on.
+            check_error = None
+            check_error_endpoint = None
             select_peers_query = self._get_peers_query(self.PeersQueryType.PEERS_SCHEMA, connection)
 
             while elapsed < total_timeout:
@@ -6873,15 +6881,35 @@ class ControlConnection(object):
                 except OperationTimedOut as timeout:
                     log.debug("[control connection] Timed out waiting for "
                               "response during schema agreement check: %s", timeout)
+                    check_error = timeout
+                    check_error_endpoint = connection.endpoint
                     elapsed = self._time.time() - start
                     continue
-                except ConnectionShutdown:
+                except ConnectionShutdown as e:
                     if self._is_shutdown:
                         log.debug("[control connection] Aborting wait for schema match due to shutdown")
                         return None
-                    else:
+                    if explicit_connection:
                         raise
+                    # The control connection was closed (e.g. the node was stopped).
+                    # Wait briefly and try again with whatever connection the control
+                    # connection has by now (it may have reconnected to another node).
+                    log.debug("[control connection] Connection closed during schema agreement "
+                              "check; will retry with a new control connection")
+                    check_error = e
+                    check_error_endpoint = connection.endpoint
+                    remaining = total_timeout - (self._time.time() - start)
+                    if remaining > 0:
+                        self._time.sleep(min(0.2, remaining))
+                    elapsed = self._time.time() - start
+                    new_conn = self._connection
+                    if new_conn is not None and new_conn is not connection:
+                        connection = new_conn
+                        select_peers_query = self._get_peers_query(
+                            self.PeersQueryType.PEERS_SCHEMA, connection)
+                    continue
 
+                check_error = None
                 schema_mismatches = self._get_schema_mismatches(peers_result, local_result, connection.endpoint)
                 if schema_mismatches is None:
                     return True
@@ -6893,8 +6921,12 @@ class ControlConnection(object):
                     self._time.sleep(min(0.2, remaining))
                 elapsed = self._time.time() - start
 
-            log.warning("Node %s is reporting a schema disagreement: %s",
-                        connection.endpoint, schema_mismatches)
+            if check_error is not None:
+                log.warning("Could not check schema agreement on node %s: %s",
+                            check_error_endpoint, check_error)
+            else:
+                log.warning("Node %s is reporting a schema disagreement: %s",
+                            connection.endpoint, schema_mismatches)
             return False
 
     def _get_schema_mismatches(self, peers_result, local_result, local_address):
