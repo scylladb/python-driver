@@ -757,6 +757,17 @@ class ResultMessage(_MessageType):
         self.custom_payload = None
         self.warnings = None
 
+    def __repr__(self):
+        # Same fields as _get_params: base attrs (e.g. custom_payload bytes) stay out of logs.
+        base_attrs = dir(_MessageType)
+        params = ', '.join(
+            '%s=%r' % (n, getattr(self, n))
+            for n in ResultMessage.__slots__
+            if n not in base_attrs and not n.startswith('_')
+            and getattr(self, n, None) is not None
+        )
+        return '<%s(%s)>' % (self.__class__.__name__, params)
+
     def recv(self, f, protocol_version, protocol_features, user_type_map, result_metadata, column_encryption_policy):
         if self.kind == RESULT_KIND_VOID:
             return
