@@ -2702,8 +2702,8 @@ class SchemaParserV3(SchemaParserV22):
     _SELECT_SCYLLA_KEYSPACES = "SELECT keyspace_name, consistency FROM system_schema.scylla_keyspaces"
 
     def _is_not_scylla(self):
-        """Check if NOT connected to ScyllaDB by checking for shard awareness."""
-        return getattr(getattr(self.connection, 'features', None), 'shard_id', None) is None
+        """Check if NOT connected to ScyllaDB."""
+        return not getattr(getattr(self.connection, 'features', None), 'is_scylla', False)
 
     _table_name_col = 'table_name'
 

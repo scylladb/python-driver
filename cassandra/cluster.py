@@ -6462,14 +6462,13 @@ class ControlConnection(object):
                   "registering watchers and refreshing schema and topology",
                   connection)
 
-        # Indirect way to determine if conencted to a ScyllaDB cluster, which does not support peers_v2
-        # If sharding information is available, it's a ScyllaDB cluster, so do not use peers_v2 table.
-        if connection.features.sharding_info is not None:
+        # ScyllaDB does not support peers_v2. sharding_info is not a reliable
+        # test for it: the server can disable shard awareness.
+        if connection.features.is_scylla:
             self._uses_peers_v2 = False
 
-        # Only ScyllaDB supports "USING TIMEOUT"
-        # Sharding information signals it is ScyllaDB
-        self._metadata_request_timeout = None if connection.features.sharding_info is None or not self._cluster.metadata_request_timeout \
+        # Only ScyllaDB supports "USING TIMEOUT".
+        self._metadata_request_timeout = None if not connection.features.is_scylla or not self._cluster.metadata_request_timeout \
             else datetime.timedelta(seconds=self._cluster.metadata_request_timeout)
 
         # use weak references in both directions
@@ -7519,7 +7518,7 @@ class ControlConnection(object):
                               Version(release_version).major >= 4)
         except ValueError:
             supports_ports = False
-        if (supports_ports and connection.features.sharding_info is None and
+        if (supports_ports and not connection.features.is_scylla and
                 vars(connection).get('_local_port_columns_supported', True)):
             columns += ", broadcast_port, rpc_port"
         if self._token_meta_enabled:
