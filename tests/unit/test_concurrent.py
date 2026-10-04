@@ -25,6 +25,7 @@ import sys
 import platform
 import uuid
 
+from cassandra import OperationTimedOut
 from cassandra.cluster import Cluster, EXEC_PROFILE_DEFAULT, Session
 from cassandra.concurrent import (execute_concurrent,
                                   execute_concurrent_async,
@@ -1333,6 +1334,68 @@ class ConcurrentListExecutorTest(unittest.TestCase):
         if 'exc' in out:
             raise out['exc']
         return out['result']
+
+    def test_duplicate_completion_counted_once(self):
+        # e.g. a speculative response arriving after a client timeout
+        futures = []
+        second_registered = threading.Event()
+
+        def on_execute(future):
+            futures.append(future)
+            if future.params[0] == 0:
+                future.errback(OperationTimedOut())
+                future.callback(['late'])
+            else:
+                second_registered.set()
+
+        out = []
+        t = threading.Thread(target=lambda: out.append(execute_concurrent(
+            _session_with(on_execute), [("q", (i,)) for i in range(2)], raise_on_first_error=False)),
+            daemon=True)
+        t.start()
+        try:
+            assert second_registered.wait(5), "second request never submitted"
+            t.join(0.5)
+            assert not out, "returned before the second request completed"
+        finally:
+            if len(futures) > 1:
+                futures[1].callback(['r'])
+        t.join(5)
+        assert not t.is_alive(), "execute_concurrent hung"
+        assert [r.success for r in out[0]] == [False, True]
+
+    def test_result_storage_not_sized_by_len(self):
+        # A sized lazy input must not preallocate per item, nor need a working __len__.
+        class Lazy(object):
+            def __init__(self, length):
+                self.length = length
+
+            def __bool__(self):
+                return True
+
+            def __iter__(self):
+                return iter([("q", (0,)), ("q", (1,))])
+
+            def __len__(self):
+                if self.length is None:
+                    raise ValueError("no length")
+                return self.length
+
+        for length in (sys.maxsize, None):
+            results = self._run(execute_concurrent,
+                _session_with(lambda future: future.callback(['r'])), Lazy(length), concurrency=1)
+            assert [r.success for r in results] == [True, True]
+
+    def test_late_error_after_success_is_ignored(self):
+        def on_execute(future):
+            future.callback(['ok'])
+            if future.params[0] == 0:
+                future.errback(OperationTimedOut())
+
+        results = self._run(execute_concurrent,
+            _session_with(on_execute), [("q", (i,)) for i in range(3)],
+            concurrency=1, raise_on_first_error=True)
+        assert [r.success for r in results] == [True, True, True]
 
     def test_fail_fast_stops_consuming_input(self):
         consumed = []
