@@ -42,7 +42,7 @@ from cassandra.protocol import (ReadTimeoutErrorMessage, WriteTimeoutErrorMessag
                                 ProtocolHandler, _NO_ROUTING_STATEMENT)
 from cassandra.policies import (RetryPolicy, ExponentialBackoffRetryPolicy,
                                 FallthroughRetryPolicy, SimpleConvictionPolicy)
-from cassandra.pool import Host, NoConnectionsAvailable
+from cassandra.pool import _TABLET_NOT_LOOKED_UP, Host, NoConnectionsAvailable
 from cassandra.query import (SimpleStatement, PreparedStatement, BoundStatement,
                              BatchStatement)
 from cassandra.tablets import Tablet
@@ -944,7 +944,7 @@ class ResponseFutureTests(unittest.TestCase):
         rf.send_request()
 
         rf.session._pools.get.assert_any_call(self.host1)
-        pool.borrow_connection.assert_called_once_with(timeout=ANY, routing_key=ANY, keyspace=ANY, table=ANY, routing_token=ANY)
+        pool.borrow_connection.assert_called_once_with(timeout=ANY, routing_key=ANY, keyspace=ANY, table=ANY, routing_token=ANY, routing_tablet=ANY)
 
         connection.send_msg.assert_called_once_with(rf.message, 1, cb=ANY, encoder=ProtocolHandler.encode_message, decoder=ProtocolHandler.decode_message, result_metadata=[])
 
@@ -1581,11 +1581,12 @@ class ResponseFutureTests(unittest.TestCase):
 
         retry_policy = Mock()
         retry_policy.on_unavailable.return_value = (RetryPolicy.RETRY, ConsistencyLevel.ONE)
-        rf = ResponseFuture(session, message, query, 1, retry_policy=retry_policy)
+        tablet = Tablet()
+        rf = ResponseFuture(session, message, query, 1, retry_policy=retry_policy, routing_tablet=tablet)
         rf.send_request()
 
         rf.session._pools.get.assert_any_call(self.host1)
-        pool.borrow_connection.assert_called_once_with(timeout=ANY, routing_key=ANY, keyspace=ANY, table=ANY, routing_token=ANY)
+        pool.borrow_connection.assert_called_once_with(timeout=ANY, routing_key=ANY, keyspace=ANY, table=ANY, routing_token=ANY, routing_tablet=tablet)
         connection.send_msg.assert_called_once_with(rf.message, 1, cb=ANY, encoder=ProtocolHandler.encode_message, decoder=ProtocolHandler.decode_message, result_metadata=[])
 
         result = Mock(spec=UnavailableErrorMessage, info={})
@@ -1605,7 +1606,8 @@ class ResponseFutureTests(unittest.TestCase):
         # it should try again with the same host since this was
         # an UnavailableException
         rf.session._pools.get.assert_called_with(host)
-        pool.borrow_connection.assert_called_with(timeout=ANY, routing_key=ANY, keyspace=ANY, table=ANY, routing_token=ANY)
+        # The retry looks the tablet up again rather than reusing the first send's.
+        pool.borrow_connection.assert_called_with(timeout=ANY, routing_key=ANY, keyspace=ANY, table=ANY, routing_token=ANY, routing_tablet=_TABLET_NOT_LOOKED_UP)
         connection.send_msg.assert_called_with(rf.message, 2, cb=ANY, encoder=ProtocolHandler.encode_message, decoder=ProtocolHandler.decode_message, result_metadata=[])
 
     def test_retry_with_different_host(self):
@@ -1621,7 +1623,7 @@ class ResponseFutureTests(unittest.TestCase):
         rf.send_request()
 
         rf.session._pools.get.assert_any_call(self.host1)
-        pool.borrow_connection.assert_called_once_with(timeout=ANY, routing_key=ANY, keyspace=ANY, table=ANY, routing_token=ANY)
+        pool.borrow_connection.assert_called_once_with(timeout=ANY, routing_key=ANY, keyspace=ANY, table=ANY, routing_token=ANY, routing_tablet=ANY)
         connection.send_msg.assert_called_once_with(rf.message, 1, cb=ANY, encoder=ProtocolHandler.encode_message, decoder=ProtocolHandler.decode_message, result_metadata=[])
         assert ConsistencyLevel.QUORUM == rf.message.consistency_level
 
@@ -1642,7 +1644,7 @@ class ResponseFutureTests(unittest.TestCase):
 
         # it should try with a different host
         rf.session._pools.get.assert_called_with(self.host2)
-        pool.borrow_connection.assert_called_with(timeout=ANY, routing_key=ANY, keyspace=ANY, table=ANY, routing_token=ANY)
+        pool.borrow_connection.assert_called_with(timeout=ANY, routing_key=ANY, keyspace=ANY, table=ANY, routing_token=ANY, routing_tablet=ANY)
         connection.send_msg.assert_called_with(rf.message, 2, cb=ANY, encoder=ProtocolHandler.encode_message, decoder=ProtocolHandler.decode_message, result_metadata=[])
 
         # the consistency level should be the same
@@ -3843,7 +3845,7 @@ class ResponseFutureTests(unittest.TestCase):
         
         # Verify initial request was sent
         rf.session._pools.get.assert_any_call(specific_host)
-        pool.borrow_connection.assert_called_once_with(timeout=ANY, routing_key=ANY, keyspace=ANY, table=ANY, routing_token=ANY)
+        pool.borrow_connection.assert_called_once_with(timeout=ANY, routing_key=ANY, keyspace=ANY, table=ANY, routing_token=ANY, routing_tablet=ANY)
         connection.send_msg.assert_called_once_with(rf.message, 1, cb=ANY, encoder=ProtocolHandler.encode_message, decoder=ProtocolHandler.decode_message, result_metadata=[])
         
         # Simulate a ServerError response (which triggers RETRY_NEXT_HOST by default)
@@ -3933,6 +3935,7 @@ class ResponseFutureTests(unittest.TestCase):
             [self.host1])
         session.default_fetch_size = 5000
         session.use_client_timestamp = False
+        session._compute_tablet_version_block.return_value = (0, _TABLET_NOT_LOOKED_UP)
         bound = BoundStatement(prepared_statement).bind(())
         return Session._create_response_future(
             session, bound, parameters=None, trace=False, custom_payload=None, timeout=1)
@@ -4292,10 +4295,12 @@ class ResponseFutureTests(unittest.TestCase):
         batch.add("INSERT INTO ks.tbl (pk) VALUES (0)")
         batch.add(self._make_keyed_prepared_statement(), (1,))
 
-        rf = self._create_batch_future(batch, Tablet(tablet_version=tablet_version))
+        tablet = Tablet(tablet_version=tablet_version)
+        rf = self._create_batch_future(batch, tablet)
 
         session = rf.session
         session.cluster.metadata._tablets.get_tablet_for_key.assert_called_once_with('ks', 'tbl', rf._routing_token)
+        assert rf._routing_tablet is tablet
         assert rf.message.routing_statement_index == 1
         block = rf.message.tablet_version_block
         assert (tablet_version >> (block >> 4) * 4) & 0xF == block & 0xF
