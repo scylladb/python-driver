@@ -42,6 +42,11 @@ Bug Fixes
   batch-log timeout retries, even when the server reports a different
   consistency in its timeout response (#1302, #1304).
 
+* ``BatchStatement`` now takes ``table`` from the statement it is routed by, as
+  it already did for ``keyspace`` and ``routing_key``. A batch on a tablet table
+  can now be sent to the replicas and the shard of its tablet, when the driver
+  knows them, instead of being routed by the token ring.
+
 Behavior Changes
 ----------------
 * The default ``RetryPolicy`` now retries uncertain server, overload, connection
