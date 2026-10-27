@@ -71,7 +71,11 @@ Behavior Changes
   to the default handlers inherit the new safety checks. The overridden
   timeout handlers in ``DowngradingConsistencyRetryPolicy`` and the overridden
   handlers in ``ExponentialBackoffRetryPolicy`` retain their legacy behavior.
-
+* ``TABLETS_ROUTING_V2`` is now negotiated under the wire name
+  ``TABLETS_ROUTING_V2_EXPERIMENTAL_V2``, matching the revision of the
+  experimental extension in ScyllaDB that adds a routing hint to ``BATCH``
+  requests. Nodes that only advertise the original
+  ``TABLETS_ROUTING_V2_EXPERIMENTAL`` fall back to ``TABLETS_ROUTING_V1``.
 
 3.29.13
 ========
