@@ -742,43 +742,55 @@ class HostConnection(object):
                 if self._replacement_connections.get(shard_id) is connection:
                     self._replacement_connections.pop(shard_id)
             return
-        failed_connection = None
-        with self._lock:
-            shard_id = connection.features.shard_id
-            current = self._connections.get(shard_id)
-            if (self.is_shutdown or
-                    (current is not None and current is not connection) or
-                    (current is None and
-                     self._replacement_connections.get(shard_id) is not connection)):
-                return
-
-            self._replacement_connections[shard_id] = connection
-            log.debug("Replacing connection (%s) to %s", id(connection), self.host)
-            try:
-                with self._membership_lock:
-                    self._connections.pop(connection.features.shard_id, None)
-                if self.host.sharding_info and not self._session.cluster.shard_aware_options.disable:
-                    self._connecting.add(connection.features.shard_id)
-                    self._session.submit(self._open_connection_to_missing_shard, connection.features.shard_id)
-                else:
-                    new_connection = self._session.cluster.connection_factory(
-                        self.endpoint,
-                        on_orphaned_stream_released=self.on_orphaned_stream_released)
-                    try:
-                        self._sync_keyspace(new_connection)
-                    except Exception:
-                        failed_connection = new_connection
-                        raise
-            except Exception:
-                log.warning("Failed reconnecting %s. Retrying." % (self.endpoint,))
+        new_connection = None
+        published = False
+        retry = False
+        reserved = False
+        shard_id = connection.features.shard_id
+        try:
+            with self._lock:
+                current = self._connections.get(shard_id)
+                if (self.is_shutdown or
+                        (current is not None and current is not connection) or
+                        (current is None and
+                         self._replacement_connections.get(shard_id) is not connection)):
+                    return
                 self._replacement_connections[shard_id] = connection
-                self._session.submit(self._replace, connection)
-            else:
-                self._replacement_connections.pop(shard_id, None)
-                with self._stream_available_condition:
-                    self._stream_available_condition.notify()
-        if failed_connection is not None:
-            failed_connection.close()
+                reserved = True
+                with self._membership_lock:
+                    self._connections.pop(shard_id, None)
+                if self.host.sharding_info and not self._session.cluster.shard_aware_options.disable:
+                    self._connecting.add(shard_id)
+                    self._session.submit(self._open_connection_to_missing_shard, shard_id)
+                    return
+
+            # Connecting and USE need the reactor, which may first need the
+            # work lock to retire this pool. Reserve under the lock, then wait
+            # without it and recheck the reservation before publication.
+            new_connection = self._session.cluster.connection_factory(
+                self.endpoint,
+                on_orphaned_stream_released=self.on_orphaned_stream_released)
+            while True:
+                self._presync_keyspace(new_connection)
+                with self._lock:
+                    if (self.is_shutdown or
+                            self._replacement_connections.get(shard_id) is not connection or
+                            self._connections.get(shard_id) is not None):
+                        break
+                    published = self._sync_keyspace(new_connection, allow_use=False)
+                    if published:
+                        break
+        except Exception:
+            if reservation.is_current():
+                log.warning("Failed reconnecting %s. Retrying.", self.endpoint)
+                retry = self._session.submit(self._replace, connection) is not None
+        finally:
+            if reserved and not retry:
+                with self._lock:
+                    if self._replacement_connections.get(shard_id) is connection:
+                        self._replacement_connections.pop(shard_id)
+            if new_connection is not None and not published:
+                new_connection.close()
 
     def shutdown(self, _failure=None):
         log.debug("Shutting down connections to %s", self.host)
@@ -941,31 +953,24 @@ class HostConnection(object):
                 self.host
             )
             old_conn = None
-            sync_error = None
-            with self._lock:
-                is_shutdown = self.is_shutdown
-                if not is_shutdown:
-                    if conn.features.shard_id in self._connections:
-                        # Move the current connection to the trash and use the new one from now on
-                        old_conn = self._connections[conn.features.shard_id]
-                        log.debug(
-                            "Replacing overloaded connection (%s) with (%s) for shard %i for host %s",
-                            id(old_conn),
-                            id(conn),
-                            conn.features.shard_id,
-                            self.host
-                        )
-                    try:
-                        self._sync_keyspace(conn)
-                    except Exception as exc:
-                        self._connecting.discard(shard_id)
-                        sync_error = exc
-
-            if sync_error is not None:
+            try:
+                while True:
+                    # Never wait for the reactor's USE reply under _lock.
+                    self._presync_keyspace(conn)
+                    with self._lock:
+                        is_shutdown = self.is_shutdown
+                        if is_shutdown:
+                            break
+                        old_conn = self._connections.get(conn.features.shard_id)
+                        if self._sync_keyspace(conn, allow_use=False):
+                            break
+            except Exception:
+                self._connecting.discard(shard_id)
                 conn.close()
-                raise sync_error
+                raise
 
             if is_shutdown:
+                self._connecting.discard(shard_id)
                 conn.close()
                 return
 
@@ -1068,15 +1073,25 @@ class HostConnection(object):
             for conn in self._trash:
                 conn.close()
 
-    def _sync_keyspace(self, conn):
-        """
-        Synchronize before publishing membership, without a network-wait
-        guard.
+    def _presync_keyspace(self, conn):
+        """Run USE for the current target without holding the work lock."""
+        with self._membership_lock:
+            target = self._keyspace
+        if target and conn.keyspace != target:
+            conn.set_keyspace_blocking(target)
+
+    def _sync_keyspace(self, conn, allow_use=True):
+        """Synchronize before publishing membership without a network-wait guard.
+
+        Callers holding the work lock pass allow_use=False and retry outside
+        that lock when the target keyspace changes before publication.
         """
         while True:
             with self._membership_lock:
                 target = self._keyspace
             if target and conn.keyspace != target:
+                if not allow_use:
+                    return False
                 conn.set_keyspace_blocking(target)
             with self._membership_lock:
                 if self._keyspace != target:
@@ -1085,6 +1100,7 @@ class HostConnection(object):
                 break
         with self._stream_available_condition:
             self._stream_available_condition.notify_all()
+        return True
 
     def _set_keyspace_for_all_conns(self, keyspace, callback):
         """

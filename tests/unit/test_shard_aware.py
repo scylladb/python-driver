@@ -68,6 +68,9 @@ class MockSession(MagicMock):
 
     def mock_connection_factory(self, *args, **kwargs):
         connection = MagicMock()
+        connection.keyspace = None
+        connection.set_keyspace_blocking.side_effect = (
+            lambda keyspace: setattr(connection, "keyspace", keyspace))
         connection.is_shutdown = False
         connection.is_defunct = False
         connection.is_closed = False
@@ -152,7 +155,7 @@ class TestShardAware(unittest.TestCase):
                               session=session)
         try:
             for f in session.futures:
-                f.result()
+                f.result(timeout=5)
             shard_aware_endpoint = pool._get_shard_aware_endpoint()
             assert shard_aware_endpoint.port == 19045
             assert (shard_aware_endpoint.tls_session_cache_key ==
@@ -178,7 +181,7 @@ class TestShardAware(unittest.TestCase):
             pool = HostConnection(host=host, host_distance=HostDistance.REMOTE, session=session)
             try:
                 for f in session.futures:
-                    f.result()
+                    f.result(timeout=5)
                 assert len(pool._connections) == 4
                 for shard_id, connection in pool._connections.items():
                     assert connection.features.shard_id == shard_id
@@ -247,7 +250,7 @@ class TestShardAware(unittest.TestCase):
 
                 try:
                     for f in session.futures:
-                        f.result()
+                        f.result(timeout=5)
 
                     assert pool._get_shard_aware_endpoint() is None
                 finally:
@@ -266,7 +269,7 @@ class TestShardAware(unittest.TestCase):
 
         pool = HostConnection(host=host, host_distance=HostDistance.REMOTE, session=session)
         for f in session.futures:
-            f.result()
+            f.result(timeout=5)
 
         try:
             # Baseline: shard-aware port is returned.
