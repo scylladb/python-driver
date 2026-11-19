@@ -27,10 +27,10 @@ cdef class ParseDesc:
             raise ValueError("coltypes must have one entry per column (%d)" % len(colnames))
         if column_encryption_policy and (coldescs is None or len(coldescs) != len(colnames)):
             raise ValueError("coldescs must have one entry per column when a column_encryption_policy is set")
-        self.colnames = colnames
-        self.coltypes = coltypes
+        self.colnames = tuple(colnames)
+        self.coltypes = tuple(coltypes)
         self.column_encryption_policy = column_encryption_policy
-        self.coldescs = coldescs
+        self.coldescs = None if coldescs is None else tuple(coldescs)
         # External callers may still pass obj_array() or a list; tuple() is a no-op on tuples.
         self.deserializers = tuple(deserializers)
         # The row parsers read these with unchecked casts and indexing.
