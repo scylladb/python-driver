@@ -24,7 +24,8 @@ cdef class ParseDesc:
         self.coltypes = coltypes
         self.column_encryption_policy = column_encryption_policy
         self.coldescs = coldescs
-        self.deserializers = deserializers
+        # External callers may still pass obj_array() or a list; tuple() is a no-op on tuples.
+        self.deserializers = tuple(deserializers)
         self.protocol_version = protocol_version
         self.rowsize = len(colnames)
 
