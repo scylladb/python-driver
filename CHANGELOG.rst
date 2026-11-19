@@ -22,6 +22,11 @@ Compatibility Changes
   responses. Custom handlers must support PREPARE responses as well as query
   execution responses. Internal trace lookups retain the built-in decoder.
 
+* Result metadata column entries are frozen before publication and must have
+  at least four items: keyspace, table, name and type. Additional application
+  fields remain supported. Shorter entries raise ``ValueError`` during
+  construction, metadata updates or pickle restoration.
+
 Removed
 -------
 * Remove the obsolete ``cassandra.query.PseudoNamedTupleRow`` and
