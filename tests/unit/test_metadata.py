@@ -18,6 +18,7 @@ from binascii import unhexlify
 import logging
 from unittest.mock import Mock, patch
 import os
+from threading import Thread
 import uuid
 
 import cassandra
@@ -537,8 +538,8 @@ class AddTableMetadataTest(unittest.TestCase):
         assert self.ks.views == {"v": view}
 
     def test_write_reaches_maps_swapped_in_by_keyspace_refresh(self):
-        # Metadata._update_keyspace() may restore preserved maps mid-call; the
-        # table and index writes must land in the live maps, not stale ones.
+        # If the maps are reassigned mid-call, the table and index writes must
+        # land in the current maps, not stale ones.
         ks = self.ks
         live_tables, live_indexes = {}, {}
 
@@ -569,6 +570,85 @@ class AddTableMetadataTest(unittest.TestCase):
         ks._add_table_metadata(new)
         assert live_tables == {"t": new}
         assert live_indexes == new.indexes
+
+    def test_index_name_moved_to_another_table_survives_refresh(self):
+        # DROP INDEX i1; CREATE INDEX i1 ON b; b is refreshed before a.
+        self.ks._add_table_metadata(self._table("a", "i1"))
+        b = self._table("b", "i1")
+        self.ks._add_table_metadata(b)
+        self.ks._add_table_metadata(self._table("a"))
+        assert self.ks.indexes == b.indexes
+
+    def test_index_name_moved_to_another_table_survives_drop(self):
+        self.ks._add_table_metadata(self._table("a", "i1"))
+        b = self._table("b", "i1")
+        self.ks._add_table_metadata(b)
+        self.ks._drop_table_metadata("a")
+        assert self.ks.indexes == b.indexes
+
+    def test_overlapping_refreshes_of_one_table_drop_its_index(self):
+        # Two unsynchronized refreshes of "a" interleave; the later one dropped i1.
+        self.ks._add_table_metadata(self._table("a", "i1"))
+        self.ks.indexes.update(self._table("a", "i1").indexes)  # first refresh's add
+        self.ks._add_table_metadata(self._table("a"))
+        assert self.ks.indexes == {}
+
+    def test_index_reused_during_cleanup_survives(self):
+        # While "a"'s cleanup is between its ownership check and its removal of i1,
+        # another thread's refresh of "b" reuses the name.
+        for new_a in (self._table("a"), None):  # refresh of "a", drop of "a"
+            with self.subTest(drop=new_a is None):
+                md = Metadata()
+                ks = md.keyspaces["ks"] = KeyspaceMetadata("ks", True, "SimpleStrategy", {"replication_factor": "1"})
+                ks._add_table_metadata(self._table("a", "i1"))
+                b = self._table("b", "i1")
+                parser = Mock()
+                parser.get_table.side_effect = lambda keyspaces, keyspace, table: b if table == "b" else new_a
+
+                def refresh(table):
+                    md.refresh(Mock(), 1, target_type="TABLE", keyspace="ks", table=table)
+
+                other = Thread(target=refresh, args=("b",))
+
+                class RacingIndexes(dict):
+                    def get(self, *args):
+                        index = dict.get(self, *args)
+                        other.start()
+                        other.join(0.5)  # completes here unless it is locked out
+                        return index
+
+                ks.indexes = RacingIndexes(ks.indexes)
+                with patch("cassandra.metadata.get_schema_parser", return_value=parser):
+                    refresh("a")
+                    other.join(10)
+                assert not other.is_alive()
+                assert ks.tables["b"] is b
+                assert ks.indexes == b.indexes
+
+    def test_view_name_moved_to_another_table_survives_drop(self):
+        for base in ("a", "b"):
+            self.ks._add_table_metadata(self._table(base))
+            view = Mock(base_table_name=base)
+            view.name = "v"
+            self.ks._add_view_metadata(view)
+        self.ks._drop_table_metadata("a")
+        assert self.ks.views == {"v": view}
+
+    def test_update_keyspace_publishes_with_preserved_maps(self):
+        md = Metadata()
+        old = KeyspaceMetadata("ks", True, "SimpleStrategy", {"replication_factor": "1"})
+        old._add_table_metadata(self._table("t", "i1"))
+        md.keyspaces["ks"] = old
+        seen = []
+
+        class Recording(dict):
+            def __setitem__(self, k, v):
+                seen.append((v.tables, v.indexes))
+                dict.__setitem__(self, k, v)
+
+        md.keyspaces = Recording(md.keyspaces)
+        md._update_keyspace(KeyspaceMetadata("ks", True, "SimpleStrategy", {"replication_factor": "1"}))
+        assert seen == [(old.tables, old.indexes)]
 
 
 class Murmur3TokensTest(unittest.TestCase):
