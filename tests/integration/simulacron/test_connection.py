@@ -20,6 +20,7 @@ from cassandra import OperationTimedOut
 from cassandra.cluster import (EXEC_PROFILE_DEFAULT, Cluster, ExecutionProfile,
                                _Scheduler, NoHostAvailable)
 from cassandra.policies import HostStateListener, RoundRobinPolicy, WhiteListRoundRobinPolicy
+from cassandra.query import SimpleStatement
 
 from tests import connection_class, thread_pool_executor_class
 from tests.util import late, wait_until_not_raised
@@ -233,7 +234,11 @@ class ConnectionTests(SimulacronBase):
             # Make sure that QUERY connection will timeout first
             def get_connection_holders(self):
                 holders = super(PatchedCluster, self).get_connection_holders()
-                return sorted(holders, reverse=True, key=lambda v: int(v._connection.host == query_host))
+                return sorted(
+                    holders, reverse=True,
+                    key=lambda holder: any(
+                        connection.host == query_host
+                        for connection in holder.get_connections()))
 
             # Block executor thread like closing a dead socket could do
             def connection_factory(self, *args, **kwargs):
@@ -256,7 +261,9 @@ class ConnectionTests(SimulacronBase):
         # Make heartbeat due
         time.sleep(heartbeat_interval)
 
-        future = session.execute_async(query_to_prime, timeout=heartbeat_interval+heartbeat_timeout+3*lag)
+        future = session.execute_async(
+            SimpleStatement(query_to_prime, is_idempotent=True),
+            timeout=heartbeat_interval+heartbeat_timeout+3*lag)
         # Delay thread execution like kernel could do
         future._retry_task = late(seconds=4*lag)(future._retry_task)
 
@@ -293,7 +300,7 @@ class ConnectionTests(SimulacronBase):
 
             prime_query(query_to_prime, rows=None, column_types=None, then=then)
             with pytest.raises(NoHostAvailable):
-                session.execute(query_to_prime)
+                session.execute(SimpleStatement(query_to_prime, is_idempotent=True))
 
     def test_retry_after_defunct(self):
         """
@@ -346,15 +353,17 @@ class ConnectionTests(SimulacronBase):
         roundrobin_lbp._position = 0
 
         # After 3 + 1 seconds the connection should be marked and down and another host retried
-        response_future = session.execute_async(query_to_prime, timeout=4 * idle_heartbeat_interval
-                                                                        + idle_heartbeat_timeout)
+        # Repeating this fixed-value INSERT is safe after a connection failure.
+        statement = SimpleStatement(query_to_prime, is_idempotent=True)
+        response_future = session.execute_async(
+            statement, timeout=4 * idle_heartbeat_interval + idle_heartbeat_timeout)
         response_future.result()
         assert len(response_future.attempted_hosts) > 1
 
         # No error should be raised here since the hosts have been marked
         # as down and there's still 1 DC available
         for _ in range(10):
-            session.execute(query_to_prime)
+            session.execute(statement)
 
         # Wait for previous connections to close and pool to stabilize
         wait_until_not_raised(
@@ -495,6 +504,7 @@ class ConnectionTests(SimulacronBase):
         self.addCleanup(cluster.shutdown)
 
         query = session.prepare("INSERT INTO table1 (id) VALUES (?)")
+        query.is_idempotent = True
 
         prime_request(PauseReads())
 
