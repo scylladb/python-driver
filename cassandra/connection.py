@@ -1653,7 +1653,9 @@ class Connection(object):
 
         # queue the decoder function with the request
         # this allows us to inject custom functions per request to encode, decode messages
-        self._requests[request_id] = (cb, decoder, result_metadata)
+        request = (cb, decoder, result_metadata)
+        with self.lock:
+            self._requests[request_id] = request
         try:
             msg = encoder(msg, request_id, self.protocol_version, compressor=self.compressor,
                           allow_beta_protocol_version=self.allow_beta_protocol_version,
@@ -1670,7 +1672,9 @@ class Connection(object):
                 raise ConnectionSendError("Failed to push request on %s" % self.endpoint,
                                           self.endpoint) from exc
         except Exception:
-            self._requests.pop(request_id, None)
+            with self.lock:
+                if self._requests.get(request_id) is request:
+                    self._requests.pop(request_id, None)
             raise
         return len(msg)
 
