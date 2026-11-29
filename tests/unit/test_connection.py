@@ -18,7 +18,7 @@ import unittest
 import uuid
 from io import BytesIO
 import time
-from threading import Event, Lock
+from threading import Event, Lock, get_ident
 from unittest.mock import Mock, ANY, call, patch
 
 from cassandra import AuthenticationFailed, ConsistencyLevel, OperationTimedOut
@@ -82,6 +82,74 @@ class ConnectionTest(unittest.TestCase):
         connection.defunct(ConnectionException('read failed'))
 
         assert not connection.signaled_error
+
+    def make_pending_requests(self, connection, count):
+        # Register request callbacks as send_msg() does; record what each one
+        # receives and on which thread.
+        received = {}
+        threads = set()
+        all_received = Event()
+
+        def make_callback(request_id):
+            def callback(response):
+                threads.add(get_ident())
+                received[request_id] = response
+                if len(received) == count:
+                    all_received.set()
+            return callback
+
+        for request_id in range(count):
+            connection._requests[request_id] = (make_callback(request_id), None, None)
+        return received, threads, all_received
+
+    def test_defunct_fails_requests_with_the_error_as_cause(self):
+        # Pending requests still get a ConnectionShutdown with the same message,
+        # and the I/O error that defuncted the connection is its cause, so it
+        # can be told apart from an expected closure (#707).
+        connection = self.make_connection()
+        connection.close = Mock()
+        received, _, _ = self.make_pending_requests(connection, 2)
+        error = ConnectionResetError(104, 'Connection reset by peer')
+
+        connection.defunct(error)
+
+        assert len(received) == 2
+        delivered = received[0]
+        assert received[1] is delivered
+        assert isinstance(delivered, ConnectionShutdown)
+        assert str(delivered) == str(error)
+        assert delivered.__cause__ is error
+
+    def test_error_all_requests_delivers_connection_shutdown_as_is(self):
+        # close() passes a ConnectionShutdown for an expected closure. It is not
+        # wrapped again, so it has no cause.
+        connection = self.make_connection()
+        received, _, _ = self.make_pending_requests(connection, 2)
+        shutdown = ConnectionShutdown('Connection to 1.2.3.4:9042 was closed')
+
+        connection.error_all_requests(shutdown)
+
+        assert len(received) == 2
+        assert all(response is shutdown for response in received.values())
+        assert shutdown.__cause__ is None
+
+    def test_error_all_requests_from_thread_delivers_the_same_cause(self):
+        # Past CALLBACK_ERR_THREAD_THRESHOLD the remaining callbacks run on a
+        # separate thread; all of them must still see the original error.
+        connection = self.make_connection()
+        connection.close = Mock()
+        count = Connection.CALLBACK_ERR_THREAD_THRESHOLD + 5
+        received, threads, all_received = self.make_pending_requests(connection, count)
+        error = BrokenPipeError(32, 'Broken pipe')
+
+        connection.defunct(error)
+
+        assert all_received.wait(5)
+        assert len(threads) == 2
+        delivered = received[0]
+        assert all(response is delivered for response in received.values())
+        assert isinstance(delivered, ConnectionShutdown)
+        assert delivered.__cause__ is error
 
     def make_connection(self, **kwargs):
         c = Connection(DefaultEndPoint('1.2.3.4'), **kwargs)
