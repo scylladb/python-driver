@@ -616,6 +616,10 @@ class ConnectionException(Exception):
 class ConnectionShutdown(ConnectionException):
     """
     Raised when a connection has been marked as defunct or has been closed.
+
+    When an error, such as a socket error, marks a connection as defunct, the
+    requests pending on it fail with a ``ConnectionShutdown`` whose
+    ``__cause__`` is that error.
     """
     pass
 
@@ -1584,7 +1588,15 @@ class Connection(object):
         if not requests:
             return
 
-        new_exc = ConnectionShutdown(str(exc))
+        if isinstance(exc, ConnectionShutdown):
+            # An expected closure, e.g. from close(): deliver it as is.
+            new_exc = exc
+        else:
+            # Chain the original error, as "raise ... from exc" would, so that
+            # callbacks and retry policies can tell an unexpected failure such
+            # as ECONNRESET from an expected closure.
+            new_exc = ConnectionShutdown(str(exc))
+            new_exc.__cause__ = exc
 
         def try_callback(cb):
             try:
