@@ -8,6 +8,12 @@ from tests.integration import PROTOCOL_VERSION, use_cluster, get_cluster
 from tests.util import wait_until
 from tests.unit.test_host_connection_pool import LOGGER
 
+# Tablet routing information is sent in the custom payload of RESULT messages,
+# which only exists since protocol v4. Scylla no longer offers the tablets
+# routing extensions on older protocol versions (SCYLLADB-5742).
+pytestmark = pytest.mark.skipif(PROTOCOL_VERSION < 4,
+                                reason="Tablet routing requires protocol v4 or later")
+
 
 def setup_module():
     # Keep server read balancing from obscuring the driver's routing in traces.
