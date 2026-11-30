@@ -5080,8 +5080,9 @@ class Session(object):
             if response_future is None:
                 self.keyspace = keyspace
             else:
-                # Commit the default against timeout before starting pool work.
-                # Acquire the Session lock first; callbacks run outside both.
+                # Commit the default against timeout before starting
+                # pool work. Acquire the Session lock first; callbacks
+                # run outside both.
                 with response_future._send_admission_lock:
                     if (response_future._timeout_claimed or
                             response_future._is_final() or
@@ -7148,8 +7149,9 @@ class ResponseFuture(object):
     _custom_payload = None
     _warnings = None
     _timer = None
-    # Timeout claimed send/response admission, including in-flight fallback
-    # requests. Further sends and Session default propagation must stop.
+    # Timeout claimed send/response admission, including in-flight
+    # fallback requests. Further sends and Session default propagation
+    # must stop.
     _timeout_claimed = False
     _protocol_handler = ProtocolHandler
     _spec_execution_plan = NoSpeculativeExecutionPlan()
@@ -7186,9 +7188,10 @@ class ResponseFuture(object):
         # Serializes timeout claims with send and response admission.
         # _on_timeout(), keyspace_set() and _set_result() take it alone;
         # _query() takes it inside connection.lock, and
-        # _send_control_connection_message() inside the request bookkeeping
-        # lock. Session._set_keyspace_for_all_pools() takes it inside the
-        # Session lock. Nothing is acquired while it is held.
+        # _send_control_connection_message() inside the request
+        # bookkeeping lock. Session._set_keyspace_for_all_pools() takes
+        # it inside the Session lock. Nothing is acquired while it is
+        # held.
         self._send_admission_lock = Lock()
         self._start_time = start_time or time.time()
         self._host = host
@@ -7202,12 +7205,13 @@ class ResponseFuture(object):
         self._errors = {}
         self._callbacks = []
         self._errbacks = []
-        # Maps fallback (connection, request id) pairs to the callback this
-        # future installed. Request ids may be reused as soon as a response
-        # callback returns, while the future can remain pending for a retry,
-        # reprepare, or schema agreement. Keep the callback identity as well as
-        # the id so a later timeout cannot detach an unrelated request that
-        # reused the same stream. None marks an already-orphaned request.
+        # Maps fallback (connection, request id) pairs to the callback
+        # this future installed. Request ids may be reused as soon as a
+        # response callback returns, while the future can remain pending
+        # for a retry, reprepare, or schema agreement. Keep the callback
+        # identity as well as the id so a later timeout cannot detach an
+        # unrelated request that reused the same stream. None marks an
+        # already-orphaned request.
         self._control_connection_requests = {}
         self._control_connection_request_lock = RLock()
         self._control_connection_keyspace_requests = set()
@@ -7243,22 +7247,24 @@ class ResponseFuture(object):
         the number of times this has happened. This parameter should only be
         set in those cases, where ``_on_timeout`` reschedules itself.
         """
-        # PYTHON-853: for short timeouts, we sometimes race with our __init__
-        # and fire before any send has set _connection. Record that the
-        # timeout fired (_timeout_claimed). Send admission checks the flag
-        # under the same lock, so no send can publish _connection after this:
-        # a send already in progress gives its borrowed stream back, and
-        # send_request() then times the request out itself. The rescheduled
-        # call is only a backstop that times the request out if nothing else
-        # has; it no longer waits for a connection to orphan. An in-flight
-        # fallback also records the claim before detaching its owned callback.
+        # PYTHON-853: for short timeouts, we sometimes race with our
+        # __init__ and fire before any send has set _connection. Record
+        # that the timeout fired (_timeout_claimed). Send admission
+        # checks the flag under the same lock, so no send can publish
+        # _connection after this: a send already in progress gives its
+        # borrowed stream back, and send_request() then times the
+        # request out itself. The rescheduled call is only a backstop
+        # that times the request out if nothing else has; it no longer
+        # waits for a connection to orphan. An in-flight fallback also
+        # records the claim before detaching its owned callback.
         with self._send_admission_lock:
             defer = self._connection is None and _attempts < 3 and \
                 not self._timeout_claimed
             if defer or (self._connection is not None and
                          self._connection.is_control_connection is True):
-                # Fence a fallback send that has passed admission but has not
-                # installed its callback, even before timeout finalization.
+                # Fence a fallback send that has passed admission but
+                # has not installed its callback, even before timeout
+                # finalization.
                 self._timeout_claimed = True
         if defer:
             self._timer = self.session.cluster.connection_class.create_timer(
@@ -7360,13 +7366,14 @@ class ResponseFuture(object):
         self._timer = None
         if not self._event.is_set():
 
-            # Check the deadline before the PYTHON-836 guard below. That guard
-            # only exists to keep speculative queries from running ahead of the
-            # main thread's first query; it must not swallow an expired client
-            # timeout. The driver's own USE on the control-connection fallback
-            # path is sent with record_attempt=False, so attempted_hosts stays
-            # empty while setup is pending. The reschedule below must not
-            # postpone an expired deadline while waiting for that response.
+            # Check the deadline before the PYTHON-836 guard below. That
+            # guard only exists to keep speculative queries from running
+            # ahead of the main thread's first query; it must not
+            # swallow an expired client timeout. The driver's own USE on
+            # the control-connection fallback path is sent with
+            # record_attempt=False, so attempted_hosts stays empty while
+            # setup is pending. The reschedule below must not postpone
+            # an expired deadline while waiting for that response.
             if self._time_remaining is not None and self._time_remaining <= 0:
                 self._on_timeout()
                 return
@@ -7496,18 +7503,20 @@ class ResponseFuture(object):
             if callback is _NOT_SET:
                 return
             self._control_connection_keyspace_requests.discard(request_key)
-            # A timeout may have replaced the callback while send_msg() was
-            # encoding, before the encoder failed. Release either owner once.
+            # A timeout may have replaced the callback while send_msg()
+            # was encoding, before the encoder failed. Release either
+            # owner once.
             with connection.lock:
                 if callback is None and request_id not in connection.orphaned_request_ids:
-                    # The reactor already released this orphan and owns the
-                    # stream until its response callback returns.
+                    # The reactor already released this orphan and owns
+                    # the stream until its response callback returns.
                     return
                 connection.in_flight -= 1
                 connection._sender_released_request_ids.add(request_id)
                 if callback is not None:
-                    # The reactor may already hold this callback. Its final
-                    # release must observe that the sender returned the id.
+                    # The reactor may already hold this callback. Its
+                    # final release must observe that the sender
+                    # returned the id.
                     callback._stream_released_by_sender = True
                 connection.request_ids.append(request_id)
                 connection._requests.pop(request_id, None)
@@ -7519,7 +7528,8 @@ class ResponseFuture(object):
             request_key = (connection, request_id)
             owner = self._control_connection_requests.get(request_key)
             if owner is None or owner.args[-1] is not cb:
-                # A failed send or another callback already claimed this attempt.
+                # A failed send or another callback already claimed this
+                # attempt.
                 return
             self._control_connection_requests.pop(request_key, None)
             self._control_connection_keyspace_requests.discard(request_key)
@@ -7565,8 +7575,9 @@ class ResponseFuture(object):
                     connection.orphaned_threshold_reached = True
             setting_keyspace = request_key in self._control_connection_keyspace_requests
             self._control_connection_keyspace_requests.discard(request_key)
-        # Only the driver's own setup needs recovery. An application request
-        # may change keyspace, but its text and uncertain outcome are opaque.
+        # Only the driver's own setup needs recovery. An application
+        # request may change keyspace, but its text and uncertain
+        # outcome are opaque.
         if setting_keyspace:
             connection.defunct(ConnectionException(
                 "Timed out setting control-connection keyspace", connection.endpoint))
@@ -7605,7 +7616,8 @@ class ResponseFuture(object):
             elif isinstance(response, ErrorMessage):
                 self._set_final_exception(response.to_exception())
             elif isinstance(response, Exception):
-                # Transport failures retain the configured retry decision.
+                # Transport failures retain the configured retry
+                # decision.
                 self._set_result(host, connection, None, response,
                                  page_generation=page_generation,
                                  fail_on_ignore=True)
@@ -7668,15 +7680,17 @@ class ResponseFuture(object):
                 return None
 
             log.debug("No usable node pools; falling back to control connection for host %s", host)
-            # Publish the stream before sending: an immediate setup response
-            # can send the application message re-entrantly on another stream.
+            # Publish the stream before sending: an immediate setup
+            # response can send the application message re-entrantly on
+            # another stream.
             encoded_size = connection.send_msg(message, request_id, cb=cb,
                                                encoder=self._protocol_handler.encode_message,
                                                decoder=self._protocol_handler.decode_message,
                                                result_metadata=result_meta)
             request_sent = True
-            # Timeout can win after admission but before send_msg installs its
-            # callback. Detach it now if the earlier timeout could not find it.
+            # Timeout can win after admission but before send_msg
+            # installs its callback. Detach it now if the earlier
+            # timeout could not find it.
             if self._timeout_claimed or self._is_final() or \
                     page_generation != self._page_generation:
                 self._orphan_control_connection_request(
@@ -7730,7 +7744,8 @@ class ResponseFuture(object):
                             self._req_id = previous_req_id
                         self._release_control_connection_request(connection, request_id)
         if setup_error is not None:
-            # Cleanup must finish before policy can dispatch an immediate retry.
+            # Cleanup must finish before policy can dispatch an
+            # immediate retry.
             try:
                 if (request_id is None or setup_error_claimed) and not (
                         self._timeout_claimed or self._is_final() or
@@ -7742,8 +7757,8 @@ class ResponseFuture(object):
             return _NOT_SET
         if request_id is not None and not request_sent and attempt_owner is not cb \
                 and attempt_owner is not None:
-            # A response already handed this future to later work or a new
-            # page. The old sender must not replace that outcome.
+            # A response already handed this future to later work or a
+            # new page. The old sender must not replace that outcome.
             return _NOT_SET
         return None
 
@@ -7755,6 +7770,10 @@ class ResponseFuture(object):
         if connection is None:
             self._errors['control connection'] = ConnectionException(
                 "Control connection is not connected")
+            return None
+        if connection.is_defunct or connection.is_closed:
+            self._errors['control connection'] = ConnectionShutdown(
+                "Control connection is closed or defunct", connection.endpoint)
             return None
         if host is None:
             host = self.session.cluster.get_control_connection_host() or connection.endpoint
@@ -8038,8 +8057,9 @@ class ResponseFuture(object):
             if connection is not None and isinstance(response, ResultMessage) and \
                     response.kind == RESULT_KIND_SET_KEYSPACE:
                 connection.keyspace = response.new_keyspace
-            # Admit response handling against the timeout claim. Session pool
-            # propagation runs after releasing this bookkeeping lock.
+            # Admit response handling against the timeout claim. Session
+            # pool propagation runs after releasing this bookkeeping
+            # lock.
             with self._send_admission_lock:
                 response_is_late = (
                     self._timeout_claimed or self._is_final() or
@@ -8418,8 +8438,9 @@ class ResponseFuture(object):
         retry = self._retry_policy.on_request_error(
             self.query, cl, error=response, retry_num=self._query_retries)
         if fail_on_ignore and retry[0] == RetryPolicy.IGNORE:
-            # Failed setup never sent the application request. IGNORE cannot
-            # turn that prerequisite failure into application success.
+            # Failed setup never sent the application request. IGNORE
+            # cannot turn that prerequisite failure into application
+            # success.
             retry = (RetryPolicy.RETHROW, None)
         self._handle_retry_decision(retry, response, host)
 

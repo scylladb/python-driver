@@ -1197,17 +1197,19 @@ class HostConnection(object):
 
     def _set_keyspace_for_all_conns(self, keyspace, callback):
         """
-        Asynchronously propagate the current Session default to all connections.
-        Revalidate the caller's `keyspace` snapshot before publishing the pool
-        target. When all connections have been set, call `callback` with this
-        pool and a list of any errors that occurred.
+        Asynchronously propagate the current Session default to all
+        connections. Read the current Session default before publishing
+        the pool target; the caller's `keyspace` snapshot may already be
+        stale. When all connections have been set, call `callback` with
+        this pool and a list of any errors that occurred.
         """
         # Pair the target and member snapshot with final synchronized
         # insertion. Never take the broad work lock here: it can await
         # this reply thread.
         with self._membership_lock:
-            # The Session default may have advanced after its pool snapshot.
-            # Follow the same membership -> Session lock order as publication.
+            # The Session default may have advanced after its pool
+            # snapshot. Follow the same membership -> Session lock order
+            # as publication.
             with self._session._lock:
                 keyspace = self._session.keyspace
                 self._keyspace = keyspace
@@ -1221,9 +1223,11 @@ class HostConnection(object):
 
         def connection_finished_setting_keyspace(conn, error,
                                                  release_connection=True):
-            # A successful set_keyspace_async reserves one stream. Retire
-            # this reply before a corrective USE reserves the next stream.
-            # None denotes a capacity waiter with no stream or failed transport.
+            # A successful set_keyspace_async reserves one stream.
+            # Retire this reply before a corrective USE reserves the
+            # next stream. None means no stream needs release after
+            # retirement, waiter cancellation, or timer creation
+            # failure.
             if release_connection:
                 self.return_connection(conn)
             elif release_connection is False:
@@ -1259,8 +1263,9 @@ class HostConnection(object):
             except ConnectionBusy:
                 defer_keyspace_change(conn)
             except Exception as exc:
-                # Failed admission or sending leaves no stream reservation.
-                # Notify pool recovery without releasing another entry.
+                # Failed admission or sending leaves no stream
+                # reservation. Notify pool recovery without releasing
+                # another entry.
                 connection_finished_setting_keyspace(
                     conn, exc, release_connection=False)
 
@@ -1285,8 +1290,9 @@ class HostConnection(object):
                 dispatch_keyspace_change(conn, target)
 
             try:
-                # Retry on the reactor, preserving callback context without
-                # occupying a worker needed by background pool creation.
+                # Retry on the reactor, preserving callback context
+                # without occupying a worker needed by background pool
+                # creation.
                 timer = conn.create_timer(0.01, retry)
             except Exception as exc:
                 with self._membership_lock:
@@ -1299,7 +1305,8 @@ class HostConnection(object):
                 if self._keyspace_waiters.get(token) is record:
                     record[0] = timer
                     return
-            # Retirement or an immediate timer already claimed this waiter.
+            # Retirement or an immediate timer already claimed this
+            # waiter.
             timer.cancel()
 
         for conn in list(remaining_callbacks):

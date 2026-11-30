@@ -1876,8 +1876,9 @@ class Connection(object):
             else:
                 need_notify_of_release = False
                 with self.lock:
-                    # Timeout replaces the callback and marks the stream under
-                    # this lock. Observe both together before releasing it.
+                    # Timeout replaces the callback and marks the stream
+                    # under this lock. Observe both together before
+                    # releasing it.
                     if stream_id in self.orphaned_request_ids:
                         self.in_flight -= 1
                         self.orphaned_request_ids.remove(stream_id)
@@ -2230,13 +2231,14 @@ class Connection(object):
         two arguments: this connection and an Exception if an error
         occurred, otherwise :const:`None`.
 
-        A successful reservation increments :attr:`.in_flight`, even when no
-        request is needed. The callback releases that reservation. At capacity,
-        :exc:`ConnectionBusy` is raised without reserving a stream; the caller
-        can retry asynchronously.
+        A successful reservation increments :attr:`.in_flight`, even
+        when no request is needed. The callback releases that
+        reservation. At capacity, :exc:`ConnectionBusy` is raised
+        without reserving a stream; the caller can retry asynchronously.
         """
-        # Reserve one entry even when no USE is needed. The pool callback
-        # returns it. A failure before reservation leaves accounting unchanged.
+        # Reserve one entry even when no USE is needed. The pool
+        # callback returns it. A failure before reservation leaves
+        # accounting unchanged.
         with self.lock:
             if self.is_closed or self.is_defunct:
                 raise ConnectionShutdown("Connection closed while setting keyspace", self.endpoint)

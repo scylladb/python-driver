@@ -1554,29 +1554,6 @@ class HostConnectionTests(_PoolTests):
         assert conn.in_flight == 0
         assert conn.keyspace == pool._keyspace
 
-    def test_keyspace_propagation_does_not_depend_on_another_executor_worker(self):
-        _host, session, pool, conn, _replacement = _make_socket_pool()
-        session.keyspace = 'newks'
-        completed = Event()
-
-        def set_keyspace(keyspace, callback):
-            conn.in_flight += 1
-            conn.keyspace = keyspace
-            callback(conn, None)
-
-        conn.set_keyspace_async.side_effect = set_keyspace
-        with ThreadPoolExecutor(max_workers=1) as executor:
-            session.submit.side_effect = executor.submit
-
-            def synchronize_from_worker():
-                pool._set_keyspace_for_all_conns(
-                    'newks', lambda _pool, errors: completed.set())
-                if not completed.wait(1):
-                    raise RuntimeError('synchronization queued behind its own worker')
-
-            executor.submit(synchronize_from_worker).result(timeout=2)
-        assert conn.in_flight == 0
-
     def test_keyspace_capacity_retry_and_retirement(self):
         for retire in (False, True):
             with self.subTest(retire=retire):

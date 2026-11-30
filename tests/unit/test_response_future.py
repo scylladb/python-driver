@@ -625,8 +625,8 @@ class ResponseFutureTests(unittest.TestCase):
         self.assert_fallback_not_sent(rf, control_connection, connection)
 
     def test_timeout_during_fallback_use_before_admission(self):
-        # Application USE is opaque. A timer that fires after its stream is
-        # borrowed must stop the send and keep the connection.
+        # Application USE is opaque. A timer that fires after its stream
+        # is borrowed must stop the send and keep the connection.
         session = self._make_fallback_session()
         connection = self.make_control_connection()
         control_connection = session.cluster.control_connection
@@ -724,6 +724,8 @@ class ResponseFutureTests(unittest.TestCase):
         connection.orphaned_threshold = 75
         connection.orphaned_threshold_reached = False
         connection.is_control_connection = True
+        connection.is_defunct = False
+        connection.is_closed = False
         connection.keyspace = None
         connection.get_request_id.return_value = 7
         connection.send_msg.return_value = 128
@@ -2137,8 +2139,9 @@ class ResponseFutureTests(unittest.TestCase):
                 raise OSError('wake failed after queuing')
 
         connection.push = Mock(side_effect=push)
-        # The synchronous server error owns the first outcome even though
-        # its sender subsequently reports a transport wake-up failure.
+        # The synchronous server error owns the first outcome even
+        # though its sender subsequently reports a transport wake-up
+        # failure.
         assert first._query_control_connection() is _NOT_SET
         assert replacement_ids == [7]
         assert isinstance(first._final_exception, InvalidRequest)
@@ -2288,8 +2291,9 @@ class ResponseFutureTests(unittest.TestCase):
                 admission_lock.release()
                 if not self.response_admitted:
                     self.response_admitted = True
-                    # Timeout wins after the first response check. Complete a
-                    # newer change before the old response starts propagation.
+                    # Timeout wins after the first response check.
+                    # Complete a newer change before the old response
+                    # starts propagation.
                     rf._on_timeout()
                     query = _SessionKeyspaceChange('USE newer_ks')
                     newer = ResponseFuture(session, QueryMessage(
@@ -2570,8 +2574,8 @@ class ResponseFutureTests(unittest.TestCase):
         second_thread.start()
         assert second_send_started.wait(5)
 
-        # A failed send must release only its own stream, even while another
-        # send is still returning from the transport.
+        # A failed send must release only its own stream, even while
+        # another send is still returning from the transport.
         release_first_send.set()
         first_thread.join(5)
         assert not first_thread.is_alive()
@@ -2698,7 +2702,8 @@ class ResponseFutureTests(unittest.TestCase):
         connection.send_msg.call_args_list[1][1]['cb'](
             self.make_mock_response(['value'], [('one',)]))
 
-        # Another Session can use the same physical connection after shutdown.
+        # Another Session can use the same physical connection after
+        # shutdown.
         session1.is_shutdown = True
 
         session2 = self._make_fallback_session(cluster=session1.cluster, keyspace='ks2')
@@ -2816,7 +2821,8 @@ class ResponseFutureTests(unittest.TestCase):
         connection.keyspace = 'ks1'
         session1.is_shutdown = True
 
-        # A reconnect leaves a fresh physical connection with no keyspace.
+        # A reconnect leaves a fresh physical connection with no
+        # keyspace.
         reconnected = self.make_control_connection()
         session1.cluster.control_connection._connection = reconnected
         session1.cluster.get_control_connection_host.return_value = \
@@ -3061,6 +3067,94 @@ class ResponseFutureTests(unittest.TestCase):
         connection.defunct.assert_called_once()
         session.cluster.scheduler.schedule_with_shutdown.assert_not_called()
 
+    def test_control_connection_fallback_rejects_closed_transport(self):
+        for state in ('is_closed', 'is_defunct'):
+            for keyspace in (None, 'ks'):
+                with self.subTest(state=state, keyspace=keyspace):
+                    session = self._make_fallback_session(keyspace=keyspace)
+                    connection = self.make_control_connection()
+                    setattr(connection, state, True)
+                    session.cluster.control_connection._connection = connection
+                    rf = self.make_response_future(session)
+
+                    assert not rf.send_request()
+
+                    assert rf._event.is_set()
+                    with pytest.raises(NoHostAvailable):
+                        rf.result()
+                    connection.get_request_id.assert_not_called()
+                    connection.send_msg.assert_not_called()
+                    assert connection.in_flight == 0
+
+    def test_control_connection_setup_retry_stops_without_replacement(self):
+        for state in ('is_closed', 'is_defunct'):
+            with self.subTest(state=state):
+                session = self._make_fallback_session(keyspace='ks')
+                connection = self.make_control_connection()
+                control = session.cluster.control_connection
+                control._connection = connection
+                # Reconnection can still be pending or have exhausted
+                # its schedule when the request's immediate retry runs.
+                control.return_connection = Mock()
+                failure = ConnectionShutdown('setup socket failed', connection.endpoint)
+
+                def fail_send(*args, **kwargs):
+                    setattr(connection, state, True)
+                    raise failure
+
+                connection.send_msg.side_effect = fail_send
+                query = SimpleStatement('SELECT * FROM foo', is_idempotent=True)
+                message = QueryMessage(query=query, consistency_level=ConsistencyLevel.ONE)
+                rf = ResponseFuture(session, message, query, None)
+                rf._retry_policy = RetryPolicy()
+                host = session.cluster.get_control_connection_host.return_value
+
+                assert rf.send_request()
+                session.cluster.scheduler.schedule_with_shutdown.assert_called_once_with(
+                    0, ANY, rf._retry_task, False, host, 0)
+                rf._retry_task(False, host, 0)
+
+                assert rf._event.is_set()
+                with pytest.raises(NoHostAvailable):
+                    rf.result()
+                connection.send_msg.assert_called_once()
+                session.cluster.scheduler.schedule_with_shutdown.assert_called_once()
+                assert connection.in_flight == 0
+                assert not rf._control_connection_requests
+                assert not rf._control_connection_keyspace_requests
+
+    def test_control_connection_setup_unmarked_failure_does_not_retry(self):
+        for synchronous in (False, True):
+            with self.subTest(synchronous=synchronous):
+                session = self._make_fallback_session(keyspace='ks')
+                connection = self.make_control_connection()
+                control = session.cluster.control_connection
+                control._connection = connection
+                control.return_connection = Mock()
+                failure = ConnectionShutdown('setup failed', connection.endpoint)
+                query = SimpleStatement('SELECT * FROM foo')
+                message = QueryMessage(query=query, consistency_level=ConsistencyLevel.ONE)
+                rf = ResponseFuture(session, message, query, None)
+                rf._retry_policy = RetryPolicy()
+                if synchronous:
+                    connection.send_msg.side_effect = failure
+
+                assert rf.send_request()
+                if not synchronous:
+                    connection.send_msg.call_args.kwargs['cb'](failure)
+
+                assert rf._event.is_set()
+                with pytest.raises(ConnectionShutdown) as caught:
+                    rf.result()
+                assert caught.value is failure
+                assert connection.send_msg.call_args.args[0].query == 'USE ks'
+                connection.send_msg.assert_called_once()
+                session.cluster.scheduler.schedule_with_shutdown.assert_not_called()
+                assert rf._query_retries == 0
+                assert connection.in_flight == 0
+                assert not rf._control_connection_requests
+                assert not rf._control_connection_keyspace_requests
+
     def test_control_connection_setup_transport_failure_honors_retry(self):
         session = self._make_fallback_session(keyspace='ks')
         connection = self.make_control_connection()
@@ -3137,8 +3231,9 @@ class ResponseFutureTests(unittest.TestCase):
                                 lambda delay, shutdown, callback, *args: callback(*args))
                         assert rf.send_request()
                         if failure_type is ConnectionSendError:
-                            # The reactor may have extracted this callback before
-                            # the failed push relinquished the setup attempt.
+                            # The reactor may have extracted this
+                            # callback before the failed push
+                            # relinquished the setup attempt.
                             connection.send_msg.call_args.kwargs['cb'](Mock(
                                 spec=ResultMessage, kind=RESULT_KIND_SET_KEYSPACE,
                                 new_keyspace='ks'))
@@ -3311,7 +3406,8 @@ class ResponseFutureTests(unittest.TestCase):
         prepare_message = PrepareMessage("SELECT * FROM foo")
         rf._reprepare(prepare_message, host, connection, None)
 
-        # the control connection is switched to the session keyspace first
+        # the control connection is switched to the session keyspace
+        # first
         assert connection.send_msg.call_count == 1
         assert connection.send_msg.call_args_list[0][0][0].query == 'USE ks'
 
@@ -3385,8 +3481,9 @@ class ResponseFutureTests(unittest.TestCase):
         rf = self.make_response_future(session)
 
         def send_msg(message, request_id, cb, **kwargs):
-            # Admission published the stream, but send_msg has not installed
-            # its callback yet. Post-send cleanup must detach the late install.
+            # Admission published the stream, but send_msg has not
+            # installed its callback yet. Post-send cleanup must detach
+            # the late install.
             rf._on_timeout()
             connection._requests[request_id] = \
                 (cb, kwargs.get('decoder'), kwargs.get('result_metadata'))
@@ -3421,8 +3518,9 @@ class ResponseFutureTests(unittest.TestCase):
                 (cb, kwargs.get('decoder'), kwargs.get('result_metadata'))
             rf._on_timeout()
             assert connection.orphaned_request_ids == {request_id}
-            # process_msg releases the orphan before popping its callback.
-            # The sending thread then returns and runs post-send cleanup.
+            # process_msg releases the orphan before popping its
+            # callback. The sending thread then returns and runs
+            # post-send cleanup.
             with connection.lock:
                 connection.in_flight -= 1
                 connection.orphaned_request_ids.remove(request_id)
@@ -3471,8 +3569,9 @@ class ResponseFutureTests(unittest.TestCase):
                 lock.release()
                 if current_thread() is reactor and not self.released:
                     self.released = True
-                    # Pause after the reactor's orphan check. Timeout may now
-                    # read a callback only if the reactor has not removed it.
+                    # Pause after the reactor's orphan check. Timeout
+                    # may now read a callback only if the reactor has
+                    # not removed it.
                     orphan_check_finished.set()
                     assert callback_read.wait(1), "orphan check did not run"
 
@@ -3574,8 +3673,8 @@ class ResponseFutureTests(unittest.TestCase):
                     rf._on_timeout()
                     assert rf._timeout_claimed
                     assert not rf._is_final()
-                    # The timeout missed the uninstalled callback. A reply
-                    # then arrives before timeout finalization.
+                    # The timeout missed the uninstalled callback. A
+                    # reply then arrives before timeout finalization.
                     connection._requests[request_id] = (cb, None, None)
                     response_cb, _, _ = connection._requests.pop(request_id)
                     response_cb(Mock(spec=ResultMessage,
@@ -3691,8 +3790,9 @@ class ResponseFutureTests(unittest.TestCase):
                 (cb, kwargs.get('decoder'), kwargs.get('result_metadata'))
             return 128
 
-        # A Mock would retain the original callback and message in its call
-        # history, independently of the connection's replacement callback.
+        # A Mock would retain the original callback and message in its
+        # call history, independently of the connection's replacement
+        # callback.
         connection.send_msg = send_msg
         payload = Payload(b'write parameter')
         message = ExecuteMessage(b'query-id', [payload], ConsistencyLevel.ONE)
@@ -3709,7 +3809,8 @@ class ResponseFutureTests(unittest.TestCase):
 
         assert future_ref() is None
         assert payload_ref() is None
-        # Physical cleanup still works after the completed future is gone.
+        # Physical cleanup still works after the completed future is
+        # gone.
         late_cb, _, _ = connection._requests.pop(7)
         late_cb(Mock(spec=ResultMessage, kind=RESULT_KIND_SET_KEYSPACE,
                      new_keyspace='late_ks'))
@@ -3755,8 +3856,9 @@ class ResponseFutureTests(unittest.TestCase):
             connection._requests[request_id] = \
                 (cb, kwargs.get('decoder'), kwargs.get('result_metadata'))
             rf._on_timeout()
-            # A response reached process_msg while the transport was still
-            # returning from send_msg; the reactor now owns the final release.
+            # A response reached process_msg while the transport was
+            # still returning from send_msg; the reactor now owns the
+            # final release.
             with connection.lock:
                 connection.in_flight -= 1
                 connection.orphaned_request_ids.remove(request_id)
@@ -3834,7 +3936,8 @@ class ResponseFutureTests(unittest.TestCase):
         unrelated = (Mock(), Mock(), [])
         connection._requests[7] = unrelated
         connection.in_flight = 1
-        # Stop the retry after it clears the attempt flag, before admission.
+        # Stop the retry after it clears the attempt flag, before
+        # admission.
         rf.send_request = Mock(side_effect=rf._on_timeout)
         rf._retry_task(False, rf._current_host, 0)
         assert rf._event.wait(1)

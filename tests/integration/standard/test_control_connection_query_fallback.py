@@ -159,12 +159,14 @@ class ControlConnectionQueryFallbackIntegrationTests(unittest.TestCase):
 
         assert {row.value for row in select_one.result()} == {'one', 'prepared-one'}
 
-        # Sequential requests select each Session's default on the same socket.
+        # Sequential requests select each Session's default on the same
+        # socket.
         session_two.execute("INSERT INTO items (id, value) VALUES (1, 'two')")
         assert session_two.execute('SELECT value FROM items WHERE id = 1').one().value == 'two'
         assert session_one.execute('SELECT value FROM items WHERE id = 1').one().value == 'one'
 
-        # No default means inherit the physical connection's current state.
+        # No default means inherit the physical connection's current
+        # state.
         assert session_unset.execute('SELECT value FROM items WHERE id = 1').one().value == 'one'
         assert session_unset.keyspace is None
         assert self.cluster.control_connection._connection is control_connection
