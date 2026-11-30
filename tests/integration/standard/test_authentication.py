@@ -44,6 +44,8 @@ def setup_module():
         # Start from a fresh cluster: restarting the existing cluster node by node
         # with an auth superuser configured deadlocks on Scylla master (node1 needs
         # raft quorum to create the superuser before it starts listening for CQL).
+        # With KEEP_TEST_CLUSTER set, remove_cluster() is a no-op, so a kept
+        # three-node cluster is still restarted below and can stall the same way.
         remove_cluster()
         use_singledc(start=False)
         ccm_cluster = get_cluster()
