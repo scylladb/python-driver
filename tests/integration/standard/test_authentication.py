@@ -41,6 +41,10 @@ def setup_module():
     global _saved_scylla_ext_opts
     _saved_scylla_ext_opts = os.environ.get('SCYLLA_EXT_OPTS')
     if CASSANDRA_IP.startswith("127.0.0."):
+        # Start from a fresh cluster: restarting the existing cluster node by node
+        # with an auth superuser configured deadlocks on Scylla master (node1 needs
+        # raft quorum to create the superuser before it starts listening for CQL).
+        remove_cluster()
         use_singledc(start=False)
         ccm_cluster = get_cluster()
         ccm_cluster.stop()
