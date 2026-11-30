@@ -1082,6 +1082,37 @@ def test_equal_custom_decoder_is_not_a_canonical_snapshot(
             retained_class, _int_rows_body(7)).parsed_rows == [(7,)]
 
 
+@pytest.mark.parametrize('handler', list(dict.fromkeys((
+    _ProtocolHandler, ProtocolHandler,
+))))
+@pytest.mark.parametrize('warm_cache', (False, True))
+@pytest.mark.parametrize('current_size, expected_size', (
+    (8, 7), (7, 8), (8, 8), (6, 6),
+))
+def test_unknown_decoder_config_schema_requests_full_metadata(
+        monkeypatch, handler, warm_cache, current_size, expected_size):
+    import cassandra._prepared_metadata as snapshots
+
+    original = snapshots._prepared_metadata_cache_config
+    canonical = vars(handler)['_prepared_metadata_cache_config']
+    if warm_cache:
+        assert snapshots.protocol_handler_snapshot(handler) is not handler
+
+    def resize(config, size, extra):
+        return (config + (extra,))[:size]
+
+    monkeypatch.setattr(
+        handler, '_prepared_metadata_cache_config',
+        resize(canonical, expected_size, object()))
+    monkeypatch.setattr(
+        snapshots, '_prepared_metadata_cache_config',
+        lambda *args, **kwargs: resize(
+            original(*args, **kwargs), current_size, object()))
+
+    assert snapshots.protocol_handler_snapshot(handler) is handler
+    assert snapshots.decoder_context(handler, object()) is None
+
+
 def test_handler_snapshot_does_not_register_its_internal_result_class():
     with patch.dict(
             _PREPARED_METADATA_HANDLER_SNAPSHOTS, {}, clear=True), \

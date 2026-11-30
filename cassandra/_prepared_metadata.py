@@ -35,6 +35,10 @@ _PREPARED_METADATA_HANDLER_SNAPSHOT_LOCK = Lock()
 
 def _same_decoder_config(current, expected):
     """Compare captured decoder objects without application equality."""
+    # Compare the seven fields emitted by the producer. A new field
+    # needs an explicit comparison before it is safe.
+    if len(current) != 7 or len(expected) != 7:
+        return False
     if (current[1] is not expected[1]
             or current[4] is not expected[4]
             or current[6] is not expected[6]):
