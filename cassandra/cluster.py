@@ -7905,7 +7905,9 @@ class ResponseFuture(object):
             if self._metrics is not None:
                 self._metrics.on_connection_error()
             with connection.lock:
-                connection._requests.pop(request_id, None)
+                request = connection._requests.get(request_id)
+                if request is not None and request[0] is cb:
+                    connection._requests.pop(request_id, None)
             connection.defunct(exc)
             control_connection.return_connection(connection)
         except Exception as exc:

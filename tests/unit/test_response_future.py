@@ -2124,40 +2124,73 @@ class ResponseFutureTests(unittest.TestCase):
         assert control_connection._get_application_keyspace() == 'ks1'
 
     def test_failed_internal_use_cleanup_preserves_reused_stream_barrier(self):
+        for retire_transport in (False, True):
+            with self.subTest(retire_transport=retire_transport):
+                self._check_failed_internal_use_cleanup(retire_transport)
+
+    def _check_failed_internal_use_cleanup(self, retire_transport):
         session = self._make_fallback_session(keyspace='ks2')
         control = session.cluster.control_connection
-        connection = self.make_control_connection()
+        connection = Connection('control-host')
+        connection.is_control_connection = True
+        connection.request_ids = deque([7])
+        connection.highest_request_id = 7
         connection.keyspace = 'ks1'
-        connection.get_request_id.side_effect = [7, 7, 8]
+        connection.close = Mock()
+        if not retire_transport:
+            # Isolate stale cleanup so the replacement can answer successfully.
+            connection.defunct = Mock()
         control._connection = connection
         first = self.make_response_future(session)
         second = self.make_response_future(session)
+        first.message.query = first.query.query_string
+        second.message.query = second.query.query_string
         sends = []
+        replacement_ids = []
 
-        def send(message, request_id, cb, **kwargs):
-            sends.append(message.query)
+        def respond(request_id, response):
+            callback = connection._requests.pop(request_id)[0]
+            callback(response)
+            connection.request_ids.append(request_id)
+
+        def push(data):
+            sends.append(data)
             if len(sends) == 1:
-                cb(InvalidRequestException(0x2200, 'USE rejected', None))
-                assert second._query_control_connection() == 7
-                raise ConnectionBusy('failed after immediate response')
-            connection._requests[request_id] = (cb, None, None)
-            return 128
+                respond(7, InvalidRequestException(0x2200, 'USE rejected', None))
+                replacement_ids.append(second._query_control_connection())
+                # A reactor wake-up can fail after queuing the frame. Exercise
+                # the real send_msg cleanup and ConnectionSendError conversion.
+                raise OSError('wake failed after queuing')
 
-        connection.send_msg.side_effect = send
+        connection.push = Mock(side_effect=push)
         assert first._query_control_connection() is None
+        assert replacement_ids == [7]
         assert isinstance(first._final_exception, InvalidRequest)
+        assert isinstance(first._errors[first._current_host], ConnectionSendError)
+        if retire_transport:
+            assert connection.is_defunct
+            assert not control._application_internal_keyspace_changes
+            assert isinstance(second._errors[second._current_host], ConnectionShutdown)
+            session.submit.assert_called_once()
+            assert not connection._requests
+            assert not second._control_connection_requests
+            assert control._application_requests_in_flight == connection.in_flight == 0
+            return
+
+        connection.defunct.assert_called()
         assert (connection, 7) in control._application_internal_keyspace_changes
         assert not second._is_final()
 
-        connection._requests.pop(7)[0](Mock(
+        respond(7, Mock(
             spec=ResultMessage, kind=RESULT_KIND_SET_KEYSPACE,
             new_keyspace='ks2'))
         assert not control._application_internal_keyspace_changes
-        assert sends[:2] == ['USE ks2', 'USE ks2']
         assert len(sends) == 3
-        connection._requests.pop(8)[0](self.make_mock_response(['value'], [(1,)]))
+        respond(8, self.make_mock_response(['value'], [(1,)]))
         assert second._event.is_set()
         second.result()
+        assert not connection._requests
+        assert sorted(connection.request_ids) == [7, 8]
         assert control._application_requests_in_flight == connection.in_flight == 0
 
     def test_control_connection_fallback_timed_out_use_retires_connection(self):
