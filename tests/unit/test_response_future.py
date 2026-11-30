@@ -4552,7 +4552,7 @@ class ResponseFutureTests(unittest.TestCase):
         assert rf._bound_result_metadata == tuple(new_metadata)
         assert rf.message.result_metadata_id == b'new_hash'
         assert rf.message.skip_meta is True
-        rf.send_request.assert_called_once_with()
+        rf.send_request.assert_called_once_with(page_generation=1)
 
     def test_reprepare_refreshes_rerun_metadata_snapshot(self):
         session = self.make_session()

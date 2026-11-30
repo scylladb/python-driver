@@ -171,7 +171,8 @@ def test_reprepare_keyspace_send_failure_cannot_fail_the_next_page():
     assert not future._event.is_set()
 
 
-def _check_fallback_binding_error_page_generation(error_path, advance):
+def _check_fallback_binding_error_page_generation(
+        error_path, advance, dispatch='replay'):
     from threading import Event, Thread, current_thread
 
     case, session, prepared, _, future = _future()
@@ -203,9 +204,23 @@ def _check_fallback_binding_error_page_generation(error_path, advance):
         def __exit__(self, *args):
             binding_lock.release()
 
+    if dispatch == 'first-send':
+        if error_path != 'binding':
+            future.message = message
+            future.prepared_statement = None
+            future._request_snapshot = (message, None, None)
+        rows = case._make_rows_response()
+        rows.paging_state = b'next-page'
+        future._set_result(case.host1, None, None, rows)
+        future._make_query_plan = lambda: setattr(
+            future, 'query_plan', iter(()))
+        future._fallback_to_control_connection = lambda: True
+
     def run_replay():
         try:
-            if error_path == 'binding':
+            if dispatch == 'first-send':
+                future.start_fetching_next_page()
+            elif error_path == 'binding':
                 future._execute_after_prepare(
                     case.host1, connection, None,
                     _prepared_response(prepared))
@@ -239,7 +254,8 @@ def _check_fallback_binding_error_page_generation(error_path, advance):
         assert isinstance(error, InvalidRequest)
         assert expected in str(error)
         if advance:
-            assert future._page_generation == 1
+            assert future._page_generation == (
+                2 if dispatch == 'first-send' else 1)
             assert future._request_snapshot is snapshot
             assert future._final_exception is None
             assert not future._event.is_set()
@@ -258,12 +274,14 @@ def _check_fallback_binding_error_page_generation(error_path, advance):
     'binding', 'keyspace-change', 'internal-keyspace-change',
 ])
 @pytest.mark.parametrize('advance', [False, True])
-def test_fallback_binding_error_stays_with_its_page(error_path, advance):
+@pytest.mark.parametrize('dispatch', ['replay', 'first-send'])
+def test_fallback_binding_error_stays_with_its_page(
+        error_path, advance, dispatch):
     run_isolated_subprocess(
         'from tests.unit.test_prepared_metadata_review_regressions import '
         '_check_fallback_binding_error_page_generation; '
-        '_check_fallback_binding_error_page_generation({!r}, {!r})'.format(
-            error_path, advance), timeout=10)
+        '_check_fallback_binding_error_page_generation({!r}, {!r}, {!r})'.format(
+            error_path, advance, dispatch), timeout=10)
 
 
 def test_reprepare_error_conversion_cannot_fail_the_next_page():
@@ -482,7 +500,7 @@ def test_failed_page_can_be_fetched_again_after_retry_exhaustion():
     with patch.object(future, 'send_request') as send:
         future.start_fetching_next_page()
 
-    send.assert_called_once_with()
+    send.assert_called_once_with(page_generation=2)
     assert future._page_generation == 2
     assert future._final_exception is None
     assert not future._event.is_set()

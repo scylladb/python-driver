@@ -8593,6 +8593,7 @@ class ResponseFuture(object):
             if self._retry_aborted:
                 raise self._final_exception
             self._page_generation += 1
+            page_generation = self._page_generation
             if not self._refresh_prepared_result_metadata(
                     paging_state=self._paging_state):
                 self.message.paging_state = self._paging_state
@@ -8602,7 +8603,7 @@ class ResponseFuture(object):
             self._control_connection_query_attempted = False
             self._timeout_before_send = False
         self._start_timer()
-        self.send_request()
+        self.send_request(page_generation=page_generation)
 
     def _refresh_prepared_result_metadata(self, paging_state=_NOT_SET):
         """
