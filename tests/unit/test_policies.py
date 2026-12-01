@@ -877,7 +877,10 @@ class TokenAwarePolicyTest(unittest.TestCase):
         routing_key = 'routing_key'
         query = Statement(routing_key=routing_key)
         qplan = list(policy.make_query_plan(keyspace, query))
-        assert replicas + hosts[:2] == qplan
+        # replica order is shuffled (on a private copy since #1314), so
+        # set-compare the prefix; the tail keeps the child plan's order
+        assert set(replicas) == set(qplan[:2])
+        assert hosts[:2] == qplan[2:]
         cluster.metadata.get_replicas.assert_called_with(keyspace, routing_key)
 
         # statement keyspace, no working
@@ -887,7 +890,8 @@ class TokenAwarePolicyTest(unittest.TestCase):
         routing_key = 'routing_key'
         query = Statement(routing_key=routing_key, keyspace=statement_keyspace)
         qplan = list(policy.make_query_plan(working_keyspace, query))
-        assert replicas + hosts[:2] == qplan
+        assert set(replicas) == set(qplan[:2])
+        assert hosts[:2] == qplan[2:]
         cluster.metadata.get_replicas.assert_called_with(statement_keyspace, routing_key)
 
         # both keyspaces set, statement keyspace used for routing
@@ -897,7 +901,8 @@ class TokenAwarePolicyTest(unittest.TestCase):
         routing_key = 'routing_key'
         query = Statement(routing_key=routing_key, keyspace=statement_keyspace)
         qplan = list(policy.make_query_plan(working_keyspace, query))
-        assert replicas + hosts[:2] == qplan
+        assert set(replicas) == set(qplan[:2])
+        assert hosts[:2] == qplan[2:]
         cluster.metadata.get_replicas.assert_called_with(statement_keyspace, routing_key)
 
     def test_shuffles_if_given_keyspace_and_routing_key(self):
@@ -936,6 +941,40 @@ class TokenAwarePolicyTest(unittest.TestCase):
         """
         self._assert_shuffle(cluster=self._prepare_cluster_with_vnodes(), keyspace='keyspace', routing_key=None)
         self._assert_shuffle(cluster=self._prepare_cluster_with_tablets(), keyspace='keyspace', routing_key=None)
+
+    def test_shuffle_does_not_mutate_token_map_replica_list(self):
+        """
+        get_replicas returns the token map's internal replica list; shuffling it
+        in place would permanently corrupt the stored order for the token range
+        and break LWT/serial natural-order routing (#1314).
+
+        @expected_result shuffle receives a private copy, and the token map's
+        stored list is left untouched
+
+        @test_category policy
+        """
+        cluster = self._prepare_cluster_with_vnodes()
+        hosts = cluster.metadata.all_hosts()
+        replicas = hosts[2:]
+        cluster.metadata.get_replicas.return_value = replicas
+
+        child_policy = Mock()
+        child_policy.make_query_plan.return_value = hosts
+        child_policy.distance.return_value = HostDistance.LOCAL
+
+        policy = TokenAwarePolicy(child_policy, shuffle_replicas=True)
+        policy.populate(cluster, hosts)
+
+        query = Statement(routing_key='routing_key', keyspace='keyspace')
+        # a shuffle that really reorders, so the stored-order check can fail
+        with patch('cassandra.policies.shuffle', side_effect=lambda l: l.reverse()) as patched_shuffle:
+            list(policy.make_query_plan('keyspace', query))
+
+        assert patched_shuffle.call_count == 1
+        # the list handed to shuffle must be a copy, not the token map's own
+        assert patched_shuffle.call_args[0][0] is not replicas
+        # and the token map's stored order is untouched
+        assert replicas == hosts[2:]
 
     def _prepare_cluster_with_vnodes(self):
         hosts = [Host(DefaultEndPoint(str(i)), SimpleConvictionPolicy, host_id=uuid.uuid4()) for i in range(4)]
