@@ -30,6 +30,7 @@ from cassandra.protocol import (
     ResultMessage,
 )
 from cassandra.query import PreparedStatement, SimpleStatement
+from cassandra.policies import FallthroughRetryPolicy, RetryPolicy
 from tests.unit import test_response_future as fixtures
 from tests.unit.utils import run_isolated_subprocess
 
@@ -72,6 +73,157 @@ def _prepared_response(prepared):
         query_id=prepared.query_id, bind_metadata=[],
         column_metadata=[('ks', 'tbl', 'late_col', Mock())],
         result_metadata_id=b'late-id')
+
+
+def _failed_push_execute():
+    case = _case()
+    policy = Mock(wraps=FallthroughRetryPolicy())
+    seed, connections, queued = case.make_failed_push_future(policy)
+    session = seed.session
+    prepared = case._make_prepared_statement(
+        [('ks', 'tbl', 'col', Mock())], b'metadata-id')
+    future = case._make_execute_response_future(
+        session, connections[0], prepared)
+    future._retry_policy = policy
+    return case, future, prepared, connections, queued, policy
+
+
+@pytest.mark.parametrize('advance', [False, True])
+def test_reprepare_failed_push_retains_its_page(advance):
+    case, future, prepared, connections, queued, policy = \
+        _failed_push_execute()
+    pool = future.session._pools[case.host1]
+    borrow = pool.borrow_connection.side_effect
+    timer = Mock()
+
+    def borrow_after_peer_completion(**kwargs):
+        if advance:
+            _advance_page(case, future)
+            future._timer = timer
+        return borrow(**kwargs)
+
+    pool.borrow_connection.side_effect = borrow_after_peer_completion
+    future._execute_after_prepare(
+        case.host1, None, None, _prepared_response(prepared),
+        page_generation=0)
+
+    assert queued
+    assert connections[0].in_flight == 0
+    assert not connections[0]._requests
+    connections[1].push.assert_not_called()
+    if advance:
+        assert future._page_generation == 1
+        assert future._final_exception is None
+        assert not future._event.is_set()
+        timer.cancel.assert_not_called()
+        policy.on_request_error.assert_not_called()
+    else:
+        assert future._event.is_set()
+        assert future._final_exception is future._errors[case.host1]
+        policy.on_request_error.assert_called_once()
+
+
+def test_failed_push_policy_gets_the_encoded_consistency():
+    case, future, _, connections, queued, policy = _failed_push_execute()
+    future.message.consistency_level = ConsistencyLevel.QUORUM
+    pool = future.session._pools[case.host1]
+    borrow = pool.borrow_connection.side_effect
+    encoded = []
+    encoder = future._protocol_handler.encode_message
+
+    def record_encoded_message(message, *args, **kwargs):
+        encoded.append(message.consistency_level)
+        return encoder(message, *args, **kwargs)
+
+    def borrow_after_retry_publication(**kwargs):
+        future._retry(True, ConsistencyLevel.ONE, case.host1, 0)
+        return borrow(**kwargs)
+
+    pool.borrow_connection.side_effect = borrow_after_retry_publication
+    with patch.object(future._protocol_handler, 'encode_message',
+                      side_effect=record_encoded_message):
+        future._query(case.host1)
+
+    assert queued
+    assert encoded == [ConsistencyLevel.QUORUM]
+    assert future.message.consistency_level == ConsistencyLevel.ONE
+    policy.on_request_error.assert_called_once_with(
+        future.query, ConsistencyLevel.QUORUM,
+        error=future._errors[case.host1], retry_num=0)
+    assert future._event.is_set()
+    assert connections[0].in_flight == 0
+    connections[1].push.assert_not_called()
+
+
+@pytest.mark.parametrize('outcome', ['rethrow', 'ignore', 'retry',
+                                    'next-host', 'error'])
+@pytest.mark.parametrize('advance_at', ['never', 'policy', 'decision'])
+def test_failed_push_policy_cannot_finalize_or_retry_another_page(
+        outcome, advance_at):
+    case, future, _, connections, queued, policy = _failed_push_execute()
+    scheduler = future.session.cluster.scheduler.schedule_with_shutdown
+    timer = Mock()
+    error = ValueError('policy failed')
+    decisions = {'rethrow': RetryPolicy.RETHROW,
+                 'ignore': RetryPolicy.IGNORE,
+                 'retry': RetryPolicy.RETRY,
+                 'next-host': RetryPolicy.RETRY_NEXT_HOST}
+    endpoint_name = ('_retry' if outcome in ('retry', 'next-host') else
+                     '_set_final_result' if outcome == 'ignore' else
+                     '_set_final_exception')
+    endpoint = getattr(future, endpoint_name)
+    advanced = False
+
+    def advance_page():
+        nonlocal advanced
+        advanced = True
+        _advance_page(case, future)
+        future._timer = timer
+
+    def decide(*args, **kwargs):
+        if advance_at == 'policy':
+            advance_page()
+        if outcome == 'error':
+            raise error
+        return decisions[outcome], ConsistencyLevel.QUORUM
+
+    def apply_decision(*args, **kwargs):
+        # Model page advancement after decision admission but before
+        # its retry/result/error endpoint acquires the publication lock.
+        if advance_at == 'decision' and not advanced:
+            advance_page()
+        return endpoint(*args, **kwargs)
+
+    policy.on_request_error.side_effect = decide
+    with patch.object(future, endpoint_name, side_effect=apply_decision):
+        future._query(case.host1)
+
+    assert queued
+    assert connections[0].in_flight == 0
+    assert not connections[0]._requests
+    connections[1].push.assert_not_called()
+    policy.on_request_error.assert_called_once()
+    if advanced:
+        assert future._page_generation == 1
+        assert not future._event.is_set()
+        assert future._final_exception is None
+        assert future.message.consistency_level == ConsistencyLevel.ONE
+        timer.cancel.assert_not_called()
+        scheduler.assert_not_called()
+    elif outcome in ('retry', 'next-host'):
+        assert not future._event.is_set()
+        assert future.message.consistency_level == ConsistencyLevel.QUORUM
+        assert future._query_retries == 1
+        scheduler.assert_called_once()
+    else:
+        assert future._event.is_set()
+        scheduler.assert_not_called()
+        if outcome == 'ignore':
+            assert future._final_result is None
+        else:
+            expected = (error if outcome == 'error' else
+                        future._errors[case.host1])
+            assert future._final_exception is expected
 
 
 @pytest.mark.parametrize('outcome', ['success', 'mismatch', 'error',

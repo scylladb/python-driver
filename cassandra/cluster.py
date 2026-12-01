@@ -8373,6 +8373,7 @@ class ResponseFuture(object):
             use_retry_policy = (not is_speculative and
                                 message is self.message and cb is None and
                                 not isinstance(message, PrepareMessage))
+            attempted_consistency = getattr(message, 'consistency_level', None)
 
         self._control_connection_query_attempted = False
 
@@ -8516,9 +8517,12 @@ class ResponseFuture(object):
             # consulting application policy or scheduling a retry.
             try:
                 if not self._is_final():
-                    self._handle_request_error(send_error, host)
+                    self._handle_request_error(
+                        send_error, host,
+                        consistency_level=attempted_consistency,
+                        page_generation=page_generation)
             except Exception as exc:
-                self._set_final_exception(exc)
+                self._set_final_exception(exc, page_generation=page_generation)
             return _NOT_SET
 
         return None
@@ -9038,11 +9042,15 @@ class ResponseFuture(object):
             control_connection._finish_application_keyspace_change(
                 connection, request_id)
 
-    def _set_final_result(self, response):
-        self._finish_control_connection_keyspace_change()
-        self._cancel_timer()
+    def _set_final_result(self, response, page_generation=_NOT_SET):
+        guarded = page_generation is not _NOT_SET
+        if not guarded:
+            self._finish_control_connection_keyspace_change()
+            self._cancel_timer()
         with self._callback_lock:
             if self._retry_aborted or self._is_final():
+                return
+            if guarded and page_generation != self._page_generation:
                 return
             self._final_result = response
             # save off current callbacks inside lock for execution outside it
@@ -9054,6 +9062,9 @@ class ResponseFuture(object):
                 for (fn, args, kwargs) in self._callbacks
             )
 
+        if guarded:
+            self._finish_control_connection_keyspace_change()
+            self._cancel_timer()
         if self._metrics is not None:
             self._metrics.request_timer.addValue(time.time() - self._start_time)
         self._event.set()
@@ -9104,13 +9115,24 @@ class ResponseFuture(object):
         for callback_partial in to_call:
             callback_partial()
 
-    def _handle_request_error(self, response, host):
-        cl = getattr(self.message, 'consistency_level', None)
+    def _handle_request_error(self, response, host,
+                              consistency_level=_NOT_SET,
+                              page_generation=None):
+        if page_generation is not None:
+            with self._callback_lock:
+                if (page_generation != self._page_generation
+                        or self._is_final()):
+                    return
+        cl = (getattr(self.message, 'consistency_level', None)
+              if consistency_level is _NOT_SET else consistency_level)
         retry = self._retry_policy.on_request_error(
             self.query, cl, error=response, retry_num=self._query_retries)
-        self._handle_retry_decision(retry, response, host)
+        options = ({} if page_generation is None else
+                   {'page_generation': page_generation})
+        self._handle_retry_decision(retry, response, host, **options)
 
-    def _handle_retry_decision(self, retry_decision, response, host):
+    def _handle_retry_decision(self, retry_decision, response, host,
+                               page_generation=None):
 
         def exception_from_response(response):
             if hasattr(response, 'to_exception'):
@@ -9123,25 +9145,38 @@ class ResponseFuture(object):
         elif len(retry_decision) == 3:
             retry_type, consistency, delay = retry_decision
 
+        options = ({} if page_generation is None else
+                   {'page_generation': page_generation})
+        if page_generation is not None:
+            with self._callback_lock:
+                if (page_generation != self._page_generation
+                        or self._is_final()):
+                    return
         if retry_type in (RetryPolicy.RETRY, RetryPolicy.RETRY_NEXT_HOST):
             self._query_retries += 1
             reuse = retry_type == RetryPolicy.RETRY
-            self._retry(reuse, consistency, host, delay)
+            self._retry(reuse, consistency, host, delay, **options)
         elif retry_type is RetryPolicy.RETHROW:
-            self._set_final_exception(exception_from_response(response))
+            self._set_final_exception(
+                exception_from_response(response), **options)
         else:  # IGNORE
             if self._metrics is not None:
                 self._metrics.on_ignore()
-            self._set_final_result(None)
+            self._set_final_result(None, **options)
 
         self._errors[host] = exception_from_response(response)
 
-    def _retry(self, reuse_connection, consistency_level, host, delay):
+    def _retry(self, reuse_connection, consistency_level, host, delay,
+               page_generation=None):
         rejected_downgrade = False
         with self._callback_lock:
             if self._final_exception:
                 # the connection probably broke while we were waiting
                 # to retry the operation
+                return
+            if page_generation is not None and (
+                    page_generation != self._page_generation
+                    or self._is_final()):
                 return
             page_generation = self._page_generation
             if consistency_level is not None:
