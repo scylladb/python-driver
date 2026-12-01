@@ -1054,6 +1054,77 @@ class TokenAwarePolicyTest(unittest.TestCase):
             for _ in range(len(hosts)):
                 assert list(policy.make_query_plan(None, query))[:3] == order
 
+    def test_lwt_vnode_keeps_natural_order_across_racks(self):
+        """
+        LWT on vnode tables must keep natural replica order even when the
+        first replica is in a different rack than the local one: distance
+        bucketing would demote the Paxos coordinator candidate (#780).
+
+        @expected_result LWT/serial plans follow natural order; ordinary
+        plans are still bucketed by distance
+
+        @test_category policy
+        """
+        cluster = self._prepare_cluster_with_vnodes()
+        hosts = cluster.metadata.all_hosts()
+        # natural-first replica sits in a non-local rack; the other replica
+        # is in the local one
+        hosts[2].set_location_info("dc1", "rack2")
+        hosts[3].set_location_info("dc1", "rack1")
+        cluster.metadata.get_replicas.return_value = [hosts[2], hosts[3]]
+
+        policy = TokenAwarePolicy(RackAwareRoundRobinPolicy("dc1", "rack1"), shuffle_replicas=True)
+        policy.populate(cluster, hosts)
+
+        lwt = Statement(routing_key="routing_key", keyspace="ks")
+        lwt.is_lwt = lambda: True
+        serial = Statement(routing_key="routing_key", keyspace="ks")
+        serial.consistency_level = ConsistencyLevel.SERIAL
+        for query in (lwt, serial):
+            assert list(policy.make_query_plan("ks", query))[:2] == [hosts[2], hosts[3]]
+
+        # ordinary queries keep the distance-bucketed order (rack1 first)
+        plain = Statement(routing_key="routing_key", keyspace="ks")
+        assert list(policy.make_query_plan("ks", plain))[0] == hosts[3]
+
+    def test_lwt_vnode_keeps_remote_replicas_last(self):
+        # natural order only overrides rack preference; a remote-DC replica
+        # must not coordinate LWT/serial while a local one is up
+        cluster = self._prepare_cluster_with_vnodes()
+        hosts = cluster.metadata.all_hosts()
+        hosts[2].set_location_info("dc2", "rack1")
+        hosts[3].set_location_info("dc1", "rack1")
+        cluster.metadata.get_replicas.return_value = [hosts[2], hosts[3]]
+
+        policy = TokenAwarePolicy(DCAwareRoundRobinPolicy("dc1", used_hosts_per_remote_dc=1))
+        policy.populate(cluster, hosts)
+
+        lwt = Statement(routing_key="routing_key", keyspace="ks")
+        lwt.is_lwt = lambda: True
+        serial = Statement(routing_key="routing_key", keyspace="ks")
+        serial.consistency_level = ConsistencyLevel.LOCAL_SERIAL
+        for query in (lwt, serial):
+            assert list(policy.make_query_plan("ks", query))[:2] == [hosts[3], hosts[2]]
+
+    def test_lwt_tablet_keeps_natural_order_across_racks(self):
+        # same #780 rule as vnodes: tablet replica order beats rack preference
+        cluster = self._prepare_cluster_with_tablets()
+        hosts = cluster.metadata.all_hosts()
+        hosts[2].set_location_info("dc1", "rack2")
+        hosts[3].set_location_info("dc1", "rack1")
+        cluster.metadata.get_host_by_host_id.side_effect = {h.host_id: h for h in hosts}.get
+        cluster.metadata._tablets.get_tablet_for_key.return_value = Tablet(
+            replicas=[(hosts[2].host_id, 0), (hosts[3].host_id, 0)])
+
+        policy = TokenAwarePolicy(RackAwareRoundRobinPolicy("dc1", "rack1"))
+        policy.populate(cluster, hosts)
+
+        lwt = Statement(routing_key="routing_key", keyspace="ks")
+        lwt.is_lwt = lambda: True
+        assert list(policy.make_query_plan("ks", lwt))[:2] == [hosts[2], hosts[3]]
+        plain = Statement(routing_key="routing_key", keyspace="ks")
+        assert list(policy.make_query_plan("ks", plain))[0] == hosts[3]
+
     def test_ordered_tablet_routing_respects_child_plan(self):
         cluster = self._prepare_cluster_with_tablets()
         hosts = cluster.metadata.all_hosts()

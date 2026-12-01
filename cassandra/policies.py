@@ -671,10 +671,20 @@ class TokenAwarePolicy(LoadBalancingPolicy):
                 and child.distance(leader_host) != HostDistance.IGNORED):
             yield leader_host
 
-        # yield replicas: local_rack, local, remote (skipping leader already yielded)
-        for host in yield_in_order(replicas):
-            if host is not leader_host:
-                yield host
+        if keep_order:
+            # LWT/serial: natural order so every call picks the same Paxos
+            # coordinator; ignore racks (#780) but keep remote DCs last.
+            for remote in (False, True):
+                for host in replicas:
+                    if host is not leader_host and host.is_up:
+                        distance = child.distance(host)
+                        if distance != HostDistance.IGNORED and (distance == HostDistance.REMOTE) == remote:
+                            yield host
+        else:
+            # yield replicas: local_rack, local, remote (skipping leader already yielded)
+            for host in yield_in_order(replicas):
+                if host is not leader_host:
+                    yield host
 
         # yield rest of the cluster: local_rack, local, remote
         # Note: The leader is always a replica, so we don't need to filter it out here.
