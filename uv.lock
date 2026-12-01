@@ -991,12 +991,6 @@ wheels = [
 ]
 
 [[package]]
-name = "pure-sasl"
-version = "0.6.2"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/83/b7/a0d688f86c869073cc28c0640899394a1cf68a6d87ee78a09565e9037da6/pure-sasl-0.6.2.tar.gz", hash = "sha256:53c1355f5da95e2b85b2cc9a6af435518edc20c81193faa0eea65fdc835138f4", size = 11617, upload-time = "2019-10-14T21:43:57.13Z" }
-
-[[package]]
 name = "pycparser"
 version = "3.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1393,7 +1387,6 @@ dev = [
     { name = "numpy", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "objgraph" },
     { name = "packaging" },
-    { name = "pure-sasl" },
     { name = "pytest" },
     { name = "setuptools" },
 ]
@@ -1419,7 +1412,6 @@ dev = [
     { name = "numpy" },
     { name = "objgraph" },
     { name = "packaging", specifier = ">=25.0" },
-    { name = "pure-sasl" },
     { name = "pytest", specifier = "~=9.1" },
     { name = "setuptools" },
 ]

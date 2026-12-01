@@ -158,7 +158,10 @@ class SaslAuthProvider(AuthProvider):
     """
     An :class:`~.AuthProvider` supporting general SASL auth mechanisms
 
-    Suitable for GSSAPI or other SASL mechanisms
+    Uses the bundled SASL client for GSSAPI and the other supported mechanisms.
+    GSSAPI requires optional ``kerberos`` or Windows ``winkerberos`` bindings.
+    SASL keyword arguments, including callbacks and mechanism properties, are
+    passed to :class:`cassandra.sasl.SASLClient`.
 
     Example usage::
 
