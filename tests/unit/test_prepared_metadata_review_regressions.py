@@ -284,6 +284,95 @@ def test_fallback_binding_error_stays_with_its_page(
             error_path, advance, dispatch), timeout=10)
 
 
+def _check_reprepare_metadata_validation_on_executor(outcome, advance):
+    from concurrent.futures import ThreadPoolExecutor
+    from cassandra.cluster import Session
+
+    case, session, prepared, connection, future = _future()
+    future._cancel_timer()
+    future._timeout = None
+    future._timer = None
+    errback = Mock()
+    future.add_errback(errback)
+    pool = session._pools[case.host1]
+    snapshot = prepared._result_metadata_snapshot
+    bind_metadata = prepared.column_metadata
+    response = _prepared_response(prepared)
+    response.bind_metadata = [('ks', 'tbl', 'new_bind', Mock())]
+    if outcome == 'short-column':
+        response.column_metadata = [('ks', 'tbl', 'short')]
+    elif outcome == 'non-iterable-column':
+        response.column_metadata = [None]
+    final_exception = future._set_final_exception
+    next_timer = Mock()
+
+    def finish_after_page_change(error, **options):
+        if advance:
+            _advance_page(case, future)
+            future._timer = next_timer
+        return final_exception(error, **options)
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        session.is_shutdown = False
+        session.cluster.executor = executor
+        submitted = []
+
+        def submit(fn, *args, **kwargs):
+            task = Session.submit(session, fn, *args, **kwargs)
+            submitted.append(task)
+            return task
+
+        session.submit.side_effect = submit
+        missing = Mock(
+            spec=PreparedQueryNotFound, info=prepared.query_id,
+            custom_payload=None, trace_id=None, warnings=None)
+        future._set_result(case.host1, connection, pool, missing)
+        submitted[0].result(timeout=2)
+        callback = connection.send_msg.call_args.kwargs['cb']
+        pool.return_connection.reset_mock()
+        with patch.object(future, '_query', return_value=0) as replay, \
+                patch.object(future, '_set_final_exception',
+                             side_effect=finish_after_page_change):
+            callback(response).result(timeout=2)
+
+        pool.return_connection.assert_called_once_with(connection)
+        if outcome == 'valid':
+            replay.assert_called_once_with(case.host1, page_generation=0)
+            assert prepared.result_metadata_id == b'late-id'
+            assert prepared.column_metadata is response.bind_metadata
+            assert not future._event.is_set()
+            errback.assert_not_called()
+        else:
+            replay.assert_not_called()
+            assert prepared._result_metadata_snapshot == snapshot
+            assert prepared.column_metadata is bind_metadata
+            if advance:
+                assert future._page_generation == 1
+                assert future._final_exception is None
+                assert not future._event.is_set()
+                errback.assert_not_called()
+                next_timer.cancel.assert_not_called()
+            else:
+                assert future._event.wait(2)
+                error_type = (ValueError if outcome == 'short-column'
+                              else TypeError)
+                with pytest.raises(error_type):
+                    future.result()
+                errback.assert_called_once_with(future._final_exception)
+
+
+@pytest.mark.parametrize('outcome', [
+    'valid', 'short-column', 'non-iterable-column',
+])
+@pytest.mark.parametrize('advance', [False, True])
+def test_reprepare_metadata_validation_completes_its_page(outcome, advance):
+    run_isolated_subprocess(
+        'from tests.unit.test_prepared_metadata_review_regressions import '
+        '_check_reprepare_metadata_validation_on_executor; '
+        '_check_reprepare_metadata_validation_on_executor({!r}, {!r})'.format(
+            outcome, advance), timeout=10)
+
+
 def test_reprepare_error_conversion_cannot_fail_the_next_page():
     case, session, prepared, connection, future = _future()
     response = Mock(spec=ErrorMessage)

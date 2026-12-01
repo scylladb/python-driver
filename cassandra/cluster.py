@@ -8970,13 +8970,18 @@ class ResponseFuture(object):
                         # the page that received UNPREPARED. Publish
                         # them with its refreshed request before another
                         # page can advance.
-                        self.prepared_statement.column_metadata = \
-                            response.bind_metadata
-                        self.prepared_statement._update_result_metadata(
-                            response.column_metadata,
-                            response.result_metadata_id,
-                            result_metadata_decoder_context)
-                        self._refresh_prepared_result_metadata()
+                        try:
+                            self.prepared_statement._update_result_metadata(
+                                response.column_metadata,
+                                response.result_metadata_id,
+                                result_metadata_decoder_context)
+                            self.prepared_statement.column_metadata = \
+                                response.bind_metadata
+                            self._refresh_prepared_result_metadata()
+                        except Exception as exc:
+                            # Reject custom-handler metadata on its page,
+                            # after releasing the publication lock.
+                            error = exc
                     else:
                         prepared_statement = \
                             self.session.cluster._prepared_statements.get(
