@@ -7547,18 +7547,15 @@ class ResponseFuture(object):
                     self.message = message
         elif bound_result_metadata is _NOT_SET:
             bound_result_metadata = []
-        self._bound_result_metadata = bound_result_metadata
-        self._result_metadata_decoder_context = (
+        decoder_context = (
             None if result_metadata_decoder_context is _NOT_SET
             else result_metadata_decoder_context)
         # Requests may be sent concurrently by speculative execution.
         # Publish the message and the metadata handed to its decoder as
         # one immutable snapshot so refreshes for paging/reprepare
         # cannot tear the pair.
-        self._request_snapshot = (
-            self.message,
-            self._bound_result_metadata,
-            self._result_metadata_decoder_context)
+        self._publish_request_snapshot(
+            self.message, bound_result_metadata, decoder_context)
         self._callback_lock = Lock()
         # Makes the timeout's "no connection yet" decision and send admission
         # (flag check + _connection assignment) atomic. Taken in three places:
@@ -7781,15 +7778,13 @@ class ResponseFuture(object):
                 return True
         options = ({} if page_generation is None else
                    {'page_generation': page_generation})
-        final_options = ({} if page_generation is None else
-                         {'page_generation': page_generation})
         # query_plan is an iterator, so this will resume where we last left
         # off if send_request() is called multiple times
         for host in self.query_plan:
             if not isinstance(host, Host):
                 self._set_final_exception(TypeError(
                     "Query plan entries must be Host instances"),
-                    **final_options)
+                    **options)
                 return True
             # Public targets and extension query plans may retain a Host from
             # an older Cluster or endpoint generation. Resolve only new
@@ -7849,7 +7844,7 @@ class ResponseFuture(object):
                 return True
             self._set_final_exception(NoHostAvailable(
                 "Unable to complete the operation against any hosts",
-                self._errors), **final_options)
+                self._errors), **options)
         return False
 
     def _has_usable_node_pool(self):
@@ -8002,11 +7997,9 @@ class ResponseFuture(object):
             keyspace_change=None, page_generation=None):
         options = ({} if page_generation is None else
                    {'page_generation': page_generation})
-        final_options = ({} if page_generation is None else
-                         {'page_generation': page_generation})
 
         def set_exception(response):
-            self._set_final_exception(response, **final_options)
+            self._set_final_exception(response, **options)
 
         use_message = QueryMessage(
             query='USE %s' % protect_name(keyspace),
@@ -8083,13 +8076,8 @@ class ResponseFuture(object):
             stale = page_generation is not None and (
                 page_generation != self._page_generation or self._is_final())
             if not stale:
-                page_generation = self._page_generation
-                if message is None:
-                    message, result_meta, decoder_context = \
-                        self._request_snapshot
-                else:
-                    result_meta = self._bound_result_metadata
-                    decoder_context = self._result_metadata_decoder_context
+                message, result_meta, decoder_context, page_generation = \
+                    self._capture_request_snapshot(message)
         if stale:
             if request_id is not _NOT_SET and request_id is not None:
                 # This stream was borrowed by the caller, before this
@@ -8363,12 +8351,8 @@ class ResponseFuture(object):
                     page_generation != self._page_generation
                     or self._is_final()):
                 return _NOT_SET
-            page_generation = self._page_generation
-            if message is None:
-                message, result_meta, decoder_context = self._request_snapshot
-            else:
-                result_meta = self._bound_result_metadata
-                decoder_context = self._result_metadata_decoder_context
+            message, result_meta, decoder_context, page_generation = \
+                self._capture_request_snapshot(message)
 
             use_retry_policy = (not is_speculative and
                                 message is self.message and cb is None and
@@ -8609,6 +8593,25 @@ class ResponseFuture(object):
         self._start_timer()
         self.send_request(page_generation=page_generation)
 
+    def _publish_request_snapshot(self, message, result_metadata,
+                                  decoder_context):
+        """Publish before sharing this future, or under _callback_lock."""
+        self.message = message
+        self._bound_result_metadata = result_metadata
+        self._result_metadata_decoder_context = decoder_context
+        self._request_snapshot = (
+            message, result_metadata, decoder_context)
+
+    def _capture_request_snapshot(self, message=None):
+        """Capture request state and its page under _callback_lock."""
+        if message is None:
+            message, result_metadata, decoder_context = self._request_snapshot
+        else:
+            result_metadata = self._bound_result_metadata
+            decoder_context = self._result_metadata_decoder_context
+        return (message, result_metadata, decoder_context,
+                self._page_generation)
+
     def _refresh_prepared_result_metadata(self, paging_state=_NOT_SET):
         """
         Refresh this future's metadata/id snapshot before reusing its
@@ -8640,10 +8643,7 @@ class ResponseFuture(object):
         if paging_state is not _NOT_SET:
             message.paging_state = paging_state
 
-        self.message = message
-        self._bound_result_metadata = result_metadata
-        self._result_metadata_decoder_context = decoder_context
-        self._request_snapshot = (
+        self._publish_request_snapshot(
             message, result_metadata, decoder_context)
         return True
 
@@ -8945,7 +8945,6 @@ class ResponseFuture(object):
             if (page_generation != self._page_generation or self._is_final()):
                 return
         options = {'page_generation': page_generation}
-        final_options = {'page_generation': page_generation}
         if result_metadata_decoder_context is _NOT_SET:
             result_metadata_decoder_context = \
                 self._result_metadata_decoder_context
@@ -8994,7 +8993,7 @@ class ResponseFuture(object):
                             prepared_statement.column_metadata = \
                                 response.bind_metadata
                 if error is not None:
-                    self._set_final_exception(error, **final_options)
+                    self._set_final_exception(error, **options)
                     return
 
                 # use self._query to re-use the same host and
@@ -9011,13 +9010,13 @@ class ResponseFuture(object):
                 self._set_final_exception(ConnectionException(
                     "Got unexpected response when preparing statement "
                     "on host %s: %s" % (host, response)),
-                    **final_options)
+                    **options)
         elif isinstance(response, ErrorMessage):
             if hasattr(response, 'to_exception'):
                 self._set_final_exception(
-                    response.to_exception(), **final_options)
+                    response.to_exception(), **options)
             else:
-                self._set_final_exception(response, **final_options)
+                self._set_final_exception(response, **options)
         elif isinstance(response, ConnectionException):
             log.debug("Connection error when preparing statement on host %s: %s",
                       host, response)
@@ -9028,7 +9027,7 @@ class ResponseFuture(object):
             self._set_final_exception(ConnectionException(
                 "Got unexpected response type when preparing "
                 "statement on host %s: %s" % (host, response)),
-                **final_options)
+                **options)
 
     def _is_final(self):
         # A late response (e.g. speculative, or after client timeout) must not re-fire callbacks.
@@ -9190,8 +9189,7 @@ class ResponseFuture(object):
                 if not rejected_downgrade:
                     message = copy(self.message)
                     message.consistency_level = consistency_level
-                    self.message = message
-                    self._request_snapshot = (
+                    self._publish_request_snapshot(
                         message, self._bound_result_metadata,
                         self._result_metadata_decoder_context)
 
