@@ -987,7 +987,8 @@ class ResponseFutureTests(unittest.TestCase):
         with pytest.raises(ConnectionException):
             rf.result()
 
-    def make_failed_push_future(self, retry_policy, is_idempotent=False):
+    def make_failed_push_future(self, retry_policy, is_idempotent=False,
+                                prepare=False):
         session = self.make_session()
         connections = []
         for i, host in enumerate((self.host1, self.host2), 1):
@@ -1019,8 +1020,9 @@ class ResponseFutureTests(unittest.TestCase):
         query = SimpleStatement(
             "UPDATE ks.counters SET n = n + 1 WHERE k = 0",
             is_idempotent=is_idempotent)
-        message = QueryMessage(query=query.query_string,
-                               consistency_level=ConsistencyLevel.ONE)
+        message = (PrepareMessage(query=query.query_string) if prepare else
+                   QueryMessage(query=query.query_string,
+                                consistency_level=ConsistencyLevel.ONE))
         rf = ResponseFuture(session, message, query, 10,
                             retry_policy=retry_policy)
         return rf, connections, queued
@@ -1063,6 +1065,65 @@ class ResponseFutureTests(unittest.TestCase):
         assert rf.send_request()
         policy.on_request_error.assert_called_once()
         assert isinstance(rf._final_exception, ConnectionSendError)
+        second.push.assert_not_called()
+
+    def test_failed_push_keeps_policy_after_concurrent_message_replace(self):
+        run_isolated_subprocess(
+            'from tests.unit.test_response_future import ResponseFutureTests\n'
+            'case = ResponseFutureTests()\n'
+            'case.setUp()\n'
+            'case._exercise_failed_push_after_message_replace()\n',
+            timeout=10,
+        )
+
+    def _exercise_failed_push_after_message_replace(self):
+        policy = Mock(wraps=FallthroughRetryPolicy())
+        rf, (first, second), queued = self.make_failed_push_future(policy)
+        original = rf.message
+        captured = Event()
+        replaced = Event()
+        failures = []
+        callback_lock = rf._callback_lock
+        sender = current_thread()
+
+        class CaptureLock:
+            paused = False
+
+            def __enter__(self):
+                callback_lock.acquire()
+                return self
+
+            def __exit__(self, *args):
+                callback_lock.release()
+                if current_thread() is sender and not self.paused:
+                    self.paused = True
+                    captured.set()
+                    assert replaced.wait(2), 'retry did not publish'
+
+        def replace_message():
+            try:
+                assert captured.wait(2), 'send did not capture its message'
+                rf._retry(True, ConsistencyLevel.ONE, self.host1, 0)
+            except BaseException as exc:
+                failures.append(exc)
+            finally:
+                replaced.set()
+
+        rf._callback_lock = CaptureLock()
+        worker = Thread(target=replace_message, daemon=True)
+        worker.start()
+        try:
+            result = rf._query(self.host1)
+        finally:
+            worker.join(2)
+        assert not worker.is_alive()
+        assert not failures, failures
+        assert rf.message is not original
+        assert queued
+        policy.on_request_error.assert_called_once()
+        assert isinstance(rf._final_exception, ConnectionSendError)
+        assert result is _NOT_SET
+        assert first.in_flight == 0
         second.push.assert_not_called()
 
     def test_failed_push_preserves_retry_host_and_delay(self):
@@ -1172,9 +1233,11 @@ class ResponseFutureTests(unittest.TestCase):
 
     def test_failed_public_prepare_skips_retry_policy(self):
         policy = Mock(wraps=FallthroughRetryPolicy())
-        rf, (first, second), queued = self.make_failed_push_future(policy)
-        rf.message = PrepareMessage(query=rf.query.query_string)
-        assert rf._query(self.host1) is None
+        rf, (first, second), queued = self.make_failed_push_future(
+            policy, prepare=True)
+        with patch.object(first, 'send_msg', wraps=first.send_msg) as send:
+            assert rf._query(self.host1) is None
+        assert isinstance(send.call_args.args[0], PrepareMessage)
         assert queued
         policy.on_request_error.assert_not_called()
         assert first.in_flight == 0
@@ -1182,9 +1245,14 @@ class ResponseFutureTests(unittest.TestCase):
 
     def test_failed_public_prepare_keeps_next_host_fallback(self):
         policy = Mock(wraps=FallthroughRetryPolicy())
-        rf, (first, second), queued = self.make_failed_push_future(policy)
-        rf.message = PrepareMessage(query=rf.query.query_string)
-        assert rf.send_request()
+        rf, (first, second), queued = self.make_failed_push_future(
+            policy, prepare=True)
+        with patch.object(first, 'send_msg', wraps=first.send_msg) as send, \
+                patch.object(second, 'send_msg',
+                             wraps=second.send_msg) as retry:
+            assert rf.send_request()
+        assert isinstance(send.call_args.args[0], PrepareMessage)
+        assert isinstance(retry.call_args.args[0], PrepareMessage)
         assert queued
         policy.on_request_error.assert_not_called()
         assert first.in_flight == 0

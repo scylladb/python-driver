@@ -8370,9 +8370,9 @@ class ResponseFuture(object):
                 result_meta = self._bound_result_metadata
                 decoder_context = self._result_metadata_decoder_context
 
-        use_retry_policy = (not is_speculative and
-                            message is self.message and cb is None and
-                            not isinstance(message, PrepareMessage))
+            use_retry_policy = (not is_speculative and
+                                message is self.message and cb is None and
+                                not isinstance(message, PrepareMessage))
 
         self._control_connection_query_attempted = False
 
@@ -8979,7 +8979,7 @@ class ResponseFuture(object):
                                 response.bind_metadata
                             self._refresh_prepared_result_metadata()
                         except Exception as exc:
-                            # Reject custom-handler metadata on its page,
+                            # Reject custom metadata on its own page,
                             # after releasing the publication lock.
                             error = exc
                     else:
