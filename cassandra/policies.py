@@ -653,6 +653,9 @@ class TokenAwarePolicy(LoadBalancingPolicy):
             replicas = self._cluster_metadata.get_replicas(keyspace, query.routing_key)
 
         if self.shuffle_replicas and not keep_order:
+            # get_replicas returns the token map's internal list; copy so
+            # shuffling doesn't corrupt the stored order (#1314).
+            replicas = list(replicas)
             shuffle(replicas)
 
         def yield_in_order(hosts):
