@@ -13,6 +13,7 @@
 # limitations under the License.
 
 import io
+import logging
 import struct
 from concurrent.futures import ThreadPoolExecutor
 
@@ -225,4 +226,56 @@ def test_concurrent_mapping_creation_and_eviction_is_safe():
         '_exercise_concurrent_mapping_creation_and_eviction\n'
         '_exercise_concurrent_mapping_creation_and_eviction()\n',
         timeout=10,
+    )
+
+
+def _exercise_reentrant_fallback_warning(mapped, invalid_part, action):
+    from cassandra.cqltypes import log
+
+    name = 'not-valid' if invalid_part == 'name' else UDT_NAME
+    fields = ('not-valid',) if invalid_part == 'field' else FIELD_NAMES
+    mapping = AddressA if mapped else None
+    calls = []
+
+    class ReentrantHandler(logging.Handler):
+        def emit(self, record):
+            calls.append(record.getMessage())
+            if action == 'evict':
+                UserType.evict_udt_class(KEYSPACE, name)
+            else:
+                other = UserType.make_udt_class(
+                    KEYSPACE, 'warning_callback', FIELD_NAMES, FIELD_TYPES,
+                    mapped_class=mapping)
+                assert other.mapped_class is mapping
+
+    handler = ReentrantHandler()
+    level = log.level
+    log.addHandler(handler)
+    log.setLevel(logging.WARNING)
+    try:
+        descriptor = UserType.make_udt_class(
+            KEYSPACE, name, fields, FIELD_TYPES, mapped_class=mapping)
+        assert descriptor.mapped_class is mapping
+        assert len(calls) == 1
+        if invalid_part == 'field':
+            assert descriptor.tuple_type._fields == ('field_0_',)
+        else:
+            assert descriptor.tuple_type is None
+    finally:
+        log.removeHandler(handler)
+        log.setLevel(level)
+        UserType.evict_udt_class(KEYSPACE, name)
+        UserType.evict_udt_class(KEYSPACE, 'warning_callback')
+
+
+@pytest.mark.parametrize('mapped', (False, True))
+@pytest.mark.parametrize('invalid_part', ('field', 'name'))
+@pytest.mark.parametrize('action', ('evict', 'lookup'))
+def test_fallback_warning_can_reenter_udt_cache(mapped, invalid_part, action):
+    run_isolated_subprocess(
+        'from tests.unit.test_udt_descriptor_isolation import '
+        '_exercise_reentrant_fallback_warning\n'
+        '_exercise_reentrant_fallback_warning({!r}, {!r}, {!r})\n'.format(
+            mapped, invalid_part, action),
+        timeout=5,
     )

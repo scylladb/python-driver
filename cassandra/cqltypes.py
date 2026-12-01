@@ -1047,6 +1047,7 @@ class UserType(TupleType):
         # holds a strong reference to mapped_class, so its id cannot be
         # reused while this entry exists.
         cache_key = (keyspace, udt_name, id(mapped_class))
+        warning_messages = []
         with cls._cache_lock:
             instance = cls._cache.get(cache_key)
             if (not instance or instance.fieldnames != field_names
@@ -1060,10 +1061,10 @@ class UserType(TupleType):
                 # unmapped pickle binding.
                 if mapped_class is None:
                     tuple_type = cls._make_registered_udt_namedtuple(
-                        keyspace, udt_name, field_names)
+                        keyspace, udt_name, field_names, warning_messages)
                 else:
                     tuple_type = cls._make_udt_tuple_type(
-                        udt_name, field_names)
+                        udt_name, field_names, warning_messages)
                 instance = type(udt_name, (cls,), {
                     'subtypes': field_types,
                     'cassname': cls.cassname,
@@ -1074,6 +1075,10 @@ class UserType(TupleType):
                     'tuple_type': tuple_type,
                 })
                 cls._cache[cache_key] = instance
+        # Logging handlers may reenter descriptor lookup or eviction.
+        # Publish first, then invoke application callbacks outside it.
+        for warning in warning_messages:
+            log.warning(warning)
         return instance
 
     @classmethod
@@ -1134,18 +1139,19 @@ class UserType(TupleType):
         return buf.getvalue()
 
     @classmethod
-    def _make_registered_udt_namedtuple(cls, keyspace, name, field_names):
+    def _make_registered_udt_namedtuple(cls, keyspace, name, field_names,
+                                      warning_messages=None):
         # this is required to make the type resolvable via this module...
         # required when unregistered udts are pickled for use as keys in
         # util.OrderedMap
-        t = cls._make_udt_tuple_type(name, field_names)
+        t = cls._make_udt_tuple_type(name, field_names, warning_messages)
         if t:
             qualified_name = "%s_%s" % (keyspace, name)
             setattr(cls._module, qualified_name, t)
         return t
 
     @classmethod
-    def _make_udt_tuple_type(cls, name, field_names):
+    def _make_udt_tuple_type(cls, name, field_names, warning_messages=None):
         # fallback to positional named, then unnamed tuples
         # for CQL identifiers that aren't valid in Python,
         try:
@@ -1153,14 +1159,23 @@ class UserType(TupleType):
         except ValueError:
             try:
                 t = namedtuple(name, util._positional_rename_invalid_identifiers(field_names))
-                log.warning("could not create a namedtuple for '%s' because one or more "
-                            "field names are not valid Python identifiers (%s); "
-                            "returning positionally-named fields" % (name, field_names))
+                warning = (
+                    "could not create a namedtuple for '%s' because one "
+                    "or more "
+                    "field names are not valid Python identifiers (%s); "
+                    "returning positionally-named fields" %
+                    (name, field_names))
             except ValueError:
                 t = None
-                log.warning("could not create a namedtuple for '%s' because the name is "
-                            "not a valid Python identifier; will return tuples in "
-                            "its place" % (name,))
+                warning = (
+                    "could not create a namedtuple for '%s' because the "
+                    "name is "
+                    "not a valid Python identifier; will return tuples in "
+                    "its place" % (name,))
+            if warning_messages is None:
+                log.warning(warning)
+            else:
+                warning_messages.append(warning)
         return t
 
 
