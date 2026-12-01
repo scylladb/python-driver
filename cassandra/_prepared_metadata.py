@@ -220,12 +220,23 @@ def session_handler(session, protocol_handler):
     invalidates the cache by identity and builds (or rejects) a new
     snapshot.
     """
-    cached = vars(session).get('_prepared_metadata_handler_cache')
+    session_vars = vars(session)
+    cached = session_vars.get('_prepared_metadata_handler_cache')
     if (cached is not None
             and (cached[0] is protocol_handler
                  or cached[1] is protocol_handler)):
         return cached[1]
 
     snapshot = protocol_handler_snapshot(protocol_handler)
-    session._prepared_metadata_handler_cache = (protocol_handler, snapshot)
-    return snapshot
+    # Snapshot construction may run concurrently or inspect application
+    # state. Keep it outside the lock, then preserve a same-handler
+    # snapshot published while this caller was capturing its candidate.
+    with _PREPARED_METADATA_HANDLER_SNAPSHOT_LOCK:
+        cached = session_vars.get('_prepared_metadata_handler_cache')
+        if (cached is not None
+                and (cached[0] is protocol_handler
+                     or cached[1] is protocol_handler)):
+            return cached[1]
+        session_vars['_prepared_metadata_handler_cache'] = (
+            protocol_handler, snapshot)
+        return snapshot

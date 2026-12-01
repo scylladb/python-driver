@@ -853,6 +853,73 @@ def test_extended_metadata_entries_remain_compatible(source, decoder):
     assert list(response.parsed_rows) == [(7,)]
 
 
+def _check_concurrent_session_snapshot_capture(mutate):
+    from threading import Event, Thread, current_thread
+
+    from cassandra import _prepared_metadata
+
+    case = _case()
+    session = case.make_session()
+    prepared = case._make_prepared_statement(
+        [('ks', 'tbl', 'col', Mock())], b'id')
+    capture_started = Event()
+    resume_capture = Event()
+    outcomes = []
+    errors = []
+    capture = _prepared_metadata.protocol_handler_snapshot
+
+    def delayed_capture(handler):
+        if current_thread() is worker:
+            capture_started.set()
+            assert resume_capture.wait(2), 'capture was not released'
+        return capture(handler)
+
+    def create_future():
+        try:
+            outcomes.append(case._create_execute_future(
+                prepared, session=session))
+        except BaseException as error:
+            errors.append(error)
+
+    worker = Thread(target=create_future, daemon=True)
+    with patch.object(_prepared_metadata, 'protocol_handler_snapshot',
+                      delayed_capture):
+        worker.start()
+        try:
+            assert capture_started.wait(2), 'cold capture did not start'
+            first = case._create_execute_future(prepared, session=session)
+            snapshot = first._protocol_handler
+            assert snapshot is not ProtocolHandler
+            if mutate:
+                source_result = ProtocolHandler.message_types_by_opcode[
+                    ResultMessage.opcode]
+                source_result.recv_results_metadata = Mock(
+                    side_effect=AssertionError('live decoder selected'))
+        finally:
+            resume_capture.set()
+            worker.join(2)
+        assert not worker.is_alive(), 'cold capture did not finish'
+
+    assert errors == []
+    assert len(outcomes) == 1
+    assert outcomes[0]._protocol_handler is snapshot
+    assert outcomes[0].message.skip_meta is True
+    following = case._create_execute_future(prepared, session=session)
+    assert following._protocol_handler is snapshot
+    assert following.message.skip_meta is True
+    assert session._prepared_metadata_handler_cache == (
+        ProtocolHandler, snapshot)
+
+
+@pytest.mark.parametrize('mutate', [False, True])
+def test_concurrent_session_capture_preserves_published_snapshot(mutate):
+    run_isolated_subprocess(
+        'from tests.unit.test_prepared_metadata_review_regressions import '
+        '_check_concurrent_session_snapshot_capture\n'
+        '_check_concurrent_session_snapshot_capture(%r)\n' % mutate,
+        timeout=8)
+
+
 def test_session_snapshot_survives_in_place_handler_update(monkeypatch):
     from cassandra.cluster import Session
     from cassandra.protocol import PrepareMessage
