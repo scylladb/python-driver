@@ -619,9 +619,8 @@ class GSSAPIMechanism(Mechanism):
             not null terminated.
         """
         auth_id = _b(self.sasl.authorization_id or self.user)
-        fmt = '!I' + str(len(auth_id)) + 's'
         word = QOP.flag_from_name(self.qop) << 24 | self.max_buffer
-        out = struct.pack(fmt, word, auth_id)
+        out = struct.pack('!I', word) + auth_id
 
         encoded = base64.b64encode(out).decode('ascii')
 
@@ -844,7 +843,10 @@ class SASLClient(object):
     @_require_mech
     def dispose(self):
         """
-        Clear all sensitive data, such as passwords.
+        Dispose of the selected mechanism.
+
+        The client retains mechanism constructor properties, including credentials
+        supplied as keyword arguments.
         """
         self._chosen_mech.dispose()
 

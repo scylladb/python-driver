@@ -108,8 +108,12 @@ def kerberos_client(monkeypatch):
     return create
 
 
-@pytest.mark.parametrize('authorization_id', [None, '代理Ӂ🙂'])
-def test_gssapi_negotiation_preserves_utf8_identity(kerberos_client, authorization_id):
+@pytest.mark.parametrize(('authorization_id', 'negotiated_user'), [
+    (None, '用户Ӂ🙂@REALM'), ('代理Ӂ🙂', 'ignored'), ('admin', 'ignored'),
+    ('', 'user@REALM'), (None, ''),
+])
+def test_gssapi_negotiation_preserves_utf8_identity(kerberos_client, authorization_id,
+                                                  negotiated_user):
     client, kerberos = kerberos_client(authorization_id=authorization_id,
                                        principal='login@REALM', qops=['auth'])
     kerberos.authGSSClientResponse.side_effect = [
@@ -118,13 +122,13 @@ def test_gssapi_negotiation_preserves_utf8_identity(kerberos_client, authorizati
         base64.b64encode(b'wrapped-token'),
     ]
     kerberos.authGSSClientStep.return_value = 1
-    kerberos.authGSSClientUserName.return_value = '用户Ӂ🙂@REALM'
+    kerberos.authGSSClientUserName.return_value = negotiated_user
     assert client.process() == b'initial-token'
     assert client.process(b'authentication-token') == b''
     assert not client.complete
     assert client.process(b'security-layer-token') == b'wrapped-token'
     assert client.complete
-    expected_id = authorization_id or '用户Ӂ🙂@REALM'
+    expected_id = authorization_id or negotiated_user
     encoded = kerberos.authGSSClientWrap.call_args.args[1]
     assert base64.b64decode(encoded) == b'\x01\x00\x10\x00' + expected_id.encode('utf-8')
     kerberos.authGSSClientInit.assert_called_once_with(service='cassandra@host',

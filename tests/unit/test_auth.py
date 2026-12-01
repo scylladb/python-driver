@@ -143,13 +143,11 @@ class TestSASLClient(unittest.TestCase):
             SASLClient('localhost', service='cassandra', mechanism='UNKNOWN')
 
     def test_gssapi_without_kerberos(self):
-        # This test verifies proper error handling when kerberos is not installed
-        try:
-            import kerberos
-            pytest.skip('kerberos is installed, skipping this test')
-        except ImportError:
-            with pytest.raises(SASLError, match='kerberos module not installed'):
-                SASLClient('localhost', service='cassandra', mechanism='GSSAPI')
+        with patch.dict('cassandra.sasl.mechanisms') as mechanisms:
+            mechanisms.pop('GSSAPI', None)
+            with patch('cassandra.sasl.have_kerberos', False):
+                with pytest.raises(SASLError, match='kerberos module not installed'):
+                    SASLClient('localhost', service='cassandra', mechanism='GSSAPI')
 
     def test_qop_constants(self):
         assert QOP.AUTH == b'auth'
