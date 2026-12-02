@@ -1054,7 +1054,7 @@ class ResponseFutureTests(unittest.TestCase):
                 scheduler = rf.session.cluster.scheduler.schedule_with_shutdown
                 scheduler.assert_called_once_with(
                     0.5, ANY, rf._retry_task, decision == RetryPolicy.RETRY,
-                    self.host1, rf._page_generation)
+                    self.host1, rf._page_generation, retry_error=ANY, retry_message=ANY)
                 second.push.assert_not_called()
                 assert rf.message.consistency_level == ConsistencyLevel.QUORUM
                 assert rf._query_retries == 1
@@ -1066,20 +1066,21 @@ class ResponseFutureTests(unittest.TestCase):
                     pool.borrow_connection.side_effect = (
                         replacement_pool.borrow_connection.side_effect)
                 args = scheduler.call_args.args
-                args[2](*args[3:])
+                args[2](*args[3:], **scheduler.call_args.kwargs)
                 second.push.assert_called_once()
                 expected_host = (self.host1 if decision == RetryPolicy.RETRY
                                  else self.host2)
                 assert rf._current_host is expected_host
 
     def test_failed_push_immediate_retry_preserves_active_stream(self):
-        policy = Mock(wraps=RetryPolicy())
-        rf, (first, second), queued = self.make_failed_push_future(policy, is_idempotent=True)
+        policy = Mock(spec=RetryPolicy)
+        policy.on_request_error.return_value = RetryPolicy.RETRY_NEXT_HOST, None
+        rf, (first, second), queued = self.make_failed_push_future(policy)
         second.request_ids.clear()
         second.request_ids.append(17)
 
-        def schedule(delay, on_shutdown, fn, *args):
-            fn(*args)
+        def schedule(delay, on_shutdown, fn, *args, **kwargs):
+            fn(*args, **kwargs)
 
         scheduler = rf.session.cluster.scheduler.schedule_with_shutdown
         scheduler.side_effect = schedule
@@ -1089,7 +1090,7 @@ class ResponseFutureTests(unittest.TestCase):
             rf.query, ConsistencyLevel.ONE,
             error=rf._errors[self.host1], retry_num=0)
         scheduler.assert_called_once_with(
-            0, ANY, rf._retry_task, False, self.host1, rf._page_generation)
+            0, ANY, rf._retry_task, False, self.host1, rf._page_generation, retry_error=ANY, retry_message=ANY)
         second.push.assert_called_once()
         assert rf._connection is second
         assert rf._req_id == 17
@@ -1101,7 +1102,7 @@ class ResponseFutureTests(unittest.TestCase):
         assert rf.send_request()
         scheduler = rf.session.cluster.scheduler.schedule_with_shutdown
         scheduler.assert_called_once_with(
-            0, ANY, rf._retry_task, False, self.host1, rf._page_generation)
+            0, ANY, rf._retry_task, False, self.host1, rf._page_generation, retry_error=ANY, retry_message=ANY)
         second.push.assert_not_called()
 
     def test_failed_push_ignore_finishes_without_second_send(self):
@@ -1410,6 +1411,7 @@ class ResponseFutureTests(unittest.TestCase):
         """
 
         connection = MagicMock(spec=Connection)
+        connection.is_control_connection = False
         connection._requests = {}
         connection.in_flight = 5
         connection.orphaned_request_ids = set()
@@ -1592,20 +1594,22 @@ class ResponseFutureTests(unittest.TestCase):
         rf._set_result(host, None, None, result)
 
         rf.session.cluster.scheduler.schedule_with_shutdown.assert_called_once_with(
-            ANY, ANY, rf._retry_task, True, host, 0)
+            ANY, ANY, rf._retry_task, True, host, 0, retry_error=ANY, retry_message=ANY)
         assert 1 == rf._query_retries
 
         connection = Mock(spec=Connection)
         pool.borrow_connection.return_value = (connection, 2)
 
         # simulate the executor running this
-        rf._retry_task(True, host)
+        scheduled = rf.session.cluster.scheduler.schedule_with_shutdown.call_args
+        scheduled.args[2](*scheduled.args[3:], **scheduled.kwargs)
 
         # it should try again with the same host since this was
         # an UnavailableException
         rf.session._pools.get.assert_called_with(host)
         pool.borrow_connection.assert_called_with(timeout=ANY, routing_key=ANY, keyspace=ANY, table=ANY, routing_token=ANY)
-        connection.send_msg.assert_called_with(rf.message, 2, cb=ANY, encoder=ProtocolHandler.encode_message, decoder=ProtocolHandler.decode_message, result_metadata=[])
+        connection.send_msg.assert_called_with(ANY, 2, cb=ANY, encoder=ProtocolHandler.encode_message, decoder=ProtocolHandler.decode_message, result_metadata=[])
+        assert connection.send_msg.call_args.args[0].consistency_level == ConsistencyLevel.ONE
 
     def test_retry_with_different_host(self):
         session = self.make_session()
@@ -1629,7 +1633,7 @@ class ResponseFutureTests(unittest.TestCase):
         rf._set_result(host, None, None, result)
 
         rf.session.cluster.scheduler.schedule_with_shutdown.assert_called_once_with(
-            ANY, ANY, rf._retry_task, False, host, 0)
+            ANY, ANY, rf._retry_task, False, host, 0, retry_error=ANY, retry_message=ANY)
         # query_retries does get incremented for Overloaded/Bootstrapping errors (since 3.18)
         assert 1 == rf._query_retries
 
@@ -1637,49 +1641,36 @@ class ResponseFutureTests(unittest.TestCase):
         connection = Mock(spec=Connection)
         pool.borrow_connection.return_value = (connection, 2)
         # simulate the executor running this
-        rf._retry_task(False, host)
+        scheduled = rf.session.cluster.scheduler.schedule_with_shutdown.call_args
+        scheduled.args[2](*scheduled.args[3:], **scheduled.kwargs)
 
         # it should try with a different host
         rf.session._pools.get.assert_called_with(self.host2)
         pool.borrow_connection.assert_called_with(timeout=ANY, routing_key=ANY, keyspace=ANY, table=ANY, routing_token=ANY)
-        connection.send_msg.assert_called_with(rf.message, 2, cb=ANY, encoder=ProtocolHandler.encode_message, decoder=ProtocolHandler.decode_message, result_metadata=[])
+        connection.send_msg.assert_called_with(ANY, 2, cb=ANY, encoder=ProtocolHandler.encode_message, decoder=ProtocolHandler.decode_message, result_metadata=[])
+        assert connection.send_msg.call_args.args[0].consistency_level == ConsistencyLevel.QUORUM
 
         # the consistency level should be the same
         assert ConsistencyLevel.QUORUM == rf.message.consistency_level
 
     def test_all_retries_fail(self):
         session = self.make_session()
-        pool = session._pools[self.host1]
-        connection = Mock(spec=Connection)
-        pool.borrow_connection.return_value = (connection, 1)
-
+        pool1, connection1 = self.make_owned_pool(self.host1, request_id=1)
+        pool2, connection2 = self.make_owned_pool(self.host2, request_id=2)
+        session._pools = {self.host1: pool1, self.host2: pool2}
         rf = self.make_response_future(session)
         rf.send_request()
-        rf.session._pools.get.assert_any_call(self.host1)
-
-        result = Mock(spec=IsBootstrappingErrorMessage, info={})
-        host = self.host1
-        rf._set_result(host, None, None, result)
-
-        # simulate the executor running this
-        rf.session.cluster.scheduler.schedule_with_shutdown.assert_called_once_with(
-            ANY, ANY, rf._retry_task, False, host, 0)
-
-        rf._retry_task(False, host)
-
-        # it should try with a different host
-        rf.session._pools.get.assert_called_with(self.host2)
-
-        result = Mock(spec=IsBootstrappingErrorMessage, info={})
-        rf._set_result(host, None, None, result)
-
-        # simulate the executor running this
-        rf.session.cluster.scheduler.schedule_with_shutdown.assert_called_with(
-            ANY, ANY, rf._retry_task, False, host, 0)
-        rf._retry_task(False, host)
-
-        with pytest.raises(NoHostAvailable):
-            rf.result()
+        first = IsBootstrappingErrorMessage(0x1002, 'first coordinator', {})
+        second = IsBootstrappingErrorMessage(0x1002, 'second coordinator', {})
+        connection1._requests.pop(1)(first)
+        scheduled = session.cluster.scheduler.schedule_with_shutdown.call_args
+        scheduled.args[2](*scheduled.args[3:], **scheduled.kwargs)
+        connection2._requests.pop(2)(second)
+        expected = rf._errors[self.host2]
+        assert expected is not rf._errors[self.host1]
+        scheduled = session.cluster.scheduler.schedule_with_shutdown.call_args
+        scheduled.args[2](*scheduled.args[3:], **scheduled.kwargs)
+        assert rf._final_exception is expected
 
     def test_exponential_retry_policy_fail(self):
         session = self.make_session()
@@ -1699,11 +1690,12 @@ class ResponseFutureTests(unittest.TestCase):
 
         # simulate the executor running this
         rf.session.cluster.scheduler.schedule_with_shutdown.assert_called_once_with(
-            ANY, ANY, rf._retry_task, False, host, 0)
+            ANY, ANY, rf._retry_task, False, host, 0, retry_error=ANY, retry_message=ANY)
 
         delay = rf.session.cluster.scheduler.schedule_with_shutdown.mock_calls[-1][1][0]
         assert delay > 0.05
-        rf._retry_task(False, host)
+        scheduled = rf.session.cluster.scheduler.schedule_with_shutdown.call_args
+        scheduled.args[2](*scheduled.args[3:], **scheduled.kwargs)
 
     def test_retry_is_failed_when_scheduler_shuts_down(self):
         session = self.make_session()
@@ -1981,8 +1973,15 @@ class ResponseFutureTests(unittest.TestCase):
 
     def test_control_connection_fallback_use_waits_for_initial_keyspace_setup(self):
         session = self._make_fallback_session(keyspace='ks1')
-        def submit(callback, *args):
-            callback(*args)
+        resumed_waiters = []
+
+        def submit(callback, *args, **kwargs):
+            # Marker release submits waiters synchronously. They must observe
+            # the physical USE and the removal of every pending setup marker.
+            assert connection.keyspace == 'ks1'
+            assert not session.cluster.control_connection._application_internal_keyspace_changes
+            resumed_waiters.append(callback)
+            callback(*args, **kwargs)
             return object()
 
         session.submit.side_effect = submit
@@ -2017,6 +2016,7 @@ class ResponseFutureTests(unittest.TestCase):
                                  new_keyspace='ks1'))
         assert any(call.args[0].query == 'USE ks2'
                    for call in connection.send_msg.call_args_list)
+        assert len(resumed_waiters) == 1
 
     def test_same_keyspace_sessions_share_pending_initial_setup(self):
         session1 = self._make_fallback_session(keyspace='ks1')
@@ -2512,7 +2512,7 @@ class ResponseFutureTests(unittest.TestCase):
         connection.send_msg.side_effect = ConnectionSendError('wake failed', connection.endpoint)
 
         rf = self.make_response_future(session)
-        assert not rf.send_request()
+        assert rf.send_request()
         connection.defunct.assert_called_once()
         session.cluster.control_connection.return_connection.assert_called_once_with(connection)
         assert not connection._requests
@@ -2535,7 +2535,7 @@ class ResponseFutureTests(unittest.TestCase):
         control_connection.reconnect = Mock()
 
         rf = self.make_response_future(session)
-        assert not rf.send_request()
+        assert rf.send_request()
         control_connection.reconnect.assert_not_called()
 
     def test_control_connection_fallback_concurrent_send_preserves_session(self):
@@ -2618,7 +2618,8 @@ class ResponseFutureTests(unittest.TestCase):
         rf.timeout = 1
         rf._start_time = time.time() - 5
         rf.attempted_hosts = []
-        rf._on_timeout = Mock()
+        rf._timeout_before_send = True
+        rf._on_timeout = Mock(wraps=rf._on_timeout)
         session.cluster.connection_class.create_timer.reset_mock()
 
         rf._on_speculative_execute()
@@ -2627,7 +2628,8 @@ class ResponseFutureTests(unittest.TestCase):
         # already-expired client timeout: the driver's own USE is sent with
         # record_attempt=False, so a retrying USE would otherwise reschedule
         # this callback every 10ms forever and the request would never time out
-        rf._on_timeout.assert_called_once_with()
+        rf._on_timeout.assert_called_once_with(page_generation=rf._page_generation)
+        self.assert_timed_out(rf)
         session.cluster.connection_class.create_timer.assert_not_called()
 
     def test_speculative_timeout_during_first_send_orphans_real_stream(self):
@@ -2889,6 +2891,8 @@ class ResponseFutureTests(unittest.TestCase):
         connection = self.make_control_connection()
         session.cluster.control_connection._connection = connection
         control_host = self.make_host(connection.endpoint)
+        session.cluster.metadata.add_or_return_host(control_host)
+        connection._control_connection_host = control_host
         session.cluster.get_control_connection_host.return_value = control_host
 
         rf = self.make_response_future(session)
@@ -2917,6 +2921,8 @@ class ResponseFutureTests(unittest.TestCase):
         connection.get_request_id.side_effect = [7, 8]
         session.cluster.control_connection._connection = connection
         control_host = self.make_host(connection.endpoint)
+        session.cluster.metadata.add_or_return_host(control_host)
+        connection._control_connection_host = control_host
         session.cluster.get_control_connection_host.return_value = control_host
 
         rf = self.make_response_future(session)
@@ -2929,24 +2935,17 @@ class ResponseFutureTests(unittest.TestCase):
         connection.send_msg.call_args[1]['cb'](first_response)
 
         rf.session.cluster.scheduler.schedule_with_shutdown.assert_called_once_with(
-            ANY, ANY, rf._retry_task, False, control_host, 0)
+            ANY, ANY, rf._retry_task, False, control_host, 0, retry_error=ANY, retry_message=ANY)
 
-        # The retry decision must come from the future state, not the live connection reference.
+        # The original error survives exhaustion; the same fallback host is
+        # not a next-host destination, even if the connection state changes.
         rf._connection = Mock(is_control_connection=False)
-
-        rf._retry_task(False, control_host)
-
-        assert connection.send_msg.call_count == 2
-        assert connection.send_msg.call_args_list[1][0][0] is rf.message
-        assert connection.send_msg.call_args_list[1][0][1] == 8
-        assert rf.attempted_hosts == [control_host, control_host]
-
-        expected_result = (object(), object())
-        connection.send_msg.call_args_list[1][1]['cb'](
-            self.make_mock_response(expected_result[0], expected_result[1]))
-
+        scheduled = rf.session.cluster.scheduler.schedule_with_shutdown.call_args
+        scheduled.args[2](*scheduled.args[3:], **scheduled.kwargs)
+        assert connection.send_msg.call_count == 1
+        assert rf.attempted_hosts == [control_host]
+        assert rf._final_exception is first_response
         assert connection.in_flight == 0
-        assert rf.result()[0] == expected_result
 
     def test_control_connection_fallback_fetches_next_page(self):
         session = self.make_basic_session()
@@ -2958,6 +2957,8 @@ class ResponseFutureTests(unittest.TestCase):
         connection.get_request_id.side_effect = [7, 8]
         session.cluster.control_connection._connection = connection
         control_host = self.make_host(connection.endpoint)
+        session.cluster.metadata.add_or_return_host(control_host)
+        connection._control_connection_host = control_host
         session.cluster.get_control_connection_host.return_value = control_host
 
         rf = self.make_response_future(session)
@@ -3007,6 +3008,8 @@ class ResponseFutureTests(unittest.TestCase):
         connection.get_request_id.side_effect = [7, 8, 9]
         session.cluster.control_connection._connection = connection
         control_host = self.make_host(connection.endpoint)
+        session.cluster.metadata.add_or_return_host(control_host)
+        connection._control_connection_host = control_host
         session.cluster.get_control_connection_host.return_value = control_host
 
         rf = self.make_response_future(session)
@@ -3056,7 +3059,9 @@ class ResponseFutureTests(unittest.TestCase):
         rf.send_request = Mock()
         rf._reprepare(PrepareMessage("SELECT * FROM foo"), host, connection, None)
 
-        rf.send_request.assert_called_once_with()
+        rf.send_request.assert_called_once_with(
+            is_speculative=False, error_no_hosts=True, retry_context=None,
+            page_generation=rf._page_generation, message=rf.message)
 
     def test_control_connection_fallback_rejects_indented_use(self):
         session = self.make_basic_session()
@@ -3123,6 +3128,7 @@ class ResponseFutureTests(unittest.TestCase):
 
         rf = self.make_response_future(session)
         prepare_message = PrepareMessage("SELECT * FROM foo")
+        rf._execute_after_prepare = Mock()
         rf._reprepare(prepare_message, host, connection, None)
 
         # the control connection is switched to the session keyspace first
@@ -3139,9 +3145,13 @@ class ResponseFutureTests(unittest.TestCase):
 
         prepared_response = Mock(spec=ResultMessage, kind=RESULT_KIND_PREPARED)
         connection.send_msg.call_args_list[1][1]['cb'](prepared_response)
-        session.submit.assert_called_once_with(
-            rf._execute_after_prepare, host, connection, None, prepared_response,
-            expected_query_id=None)
+        session.submit.assert_called_once()
+        submitted = session.submit.call_args
+        submitted.args[0](*submitted.args[1:], **submitted.kwargs)
+        rf._execute_after_prepare.assert_called_once_with(
+            host, connection, None, prepared_response,
+            expected_query_id=None, is_speculative=False, retry_context=None,
+            page_generation=rf._page_generation, message=rf.message)
 
     def test_control_connection_fallback_not_used_when_pool_can_serve(self):
         session = self.make_basic_session()
@@ -3199,6 +3209,9 @@ class ResponseFutureTests(unittest.TestCase):
         session = self._make_fallback_session()
         connection = self.make_control_connection()
         session.cluster.control_connection._connection = connection
+        control_host = self.make_host(connection.endpoint)
+        session.cluster.metadata.add_or_return_host(control_host)
+        connection._control_connection_host = control_host
 
         def send_msg(message, request_id, cb, **kwargs):
             connection._requests[request_id] = \
@@ -3568,7 +3581,8 @@ class ResponseFutureTests(unittest.TestCase):
 
         rf._query = Mock(return_value=True)
         rf._execute_after_prepare('host', None, None, response)
-        rf._query.assert_called_once_with('host')
+        rf._query.assert_called_once_with('host', message=rf.message, is_speculative=False,
+                                              retry_context=None, page_generation=None)
 
         rf.prepared_statement = PreparedStatement(
             column_metadata=[], query_id=query_id, routing_key_indexes=None,
@@ -3576,7 +3590,8 @@ class ResponseFutureTests(unittest.TestCase):
             result_metadata=[], result_metadata_id=None)
         rf._query = Mock(return_value=True)
         rf._execute_after_prepare('host', None, None, response)
-        rf._query.assert_called_once_with('host')
+        rf._query.assert_called_once_with('host', message=rf.message, is_speculative=False,
+                                              retry_context=None, page_generation=None)
         assert rf.prepared_statement.result_metadata_id == b'foo'
 
     def test_unprepared_refreshes_bind_names_without_rebinding(self):
@@ -3746,7 +3761,8 @@ class ResponseFutureTests(unittest.TestCase):
         assert rf.prepared_statement.result_metadata_and_id == (new_meta, b'new_hash')
         # Recovering the metadata re-arms the anomaly warning, on this path too.
         assert rf.prepared_statement._warned_missing_column_metadata is False
-        rf._query.assert_called_once_with('host')
+        rf._query.assert_called_once_with('host', message=rf.message, is_speculative=False,
+                                              retry_context=None, page_generation=None)
 
     def test_execute_after_prepare_no_metadata_id_in_response_clears_id(self):
         """
@@ -3802,7 +3818,8 @@ class ResponseFutureTests(unittest.TestCase):
         rf = self.make_response_future(session)
         rf.send_request()
 
-        connection._requests[1] = (connection._handle_options_response, ProtocolHandler.decode_message, [])
+        connection._requests[1] = (connection.send_msg.call_args.kwargs['cb'],
+                                   ProtocolHandler.decode_message, [])
 
         rf._on_timeout()
         pool.return_connection.assert_called_once_with(connection, stream_was_orphaned=True)
@@ -3833,7 +3850,8 @@ class ResponseFutureTests(unittest.TestCase):
         connection = Mock(spec=Connection)
         pool.borrow_connection.return_value = (connection, 1)
         
-        query = SimpleStatement("INSERT INTO foo (a, b) VALUES (1, 2)", is_idempotent=True)
+        query = SimpleStatement("INSERT INTO foo (a, b) VALUES (1, 2)",
+                                is_idempotent=True)
         message = QueryMessage(query=query, consistency_level=ConsistencyLevel.ONE)
         
         # Create ResponseFuture with a specific host (this is the key to reproducing the bug)
@@ -3852,7 +3870,7 @@ class ResponseFutureTests(unittest.TestCase):
         
         # The retry should be scheduled
         rf.session.cluster.scheduler.schedule_with_shutdown.assert_called_once_with(
-            ANY, ANY, rf._retry_task, False, specific_host, 0)
+            ANY, ANY, rf._retry_task, False, specific_host, 0, retry_error=ANY, retry_message=ANY)
         assert 1 == rf._query_retries
         
         # Reset mocks to track next calls
@@ -3862,13 +3880,15 @@ class ResponseFutureTests(unittest.TestCase):
         # Now simulate the retry task executing
         # The bug would cause this to succeed and retry again infinitely
         # The fix ensures the iterator is exhausted after the first try
-        rf._retry_task(False, specific_host)
+        scheduled = rf.session.cluster.scheduler.schedule_with_shutdown.call_args
+        scheduled.args[2](*scheduled.args[3:], **scheduled.kwargs)
         
         # After the retry, send_request should be called but the query_plan iterator
         # should be exhausted, so no new request should be sent
-        # Instead, it should set a NoHostAvailable exception
-        assert rf._final_exception is not None
-        assert isinstance(rf._final_exception, NoHostAvailable)
+        # The original application failure is preserved on exhaustion.
+        assert rf._final_exception is result
+        pool.borrow_connection.assert_not_called()
+        connection.send_msg.assert_not_called()
 
     # -------------------------------------------------------------------------
     # Helpers for SCYLLA_USE_METADATA_ID tests
@@ -4294,9 +4314,9 @@ class ResponseFutureTests(unittest.TestCase):
         page1 = self.make_mock_response(['x'], [(1,)])
         page1.paging_state = b'page-2'
         page1.custom_payload = None
-        winner_cb(page1)
         rf._retry(False, None, 'late-host', 0)
         retry_task, *retry_args = session.cluster.scheduler.schedule_with_shutdown.call_args.args[2:]
+        winner_cb(page1)
 
         rf.start_fetching_next_page()
         rf.send_request = Mock()
