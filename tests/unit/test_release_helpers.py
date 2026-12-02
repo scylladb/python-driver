@@ -15,6 +15,7 @@
 "Exercise release metadata and publication guards in the primary unit suite."
 
 import importlib.util
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -82,8 +83,7 @@ class ReleaseVersionTests(unittest.TestCase):
                 "docs/conf.py": "TAGS = [\n    '3.29.13-scylla',\n]\n"
                 "LATEST_VERS"
                 "ION = '3.29.13-scylla'\n",
-                "docs/installation.rst": "It should print something like "
-                '"3.29.13".\n',
+                "docs/installation.rst": 'It should print something like "3.29.13".\n',
             }
             for name, content in files.items():
                 path = root / name
@@ -105,11 +105,58 @@ class ReleaseVersionTests(unittest.TestCase):
             conf = (root / "docs/conf.py").read_text()
             self.assertIn("    '3.29.14-scylla',\n]", conf)
             self.assertIn("LATEST_VERSION = '3.29.14-scylla'", conf)
-            self.assertIn(
-                '"3.29.14"', (root / "docs/installation.rst").read_text()
+            self.assertIn('"3.29.14"', (root / "docs/installation.rst").read_text())
+            before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+            self.assertEqual(
+                release.prepare_metadata(root, "3.29.14", "2026-12-02"),
+                "2026-11-05",
             )
-            with self.assertRaisesRegex(release.Invalid, "increase"):
-                release.prepare_metadata(root, "3.29.14", "2026-11-05")
+            self.assertEqual(before, {p: p.read_bytes() for p in before})
+
+    def test_only_master_and_maintenance_branches_are_release_targets(self):
+        for ref in (
+            "refs/heads/master",
+            "refs/heads/branch-3.29.x",
+            "refs/heads/branch-next/stable",
+        ):
+            with (
+                self.subTest(ref=ref),
+                patch.dict(
+                    os.environ, GITHUB_REPOSITORY=release.REPOSITORY,
+                    GITHUB_REF=ref,
+                ),
+            ):
+                self.assertEqual(release.launch_ref(), ref)
+        for ref in (
+            "",
+            "master",
+            "refs/heads/feature",
+            "refs/heads/branch-",
+            "refs/tags/3.29.14-scylla",
+        ):
+            with (
+                self.subTest(ref=ref),
+                patch.dict(
+                    os.environ, GITHUB_REPOSITORY=release.REPOSITORY,
+                    GITHUB_REF=ref,
+                ),
+                self.assertRaises(release.Invalid),
+            ):
+                release.launch_ref()
+
+    def test_publication_checks_the_destination_branch(self):
+        ref = "refs/heads/branch-3.29.x"
+        with (
+            patch.dict(
+                os.environ, GITHUB_REPOSITORY=release.REPOSITORY,
+                GITHUB_REF=ref,
+            ),
+            patch.object(release, "remote_ref", return_value="baseline") as remote,
+        ):
+            release.check_push_target({
+                "baseline": "baseline", "commit": "signed",
+            })
+            remote.assert_called_once_with(ref)
 
 
 class ReleasePublicationGuardTests(unittest.TestCase):
@@ -240,16 +287,24 @@ class ReleasePublicationGuardTests(unittest.TestCase):
             with self.subTest(item=item), self.assertRaises(release.Invalid):
                 release.missing_packages({"linux.whl": "original"}, [item])
 
-    def test_branch_movement_requires_manual_recovery(self):
-        with patch.object(
-            release, "remote_ref", return_value="intervening-commit"
+    def test_branch_movement_prevents_updating_the_push_target(self):
+        with (
+            patch.object(release, "launch_ref", return_value="refs/heads/master"),
+            patch.object(release, "remote_ref", return_value="intervening-commit"),
         ):
             with self.assertRaisesRegex(release.Invalid, "manual recovery"):
-                release.check_branch({"baseline": "baseline"}, "signed-commit")
+                release.check_push_target({
+                    "baseline": "baseline", "commit": "signed-commit",
+                })
 
-    def test_retained_signed_commit_is_an_allowed_recovery_baseline(self):
-        with patch.object(release, "remote_ref", return_value="signed-commit"):
-            release.check_branch({"baseline": "baseline"}, "signed-commit")
+    def test_already_pushed_signed_commit_is_an_allowed_push_target(self):
+        with (
+            patch.object(release, "launch_ref", return_value="refs/heads/master"),
+            patch.object(release, "remote_ref", return_value="signed-commit"),
+        ):
+            release.check_push_target({
+                "baseline": "baseline", "commit": "signed-commit",
+            })
 
     def test_release_blockers_are_checked_past_the_first_page(self):
         first = [{"pull_request": {}, "html_url": "pull-request"}] * 100

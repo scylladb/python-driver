@@ -1,10 +1,11 @@
 name: Release ScyllaDB Python Driver
+# Dispatch from master or branch-**; github.sha pins the release source.
 
 on:
   workflow_dispatch:
     inputs:
       release-version:
-        description: Stable version to release (X.Y.Z)
+        description: Stable version to release from the selected branch (X.Y.Z)
         required: true
         type: string
       dry-run:
