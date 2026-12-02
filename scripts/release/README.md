@@ -137,12 +137,14 @@ Required before the first real release:
 4. Dispatch a `dry-run` on `master` with both test skips disabled.
    Inspect the build, matrix and signing results before dispatching a real release.
 
-Before a maintenance release, allow `branch-**` in the selected deployment-branch
-policies for both `release` and `release-dry-run`. Keep the existing approval and
-secret separation. Apply the pull request requirement and dedicated publisher
-team bypass to each maintenance branch's effective rulesets as well. Run a full
-dry run from that branch before its first real release. These repository settings
-are separate from the workflow files; merging a backport does not change them.
+Before allowing `branch-**` in either release environment, extend the ruleset
+requiring reviewed pull requests to the same `branch-**` pattern and retain the
+dedicated publisher team bypass. Protect every matching branch, including new
+ones, before granting it access to signing secrets. Then allow `branch-**` in the
+selected deployment-branch policies for both `release` and `release-dry-run`.
+Keep the existing approval and secret separation. Run a full dry run from the
+maintenance branch before its first real release. These repository settings are
+separate from workflow files; merging a backport does not change them.
 
 For key rotation, update the public certificate and fingerprints together,
 register the certificate on the publisher account, replace environment secrets,
