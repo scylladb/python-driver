@@ -51,11 +51,13 @@ Bug Fixes
 * Keep the effective outgoing consistency for default-policy read-no-data and
   batch-log timeout retries, even when the server reports a different
   consistency in its timeout response (#1302, #1304).
-
 * ``BatchStatement`` now takes ``table`` from the statement it is routed by, as
   it already did for ``keyspace`` and ``routing_key``. A batch on a tablet table
   can now be sent to the replicas and the shard of its tablet, when the driver
   knows them, instead of being routed by the token ring.
+* Recompute cached routing keys after rebinding a prepared statement, while
+  preserving explicit routing-key overrides. Failed binds now preserve the
+  previous bound values and routing key.
 
 Behavior Changes
 ----------------
