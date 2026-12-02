@@ -1,0 +1,44 @@
+"""Generate documentation versions from stable ScyllaDB release tags."""
+
+import importlib.util
+import os
+from pathlib import Path
+import re
+import subprocess
+
+
+ROOT = Path(__file__).resolve().parents[2]
+spec = importlib.util.spec_from_file_location(
+    "release_docs_catalog",
+    ROOT / "scripts/release/docs_catalog.py",
+)
+catalog = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(catalog)
+release_catalog = catalog.release_catalog
+prepare = catalog.prepare
+
+
+def prepare_site(root, release_tag=None):
+    """Build a dispatched legacy release even outside the menu window."""
+    if release_tag:
+        if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+-scylla", release_tag):
+            raise ValueError("Invalid release documentation tag.")
+        subprocess.run(
+            ["git", "rev-parse", "--verify", "refs/tags/" + release_tag],
+            cwd=root, check=True, capture_output=True,
+        )
+    selected = prepare(root)
+    if release_tag and release_tag not in selected["TAGS"]:
+        with (root / "docs/conf.py").open("a") as conf:
+            conf.write(
+                "\nsmv_tag_whitelist += "
+                + repr("|^" + re.escape(release_tag) + "$")
+                + "\nhtml_theme_options['hide_version_dropdown'] = ["
+                "*html_theme_options.get('hide_version_dropdown', []), "
+                + repr(release_tag) + "]\n"
+            )
+    return selected
+
+
+if __name__ == "__main__":
+    prepare_site(ROOT, os.environ.get("RELEASE_DOCS_TAG"))

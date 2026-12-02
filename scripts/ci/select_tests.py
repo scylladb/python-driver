@@ -15,7 +15,6 @@ ROOT = Path(__file__).resolve().parents[2]
 SUPPORT_FILES = {
     ".gitattributes", ".gitignore", ".github/dependabot.yml",
     "CONTRIBUTING.rst", "CHANGELOG.rst", "LICENSE",
-    ".github/workflows/docs-pr.yml", ".github/workflows/docs-pages.yml",
 }
 INTEGRATION = ["tests/integration/standard", "tests/integration/cqlengine"]
 NUMPY_TESTS = [
@@ -23,6 +22,8 @@ NUMPY_TESTS = [
     "tests/unit/test_numpy_import_contract.py",
 ]
 HELPER_TESTS = {
+    ".github/workflows/docs-pr.yml": ["scripts/release/test_workflow.py"],
+    ".github/workflows/docs-pages.yml": ["scripts/release/test_workflow.py"],
     "scripts/ci/select_tests.py": ["tests/unit/test_ci_selection.py"],
     "scripts/scylla_source.py": ["tests/unit/test_scylla_source.py"],
     "scripts/check_numpy_imports.py": NUMPY_TESTS,
@@ -32,6 +33,14 @@ HELPER_TESTS = {
     "scripts/release/signing.py": [
         "tests/unit/test_release_helpers.py", "scripts/release",
     ],
+    "scripts/release/stages.py": [
+        "tests/unit/test_release_helpers.py", "scripts/release",
+    ],
+    "scripts/release/docs_catalog.py": [
+        "tests/unit/test_docs_catalog.py", "scripts/release",
+    ],
+    "docs/_utils/catalog.py": ["tests/unit/test_docs_catalog.py"],
+    "docs/_utils/deploy.sh": ["tests/unit/test_docs_deployment.py"],
 }
 
 
@@ -77,7 +86,7 @@ def plan_tests(paths, root=None):
         file = PurePosixPath(path)
         if (
             path in SUPPORT_FILES
-            or path.startswith("docs/")
+            or (path.startswith("docs/") and path not in HELPER_TESTS)
             or file.suffix == ".md"
         ):
             continue
