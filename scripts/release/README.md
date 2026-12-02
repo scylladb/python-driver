@@ -1,10 +1,24 @@
 # Python driver releases
 
-Dispatch **Release ScyllaDB Python Driver** (`release.yml`) on `master` with a new
+Dispatch **Release ScyllaDB Python Driver** (`release.yml`) on `master` or a
+maintenance branch matching `branch-**` with an explicit
 canonical stable `X.Y.Z` version. The package remains `scylla-driver`; the signed
 annotated tag is `X.Y.Z-scylla`. The package stays at the released version after
-publication. Maintenance branches, prereleases and historical republishing are
-outside this workflow.
+publication. The selected branch must contain the release workflow and helpers.
+Prereleases and historical republishing are outside this workflow.
+
+The selected branch is recorded in the candidate and signed checkpoint. Recovery,
+branch-protection checks and the atomic commit/tag push use that exact branch;
+a maintenance release never updates `master`. Maintenance versions must increase
+within their major/minor line, even when a newer line has already been released.
+An existing tag or PyPI version remains a conflict on every branch.
+
+Set `release-version` to the version you intend to publish. There is no automatic
+patch increment. If the package already has that version, preparation verifies
+the dated changelog section, empty `Unreleased` section, stable docs tag and
+installation example, and preserves all files and the original release date.
+Incomplete prepared metadata is rejected. If the requested version is higher
+than the source version, preparation updates the metadata as described below.
 
 ## Validation and approval
 
@@ -74,7 +88,7 @@ immutable flag and remote tag identity are verified. Automatic docs deployment
 is suppressed for pushes made by `scylladb-publisher`.
 
 `dry-run` needs no environment approval. Its signing job uses `release-dry-run`,
-which is restricted to `master`, has no required reviewers and contains only
+which has no required reviewers and contains only
 `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE`. It uses the existing Python signing
 certificate and has no publisher credential or OIDC permission. Real signing and
 publication run together in the single approval-protected `publish` job.
@@ -105,7 +119,8 @@ Required before the first real release:
 1. An organization administrator must create the closed
    `scylladb/python-driver-publisher` team containing only `scylladb-publisher`,
    grant that team write access to this repository, and add it as an **Always**
-   bypass actor on the `master` pull request ruleset (currently ruleset
+   bypass actor on each selected release branch's pull request ruleset (`master`
+   currently uses ruleset
    `3470144`). Retain the pull request rule and other existing rules and actors.
    The available token cannot create this team because it lacks `admin:org`.
    Publication checks team membership and every effective pull request ruleset
@@ -121,6 +136,13 @@ Required before the first real release:
    list in PyPI rather than deleting unrelated publishers.
 4. Dispatch a `dry-run` on `master` with both test skips disabled.
    Inspect the build, matrix and signing results before dispatching a real release.
+
+Before a maintenance release, allow `branch-**` in the selected deployment-branch
+policies for both `release` and `release-dry-run`. Keep the existing approval and
+secret separation. Apply the pull request requirement and dedicated publisher
+team bypass to each maintenance branch's effective rulesets as well. Run a full
+dry run from that branch before its first real release. These repository settings
+are separate from the workflow files; merging a backport does not change them.
 
 For key rotation, update the public certificate and fingerprints together,
 register the certificate on the publisher account, replace environment secrets,
@@ -157,13 +179,14 @@ gh run download RUN_ID --repo scylladb/python-driver \
 The signed `release.json` records the baseline SHA, run ID, candidate tree, signed
 commit, tag object and package hashes. For local verification, check out the
 **recorded baseline** in a fresh clone, use the helpers from that checkout, and
-set `GITHUB_REPOSITORY=scylladb/python-driver`, `GITHUB_REF=refs/heads/master`,
+set `GITHUB_REPOSITORY=scylladb/python-driver`, `GITHUB_REF` to the recorded `ref`
+(or `refs/heads/master` for older checkpoints without one),
 `GITHUB_SHA` to the recorded baseline and `GITHUB_RUN_ID` to the original run ID.
 Then run `python3 scripts/release/release.py verify --state /safe/location/release-state`.
 No signing credentials are needed. Verification imports only the public key and
 loads signed Git objects from the retained bundle.
 
-If `master` advances beyond both the original baseline and the retained signed
+If the recorded source branch advances beyond both the original baseline and the retained signed
 commit, the workflow refuses further publication. Pause release activity and
 inspect the retained state, current Git history, PyPI filenames/hashes and GitHub
 assets. Do not rebase, cherry-pick, amend or re-sign the retained release commit;
