@@ -82,8 +82,7 @@ class ReleaseVersionTests(unittest.TestCase):
                 "docs/conf.py": "TAGS = [\n    '3.29.13-scylla',\n]\n"
                 "LATEST_VERS"
                 "ION = '3.29.13-scylla'\n",
-                "docs/installation.rst": "It should print something like "
-                '"3.29.13".\n',
+                "docs/installation.rst": 'It should print something like "3.29.13".\n',
             }
             for name, content in files.items():
                 path = root / name
@@ -105,11 +104,38 @@ class ReleaseVersionTests(unittest.TestCase):
             conf = (root / "docs/conf.py").read_text()
             self.assertIn("    '3.29.14-scylla',\n]", conf)
             self.assertIn("LATEST_VERSION = '3.29.14-scylla'", conf)
-            self.assertIn(
-                '"3.29.14"', (root / "docs/installation.rst").read_text()
+            self.assertIn('"3.29.14"', (root / "docs/installation.rst").read_text())
+            before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+            self.assertEqual(
+                release.prepare_metadata(root, "3.29.14", "2026-12-02"),
+                "2026-11-05",
             )
-            with self.assertRaisesRegex(release.Invalid, "increase"):
-                release.prepare_metadata(root, "3.29.14", "2026-11-05")
+            self.assertEqual(before, {p: p.read_bytes() for p in before})
+
+    def test_only_master_and_maintenance_branches_are_release_targets(self):
+        for ref in (
+            "refs/heads/master",
+            "refs/heads/branch-3.29.x",
+            "refs/heads/branch-next/stable",
+        ):
+            with self.subTest(ref=ref):
+                self.assertEqual(release.release_ref({"ref": ref}), ref)
+        self.assertEqual(release.release_ref({}), "refs/heads/master")
+        for ref in (
+            None,
+            "master",
+            "refs/heads/feature",
+            "refs/heads/branch-",
+            "refs/tags/3.29.14-scylla",
+        ):
+            with self.subTest(ref=ref), self.assertRaises(release.Invalid):
+                release.release_ref({"ref": ref})
+
+    def test_recovery_checks_the_recorded_branch(self):
+        ref = "refs/heads/branch-3.29.x"
+        with patch.object(release, "remote_ref", return_value="baseline") as remote:
+            release.check_branch({"baseline": "baseline", "ref": ref})
+            remote.assert_called_once_with(ref)
 
 
 class ReleasePublicationGuardTests(unittest.TestCase):

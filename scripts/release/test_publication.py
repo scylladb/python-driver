@@ -303,6 +303,61 @@ class PublicationTests(unittest.TestCase):
                     with self.assertRaises(release.Invalid):
                         release.publisher_ready()
 
+    def test_maintenance_push_does_not_update_master(self):
+        ref = "refs/heads/branch-3.29.x"
+        state = {
+            "ref": ref,
+            "baseline": "baseline",
+            "commit": "signed",
+            "tag": "3.29.14-scylla",
+            "tag_object": "signed-tag",
+        }
+        with (
+            patch.object(release, "gh", return_value={"login": "scylladb-publisher"}),
+            patch.object(release, "check_branch") as check,
+            patch.object(release, "remote_ref", return_value="signed-tag"),
+            patch.object(release, "git") as git,
+        ):
+            release.push(state)
+            check.assert_called_once_with(state, "signed")
+            self.assertIn("--atomic", git.call_args.args)
+            self.assertEqual(git.call_args.args[-2], "signed:" + ref)
+            self.assertNotIn("signed:refs/heads/master", git.call_args.args)
+
+    def test_maintenance_publication_checks_its_own_protection(self):
+        for branch, endpoint in (
+            ("branch-3.29.x", "branch-3.29.x"),
+            ("branch-next/stable", "branch-next%2Fstable"),
+        ):
+            with (
+                self.subTest(branch=branch),
+                patch.object(
+                    release,
+                    "gh",
+                    side_effect=[
+                        {"login": "scylladb-publisher"},
+                        {"id": 99},
+                        {"state": "active"},
+                        [{"login": "scylladb-publisher"}],
+                    ],
+                ),
+                patch.object(
+                    release,
+                    "api",
+                    side_effect=[
+                        [{"type": "pull_request", "ruleset_id": 123}],
+                        {"bypass_actors": []},
+                    ],
+                ) as api,
+            ):
+                with self.assertRaisesRegex(
+                    release.Invalid, "publisher-only team bypass"
+                ):
+                    release.publisher_ready({"ref": "refs/heads/" + branch})
+                self.assertEqual(
+                    api.call_args_list[0].args[0], "rules/branches/" + endpoint
+                )
+
     def test_wrong_publisher_account_cannot_push(self):
         with (
             patch.object(release, "gh", return_value={"login": "contributor"}),
