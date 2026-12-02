@@ -68,10 +68,12 @@ Bug Fixes
   their request snapshot before fetching another page or after re-prepare.
   Metadata getters return defensive list copies.
 * Restrict ``skip_meta`` to immutable snapshots of built-in protocol handlers.
-  A Session keeps using the immutable configuration it captured for prepared
-  requests, even after an in-place update to the source class. Simple statements
-  use the live handler. Custom handlers and built-in configurations modified
-  before capture cannot create an eligible snapshot and receive full metadata.
+  A Session keeps its captured immutable configuration while the handler remains
+  in its single cache entry. Selecting another handler, including an explicit
+  EXECUTE override, replaces that entry; returning to an earlier handler captures
+  its current configuration. Simple statements use the live handler. Custom
+  handlers and built-in configurations modified before capture cannot create an
+  eligible snapshot and receive full metadata.
 * Restore an evicted prepared-statement cache entry through the Cluster's
   lock-protected ``add_prepared()`` path during UNPREPARED recovery.
 * Schema metadata reads no longer fail with ``AttributeError`` when a later

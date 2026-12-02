@@ -215,10 +215,11 @@ def session_handler(session, protocol_handler):
     """
     Return the Session's immutable snapshot for ``protocol_handler``.
 
-    A Session keeps using the snapshot even if the source class is later
-    mutated in place. Assigning a different client protocol handler
-    invalidates the cache by identity and builds (or rejects) a new
-    snapshot.
+    The Session's cache holds one handler. While that entry is retained,
+    in-place source changes do not replace its snapshot. Selecting another
+    handler, including an explicit EXECUTE override, replaces the entry.
+    Returning to an earlier handler captures its current configuration;
+    a modified built-in configuration cannot create an eligible snapshot.
     """
     session_vars = vars(session)
     cached = session_vars.get('_prepared_metadata_handler_cache')

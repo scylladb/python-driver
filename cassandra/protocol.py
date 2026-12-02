@@ -1221,11 +1221,13 @@ class _ProtocolHandler(object):
     decoding.
 
     A Session captures an eligible built-in configuration on its first
-    prepared request, including PREPARE. Later in-place changes do not
-    affect that Session's prepared requests. Simple statements still use
-    the live handler. Assign a different client protocol handler or
-    create a new Session to select another configuration; custom or
-    already modified configurations request full result metadata.
+    prepared request, including PREPARE. While its single handler cache
+    entry is retained, later in-place changes do not affect prepared
+    requests using that snapshot. Simple statements use the live handler.
+    Selecting another handler, including an explicit EXECUTE override,
+    replaces the entry. Returning to an earlier handler captures its
+    current configuration; custom or modified configurations request full
+    result metadata.
     """
 
     column_encryption_policy = None

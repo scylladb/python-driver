@@ -266,12 +266,13 @@ user-defined type. The driver therefore binds cached metadata to an immutable sn
 of the built-in protocol handler and the Cluster-side UDT mapping that decoded it. A
 change in either context forces a full-metadata response before ``skip_meta`` can be
 used again. Custom protocol handlers always receive full result metadata because
-their opcode and type maps are application-mutable. A Session that has captured
-a built-in handler snapshot keeps using that immutable configuration for prepared
-requests, even if the source handler is later modified in place. Simple statements
-use the live handler. A configuration modified before capture cannot create a new
-eligible snapshot. Assign a different client protocol handler or create a new
-Session to select another configuration.
+their opcode and type maps are application-mutable. A Session stores one handler
+snapshot. While that cache entry is retained, prepared requests use its immutable
+configuration even if the source handler is modified in place. Simple statements
+use the live handler. Selecting a different handler, including an explicit handler
+for an EXECUTE, replaces the cache entry. Returning to an earlier handler captures
+its current configuration; a modified built-in configuration cannot create a new
+eligible snapshot. Create a new Session to capture a separate configuration.
 
 **Behaviour summary:**
 
