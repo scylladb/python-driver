@@ -89,6 +89,9 @@ application send failure consults the retry policy after transport cleanup;
 ``FallthroughRetryPolicy`` prevents another policy-driven application send.
 Speculative attempts retain their separate execution rules.
 
+Each fetched page has its own client deadline. Time spent consuming a completed
+page does not reduce the next page's timeout.
+
 During a policy-directed retry, server errors from internal ``USE`` or
 ``PREPARE`` recovery are recorded in the request's error map. Recovery keeps the
 policy's destination restriction: a same-host recovery failure raises the

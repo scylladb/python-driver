@@ -600,7 +600,9 @@ class ExecutionProfile(object):
 
     request_timeout = 10.0
     """
-    Request timeout used when not overridden in :meth:`.Session.execute`
+    Request timeout used when not overridden in :meth:`.Session.execute`.
+    Each fetched page starts a new timeout, including retries for that page.
+    Time spent consuming a completed page does not count toward the next page.
     """
 
     row_factory = staticmethod(named_tuple_factory)
@@ -3381,6 +3383,9 @@ class Session(object):
 
         Setting this to :const:`None` will cause no timeouts to be set by default.
 
+        Each fetched page starts a new timeout. Time spent consuming a completed
+        page does not count toward the next page's timeout.
+
         Please see :meth:`.ResponseFuture.result` for details on the scope and
         effect of this timeout.
 
@@ -3643,6 +3648,10 @@ class Session(object):
         has not completed.  If not set, the timeout defaults to the request_timeout of the selected ``execution_profile``.
         If set to :const:`None`, there is no timeout. Please see :meth:`.ResponseFuture.result` for details on
         the scope and effect of this timeout.
+
+        For paged results, each page fetch starts a new timeout. The timeout
+        includes retries for that page, but excludes time spent consuming a
+        completed page.
 
         If `trace` is set to :const:`True`, the query will be sent with tracing enabled.
         The trace details can be obtained using the returned :class:`.ResultSet` object.
@@ -7370,10 +7379,13 @@ class ResponseFuture(object):
         # holding its connection or control-connection lock.
         self._send_admission_lock = Lock()
         self._start_time = start_time or time.time()
+        self._page_start_time = None
         self._host = host
         self._routing_token = routing_token
         self._control_connection_query_attempted = False
         self._page_generation = 0
+        self._timer_generation = 0
+        self._timer_token = None
         self._retry_aborted = False
         self._spec_execution_plan = speculative_execution_plan or self._spec_execution_plan
         self.query_plan = self._make_query_plan()
@@ -7397,7 +7409,9 @@ class ResponseFuture(object):
     def _time_remaining(self):
         if self.timeout is None:
             return None
-        return (self._start_time + self.timeout) - time.time()
+        start_time = (self._start_time if self._page_start_time is None
+                      else self._page_start_time)
+        return (start_time + self.timeout) - time.time()
 
     def _start_timer(self, page_generation=None):
         if page_generation is None:
@@ -7417,13 +7431,38 @@ class ResponseFuture(object):
                                    page_generation)
 
     def _create_timer(self, delay, callback, page_generation):
-        # Caller holds admission. Retain the page that admitted this work.
+        # Caller holds admission. A canceled timer may already be dispatched;
+        # its token must not consume a replacement timer, even on this page.
+        token = object()
+        self._timer_token = token
+        self._timer_generation = page_generation
         self._timer = self.session.cluster.connection_class.create_timer(
-            delay, partial(callback, page_generation=page_generation))
+            delay, partial(self._on_timer, callback, token, page_generation))
 
-    def _cancel_timer(self):
-        if self._timer:
-            self._timer.cancel()
+    def _on_timer(self, callback, token, page_generation):
+        with self._send_admission_lock:
+            if (token is not self._timer_token or
+                    page_generation != self._page_generation or self._is_final()):
+                return
+            self._timer = None
+            self._timer_token = None
+        callback(page_generation=page_generation)
+
+    def _detach_timer(self, page_generation=None):
+        # Caller holds send admission, including while publishing completion.
+        if (page_generation is not None and
+                page_generation != self._timer_generation):
+            return None
+        timer = self._timer
+        self._timer = None
+        self._timer_token = None
+        return timer
+
+    def _cancel_timer(self, page_generation=None):
+        with self._send_admission_lock:
+            timer = self._detach_timer(page_generation)
+        if timer:
+            timer.cancel()
 
     def _on_timeout(self, _attempts=0, page_generation=None):
         """
@@ -7564,6 +7603,7 @@ class ResponseFuture(object):
             if page_generation != self._page_generation or self._is_final():
                 return
             self._timer = None
+            self._timer_token = None
         if not self._event.is_set():
 
             # Check the deadline before the PYTHON-836 guard below. That guard
@@ -8537,6 +8577,7 @@ class ResponseFuture(object):
                 self.query_plan = query_plan
                 self.message = copy(self.message)
                 self.message.paging_state = self._paging_state
+                self._page_start_time = time.time()
                 self._event.clear()
                 self._final_result = _NOT_SET
                 self._final_exception = None
@@ -9033,10 +9074,10 @@ class ResponseFuture(object):
             if (self._retry_aborted or self._is_final() or
                     page_generation != self._page_generation):
                 return
-            # Capture this page's timer before making completion visible. A
-            # callback may immediately start another page.
+            # Detach the page's timer before making completion visible. A late
+            # callback may start a new page as soon as this lock is released.
             with self._send_admission_lock:
-                timer = self._timer
+                timer = self._detach_timer(page_generation)
                 self._final_result = response
                 self._event.set()
             # save off current callbacks inside lock for execution outside it
@@ -9083,7 +9124,7 @@ class ResponseFuture(object):
             with self._send_admission_lock:
                 if abort_retry:
                     self._retry_aborted = True
-                timer = self._timer
+                timer = self._detach_timer(page_generation)
                 self._final_exception = response
                 self._event.set()
             # save off current errbacks inside lock for execution outside it --
@@ -9330,6 +9371,11 @@ class ResponseFuture(object):
         If the timeout is exceeded, an :exc:`cassandra.OperationTimedOut` will be raised.
         This is a client-side timeout. For more information
         about server-side coordinator timeouts, see :class:`.policies.RetryPolicy`.
+
+        Each fetched page has its own timeout, starting when that page is
+        requested and including its retries. Consuming a completed page does
+        not reduce the next page's timeout. Calling this method does not restart
+        the current page's timeout.
 
         Example usage::
 
