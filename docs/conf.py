@@ -30,10 +30,11 @@ TAGS = [
     '3.29.7-scylla',
     '3.29.8-scylla',
     '3.29.13-scylla',
+    '3.29.14-scylla',
 ]
 BRANCHES = ['master']
 # Set the latest version.
-LATEST_VERSION = '3.29.13-scylla'
+LATEST_VERSION = '3.29.14-scylla'
 # Set which versions are not released yet.
 UNSTABLE_VERSIONS = ['master']
 # Set which versions are deprecated
