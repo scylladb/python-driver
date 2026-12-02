@@ -850,8 +850,8 @@ class TestTabletsRoutingV2Integration:
 
             assert result.response_future.message.routing_statement_index == 0
             tablet, token = self._cached_tablet(bound)
-            # The batch was written at LOCAL_QUORUM: read at LOCAL_QUORUM, so
-            # the replica that acknowledged it is read too.
+            # LOCAL_QUORUM reads both replicas in this RF=2 keyspace, including
+            # whichever replica acknowledged the batch at LOCAL_ONE.
             token_query = SimpleStatement(
                 f"SELECT token(pk1, pk2) FROM test_v2.{table} WHERE pk1 = 1 AND pk2 = 2",
                 consistency_level=ConsistencyLevel.LOCAL_QUORUM)

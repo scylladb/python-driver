@@ -17,8 +17,8 @@ USE_METADATA_ID = "SCYLLA_USE_METADATA_ID"
 # name carries the `_EXPERIMENTAL` suffix. The trailing `_V2` comes from the
 # server renaming the extension when BATCH requests started to carry a routing
 # hint, so that the server and the driver never disagree about their layout.
-# Servers that only know the original `TABLETS_ROUTING_V2_EXPERIMENTAL` aren't
-# negotiated with.
+# Servers that only know the original `TABLETS_ROUTING_V2_EXPERIMENTAL` use
+# TABLETS_ROUTING_V1 instead.
 TABLETS_ROUTING_V2 = "TABLETS_ROUTING_V2_EXPERIMENTAL_V2"
 
 class ProtocolFeatures(object):
