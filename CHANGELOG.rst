@@ -18,6 +18,18 @@ Compatibility Changes
   failure applies to truthy values other than ``Host`` instances passed as
   ``host=`` to ``Session.execute()`` or ``Session.execute_async()``. Asynchronous
   calls deliver the error through their ``ResponseFuture`` (#1164).
+* ``Session.prepare()`` now uses ``client_protocol_handler`` to decode PREPARE
+  responses. Custom handlers must support PREPARE responses as well as query
+  execution responses. Directly constructed ``ResponseFuture`` instances
+  without an explicit handler also default to the Session's application
+  handler, including background prepares on other hosts. Public
+  ``Session.prepare()`` and prepared execution use the Session's captured
+  configuration; direct non-EXECUTE futures use the live handler. Internal
+  trace lookups retain the built-in decoder.
+* Result metadata column entries are frozen before publication and must have
+  at least four items: keyspace, table, name and type. Additional application
+  fields remain supported. Shorter entries raise ``ValueError`` during
+  construction, metadata updates or pickle restoration.
 
 Removed
 -------
@@ -49,6 +61,21 @@ Bug Fixes
   handwritten C extensions (CASSPYTHON-21).
 * Skip libev callbacks after the Python interpreter has shut down, before
   attempting to acquire the GIL (upstream PR 1287).
+* Harden prepared-result metadata caching against concurrent schema/client decoder
+  changes. Cached metadata, ids, and decoder provenance are published atomically;
+  UDT descriptors are isolated by registered Python class; UDT registration
+  invalidates cached ids before publishing mapping changes; and futures refresh
+  their request snapshot before fetching another page or after re-prepare.
+  Metadata getters return defensive list copies.
+* Restrict ``skip_meta`` to immutable snapshots of built-in protocol handlers.
+  A Session keeps its captured immutable configuration while the handler remains
+  in its single cache entry. Selecting another handler, including an explicit
+  EXECUTE override, replaces that entry; returning to an earlier handler captures
+  its current configuration. Simple statements use the live handler. Custom
+  handlers and built-in configurations modified before capture cannot create an
+  eligible snapshot and receive full metadata.
+* Restore an evicted prepared-statement cache entry through the Cluster's
+  lock-protected ``add_prepared()`` path during UNPREPARED recovery.
 * Schema metadata reads no longer fail with ``AttributeError`` when a later
   page of a system table query fails with an expected error, such as
   ``InvalidRequest`` for a missing table. Paging stops and the rows already
