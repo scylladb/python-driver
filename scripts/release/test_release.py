@@ -124,6 +124,32 @@ class MetadataTests(unittest.TestCase):
             )
             self.assertEqual(before, {p: p.read_bytes() for p in before})
 
+    def test_prepared_notes_accept_all_preserved_bullet_markers(self):
+        for marker in ("*", "-", "+"):
+            with self.subTest(marker=marker), self.source() as root:
+                changelog = root / "CHANGELOG.rst"
+                changelog.write_text(
+                    changelog.read_text().replace("* Fixed", marker + " Fixed")
+                )
+                release.prepare_metadata(root, "3.29.14", "2026-11-05")
+                before = changelog.read_bytes()
+                self.assertEqual(
+                    release.prepare_metadata(root, "3.29.14", "2026-12-02"),
+                    "2026-11-05",
+                )
+                self.assertEqual(changelog.read_bytes(), before)
+
+    def test_empty_bullets_are_not_prepared_notes(self):
+        for marker in ("*", "-", "+"):
+            with self.subTest(marker=marker), self.source() as root:
+                release.prepare_metadata(root, "3.29.14", "2026-11-05")
+                changelog = root / "CHANGELOG.rst"
+                changelog.write_text(
+                    changelog.read_text().replace("* Fixed an issue.", marker + " ")
+                )
+                with self.assertRaisesRegex(release.Invalid, "notes are empty"):
+                    release.prepare_metadata(root, "3.29.14", "2026-12-02")
+
     def test_incomplete_prepared_metadata_is_rejected_without_changes(self):
         for filename, old, new in (
             ("CHANGELOG.rst", "2026-11-05", "not-a-date"),

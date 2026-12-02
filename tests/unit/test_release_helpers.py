@@ -188,6 +188,8 @@ class ReleasePublicationGuardTests(unittest.TestCase):
                 return []
             if endpoint == "releases/1":
                 return existing.copy()
+            if endpoint == "releases/latest":
+                return {"tag_name": "3.30.0-scylla"}
             raise AssertionError(endpoint)
 
         def gh(*args, payload=None, **kwargs):
@@ -197,7 +199,7 @@ class ReleasePublicationGuardTests(unittest.TestCase):
             self.assertEqual(
                 args[0], "repos/scylladb/python-driver/releases/1"
             )
-            self.assertEqual(payload, {"draft": False})
+            self.assertEqual(payload, {"draft": False, "make_latest": "false"})
             existing["draft"] = False
             return None
 

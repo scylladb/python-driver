@@ -77,6 +77,9 @@ release blockers, the remote baseline/tag and existing PyPI file hashes. It stag
 only missing packages for upload, then checks that PyPI exposes exactly the
 expected filenames and SHA-256 hashes. It pushes the retained signed commit and
 tag atomically using the protected publisher credential, without force.
+Before staging missing packages, it rechecks current remote release tags using
+the same version-order rule as preparation. A retained run with all packages
+already uploaded can finish without repeating that ordering check.
 
 Before dispatch, classify and verify merged PR labels as described in
 [CONTRIBUTING.rst](../../CONTRIBUTING.rst#github-releases-and-release-notes).
@@ -89,6 +92,10 @@ state, signed bundle and public certificate, verifies asset digests, then
 publishes. Docs run explicitly at the signed commit only after the release's
 immutable flag and remote tag identity are verified. Automatic docs deployment
 is suppressed for pushes made by `scylladb-publisher`.
+An older maintenance release keeps a newer GitHub release's Latest designation.
+Docs builds merge their catalog with `master` and the catalog retained on
+`gh-pages`, and use the highest version for `stable`. Deployments share a
+concurrency group so each build reads the preceding deployment's catalog.
 
 `dry-run` needs no environment approval. Its signing job uses `release-dry-run`,
 which has no required reviewers and contains only
@@ -145,6 +152,10 @@ requiring reviewed pull requests to the same `branch-**` pattern and retain the
 dedicated publisher team bypass. Protect every matching branch, including new
 ones, before granting it access to signing secrets. Then allow `branch-**` in the
 selected deployment-branch policies for both `release` and `release-dry-run`.
+Deployment wildcards do not match `/`. For a slash-containing branch such as
+`branch-next/stable`, add its exact name to both environment policies and ensure
+the reviewed-PR ruleset and publisher bypass also cover that exact branch.
+Repeat this for each supported slash-containing branch before enabling releases.
 Keep the existing approval and secret separation. Run a full dry run from the
 maintenance branch before its first real release. These repository settings are
 separate from workflow files; merging a backport does not change them.
@@ -185,8 +196,10 @@ The signed `release.json` records the baseline SHA, run ID, candidate tree, sign
 commit, tag object and package hashes. For local verification, check out the
 **recorded baseline** in a fresh clone, use the helpers from that checkout, and
 set `GITHUB_REPOSITORY=scylladb/python-driver`, `GITHUB_SHA` to the recorded
-baseline and `GITHUB_RUN_ID` to the original run ID. Verification does not need
-`GITHUB_REF` or the current branch tip.
+baseline and `GITHUB_RUN_ID` to the original run ID. For legacy master
+checkpoints, also set `GITHUB_REF=refs/heads/master`; their original helpers
+require it. Current helpers ignore `GITHUB_REF` during verification and do not
+need the current branch tip.
 Then run `python3 scripts/release/release.py verify --state /safe/location/release-state`.
 No signing credentials are needed. Verification imports only the public key and
 loads signed Git objects from the retained bundle.

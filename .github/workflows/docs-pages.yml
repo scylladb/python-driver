@@ -28,6 +28,9 @@ on:
 jobs:
   release:
     if: github.event_name != 'push' || github.actor != 'scylladb-publisher'
+    concurrency:
+      group: docs-pages
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -45,7 +48,9 @@ jobs:
           enable-cache: true
 
       - name: Build docs
-        run: make -C docs multiversion
+        run: |
+          python3 docs/_utils/catalog.py
+          make -C docs multiversion
 
       - name: Build redirects
         run: make -C docs redirects

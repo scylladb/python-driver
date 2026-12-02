@@ -234,7 +234,7 @@ def prepared_metadata_date(root, version):
     entries = re.split(
         r"^\d+\.\d+\.\d+\n=+\n", text[match.end() :], maxsplit=1, flags=re.M
     )[0]
-    require(re.search(r"^\* \S", entries, re.M), "Prepared release notes are empty.")
+    require(re.search(r"^[*+-] \S", entries, re.M), "Prepared release notes are empty.")
     values = {}
     for node in ast.parse((root / "docs/conf.py").read_text()).body:
         if isinstance(node, ast.Assign) and len(node.targets) == 1:
@@ -410,18 +410,7 @@ def prepare(directory, version):
             pypi(version) is None,
             "Release version is already published on PyPI.",
         )
-        require(
-            all(
-                stable(version) > stable(value[:-7])
-                for value in git("tag", "--list", "*-scylla").splitlines()
-                if re.fullmatch(r"\d+\.\d+\.\d+-scylla", value)
-                and (
-                    ref == "refs/heads/master"
-                    or stable(value[:-7])[:2] == stable(version)[:2]
-                )
-            ),
-            "Version must increase existing releases.",
-        )
+        check_version_order(version, ref, git("tag", "--list", "*-scylla").splitlines())
         released = date.today().isoformat()
         released = prepare_metadata(Path.cwd(), version, released)
         git(
@@ -475,6 +464,20 @@ def remote_ref(ref):
     value = git("ls-remote", "https://github.com/" + REPOSITORY + ".git", ref)
     require(not value or len(value.splitlines()) == 1, "Ambiguous remote ref.")
     return value.split()[0] if value else None
+
+
+def check_version_order(version, ref, tags):
+    wanted = stable(version)
+    require(
+        all(
+            wanted > stable(tag[:-7])
+            for tag in tags
+            if re.fullmatch(r"\d+\.\d+\.\d+-scylla", tag)
+            and tag != version + "-scylla"
+            and (ref == "refs/heads/master" or stable(tag[:-7])[:2] == wanted[:2])
+        ),
+        "Version must increase existing releases.",
+    )
 
 
 def check_push_target(info):
@@ -834,6 +837,15 @@ def prepublish(directory, pending):
         "Remote release tag conflicts.",
     )
     missing = missing_packages(state["packages"], pypi(state["version"]))
+    if missing:
+        refs = git(
+            "ls-remote", "--tags", "--refs",
+            "https://github.com/" + REPOSITORY + ".git", "*-scylla",
+        )
+        check_version_order(
+            state["version"], launch_ref(),
+            [line.split()[1].removeprefix("refs/tags/") for line in refs.splitlines()],
+        )
     pending.mkdir(exist_ok=False)
     for name in missing:
         shutil.copyfile(directory / "dist" / name, pending / name)
@@ -961,13 +973,18 @@ def github_release(directory, state):
             ),
             "Draft release assets are incomplete or changed.",
         )
+        latest = api("releases/latest", missing_ok=True)
+        make_latest = latest is None or (
+            re.fullmatch(r"\d+\.\d+\.\d+-scylla", latest["tag_name"])
+            and stable(state["version"]) > stable(latest["tag_name"][:-7])
+        )
         gh(
             "repos/" + REPOSITORY + "/" + endpoint,
             "--method",
             "PATCH",
             "--input",
             "-",
-            payload={"draft": False},
+            payload={"draft": False, "make_latest": "true" if make_latest else "false"},
         )
         existing = api(endpoint)
     require(
