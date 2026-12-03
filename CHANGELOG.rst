@@ -112,6 +112,9 @@ Bug Fixes
 * ``DateType.interpret_datestring()`` now applies a UTC offset with the right
   sign, and reads a string without an offset as local time, including daylight
   saving time. Earlier releases returned a shifted timestamp.
+* cqlengine now honors the timezone of an aware ``datetime`` passed as a
+  ``USING TIMESTAMP`` value, for statements and ``BatchQuery``. Earlier releases
+  dropped it and read the value as local time. Naive values are still local time.
 
 Behavior Changes
 ----------------
