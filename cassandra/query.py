@@ -1012,7 +1012,24 @@ class BatchStatement(Statement):
         if not isinstance(statement, BoundStatement) or statement._routing_key is not None:
             return False
         prepared = statement.prepared_statement
-        return bool(prepared._pk_indexes) and prepared.routing_key_indexes == prepared._pk_indexes
+        indexes = prepared._pk_indexes
+        if not indexes or prepared.routing_key_indexes != indexes:
+            return False
+
+        # Source attributes may already have been overridden before addition.
+        meta = prepared.column_metadata
+        if (not meta or statement.keyspace != meta[0].keyspace_name
+                or statement.table != meta[0].table_name):
+            return False
+
+        # Restoring the indices needn't invalidate a key cached under other
+        # indices. Compare with the partition key the server will compute.
+        if len(indexes) == 1:
+            server_key = statement.values[indexes[0]]
+        else:
+            server_key = b"".join(statement._key_parts_packed(
+                statement.values[i] for i in indexes))
+        return statement.routing_key == server_key
 
     def _get_routing_statement(self):
         """

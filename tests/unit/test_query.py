@@ -402,6 +402,37 @@ class BatchStatementTest(unittest.TestCase):
         assert batch.routing_key == Int32Type.serialize(5, 4)
         assert self._routing_statement_index(batch) == _NO_ROUTING_STATEMENT
 
+    def test_no_routing_statement_for_source_metadata_override(self):
+        """A source override must not misattribute returned tablet metadata."""
+        prepared = self._prepare("INSERT INTO ks.tbl (pk, ck, v) VALUES (?, ?, ?)",
+                                 ['pk', 'ck', 'v'], pk_indexes=[0])
+        for attribute, value in (('keyspace', 'other_ks'), ('table', 'other_tbl')):
+            with self.subTest(attribute=attribute):
+                if attribute == 'keyspace':
+                    bound = BoundStatement(prepared, keyspace=value).bind((1, 2, 3))
+                else:
+                    bound = prepared.bind((1, 2, 3))
+                setattr(bound, attribute, value)
+                batch = BatchStatement()
+                batch.add(bound)
+                assert getattr(batch, attribute) == value
+                assert self._routing_statement_index(batch) == _NO_ROUTING_STATEMENT
+
+    def test_no_routing_statement_for_cached_key_from_restored_indices(self):
+        """Restoring indices doesn't prove which values produced a cached key."""
+        for server_indices, alternate_indices in (([0], [1]), ([0, 1], [1, 0])):
+            with self.subTest(server_indices=server_indices):
+                prepared = self._prepare("INSERT INTO ks.tbl (pk, ck, v) VALUES (?, ?, ?)",
+                                         ['pk', 'ck', 'v'], pk_indexes=server_indices)
+                prepared.routing_key_indexes = alternate_indices
+                bound = prepared.bind((1, 2, 3))
+                cached_key = bound.routing_key
+                prepared.routing_key_indexes = list(server_indices)
+                batch = BatchStatement()
+                batch.add(bound)
+                assert batch.routing_key == cached_key
+                assert self._routing_statement_index(batch) == _NO_ROUTING_STATEMENT
+
     def test_no_routing_statement_for_user_assigned_routing_key_indexes(self):
         """
         The partition key is a literal, so the server sends no partition key bind
