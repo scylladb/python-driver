@@ -98,14 +98,20 @@ Bug Fixes
   once when its future reports more than once (e.g. a speculative response
   after a client timeout). Previously the generator could hang and submit more
   than ``concurrency`` statements.
+* With ``results_generator=True``, an exception raised by the caller's
+  statement iterable is now raised from the generator after the earlier
+  results, instead of being lost and leaving the generator hanging.
+
+Behavior Changes
+----------------
 * ``execute_concurrent(..., results_generator=True)`` no longer runs ahead of a
   slow consumer: submitted statements are bounded by ``concurrency`` plus the
   results already yielded, plus one while the consumer waits for the next
   result, so completed results can no longer pile up and pull the whole input
-  into memory.
-
-Behavior Changes
-----------------
+  into memory. New statements are submitted as results are
+  consumed, so a slow statement at the head holds back submissions, and a
+  generator that is dropped or abandoned stops submitting after about
+  ``concurrency`` statements.
 * ``TABLETS_ROUTING_V2`` is now negotiated under the wire name
   ``TABLETS_ROUTING_V2_EXPERIMENTAL_V2``, matching the revision of the
   experimental extension in ScyllaDB that adds a routing hint to ``BATCH``

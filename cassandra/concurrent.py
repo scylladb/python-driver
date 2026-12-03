@@ -196,7 +196,26 @@ class ConcurrentExecutorGenResults(_ConcurrentExecutor):
         self._reported = set()
         self._concurrency = concurrency
         self._head_waited = False
+        self._input_error = None
         return _ConcurrentExecutor.execute(self, concurrency, fail_fast)
+
+    def _execute_next(self):
+        # lock must be held
+        if self._stopped:
+            return False
+        try:
+            (idx, (statement, params)) = next(self._enum_statements)
+        except StopIteration:
+            self._stopped = True
+            return False
+        except BaseException as exc:
+            # The caller's iterable failed; lost on an IO thread, so _results() raises it in order.
+            self._stopped = True
+            self._input_error = exc
+            return False
+        self._exec_count += 1
+        self._execute(idx, statement, params)
+        return True
 
     def _put_result(self, result, idx, success):
         with self._condition:
@@ -235,6 +254,8 @@ class ConcurrentExecutorGenResults(_ConcurrentExecutor):
                     self._reported.discard(idx)
                     if self._exec_count - self._current < self._concurrency:
                         self._execute_next()
+            if self._input_error is not None:
+                raise self._input_error
 
 
 class ConcurrentExecutorListResults(_ConcurrentExecutor):

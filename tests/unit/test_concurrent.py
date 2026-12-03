@@ -17,7 +17,7 @@ import unittest
 
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
-from itertools import cycle
+from itertools import cycle, product
 from unittest.mock import Mock, patch
 import time
 import threading
@@ -1500,6 +1500,32 @@ class ConcurrentListExecutorTest(unittest.TestCase):
                     self._run(execute_concurrent,
                         _session_with(on_execute), broken(exc), concurrency=2,
                         raise_on_first_error=False)
+
+    def test_generator_iterable_errors_propagate_after_earlier_results(self):
+        def broken(exc):
+            for i in range(5):
+                yield ("q", (i,))
+            raise exc
+
+        def complete_inline(future):
+            future.callback(['r'])
+
+        def complete_on_io_thread(future):
+            threading.Thread(target=future.callback, args=(['r'],), daemon=True).start()
+
+        # concurrency=10 makes the iterable fail during the initial fill.
+        for on_execute, concurrency in product((complete_inline, complete_on_io_thread), (2, 10)):
+            for exc in (ValueError("boom"), GeneratorExit()):
+                got = []
+
+                def consume():
+                    for result in execute_concurrent(
+                            _session_with(on_execute), broken(exc), concurrency=concurrency,
+                            raise_on_first_error=False, results_generator=True):
+                        got.append(result)
+                with pytest.raises(type(exc)):
+                    self._run(consume)
+                assert len(got) == 5
 
     def test_fail_fast_stops_consuming_input(self):
         consumed = []
