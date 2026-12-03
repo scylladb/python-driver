@@ -521,12 +521,18 @@ class ClientRoutesEndPoint(EndPoint):
         # connections; the TLS peer is identified by the node behind it.
         return (self._host_id, self._original_address, self._original_port)
 
+    # Whether the last resolve() used a route (None before the first one).
+    # The pool reads it from the copy it makes for one shard-aware connection
+    # attempt, to tell which path that connection took.
+    _resolved_through_route = None
+
     def resolve(self) -> Tuple[str, int]:
         """
         Resolve endpoint by delegating to the handler.
         Falls back to original address/port if no route mapping is available.
         """
         result = self._handler.resolve_host(self._host_id)
+        self._resolved_through_route = result is not None
         if result is None:
             return self._original_address, self._original_port
         return result
