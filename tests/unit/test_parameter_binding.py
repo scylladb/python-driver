@@ -191,6 +191,40 @@ class BoundStatementTestV3(unittest.TestCase):
         with pytest.raises(ValueError):
             self.bound.bind((0, 0, 0, UNSET_VALUE))
 
+    def test_bind_with_and_without_encryption_policy(self):
+        # bind() only builds ColDesc when a policy is set; both paths must yield the same bytes.
+        class PrefixPolicy(object):
+            def __init__(self, encrypted):
+                self.encrypted = encrypted
+                self.seen = []
+
+            def contains_column(self, coldesc):
+                self.seen.append(coldesc)
+                return coldesc.col in self.encrypted
+
+            def column_type(self, coldesc):
+                return Int32Type
+
+            def encrypt(self, coldesc, obj_bytes):
+                return b'enc:' + obj_bytes
+
+        values = (1, 2, None, 4)
+        plain = BoundStatement(prepared_statement=self.prepared).bind(values).values
+
+        for encrypted in (set(), {'v0'}):
+            policy = PrefixPolicy(encrypted)
+            prepared = PreparedStatement(column_metadata=self.prepared.column_metadata,
+                                         query_id=None, routing_key_indexes=[1, 0], query=None,
+                                         keyspace='keyspace', protocol_version=self.protocol_version,
+                                         result_metadata=None, result_metadata_id=None,
+                                         column_encryption_policy=policy)
+            bound = BoundStatement(prepared_statement=prepared).bind(values).values
+            expected = [b'enc:' + v if c.name in encrypted else v
+                        for v, c in zip(plain, self.prepared.column_metadata)]
+            assert bound == expected
+            assert [(d.ks, d.table, d.col) for d in policy.seen] == \
+                [('keyspace', 'cf', n) for n in ('rk0', 'rk1', 'v0')]
+
 
 class BoundStatementTestV4(BoundStatementTestV3):
     protocol_version = 4
