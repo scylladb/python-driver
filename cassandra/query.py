@@ -1008,6 +1008,10 @@ class BatchStatement(Statement):
         bind markers, or from indices or a routing key the user set. Such a
         statement isn't named, since the tablet_version_block would be chosen
         for a partition the server doesn't check it against.
+
+        The statement must also retain the keyspace and table from its prepared
+        metadata, so returned tablet information is cached under the table the
+        server executed.
         """
         if not isinstance(statement, BoundStatement) or statement._routing_key is not None:
             return False

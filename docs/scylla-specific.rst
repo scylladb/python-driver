@@ -183,7 +183,8 @@ Batches take part as well:
   routing key was already set by then. When that statement is a prepared one
   whose partition key is bound by markers, and its routing key is computed from
   them -- it has no routing key set by the user, and its
-  ``routing_key_indexes`` are the partition key indices the server sent -- every
+  ``routing_key_indexes`` are the partition key indices the server sent -- and
+  it retains the keyspace and table from its prepared metadata, every
   ``BATCH`` request over a V2 connection names it and carries the
   ``tablet_version_block`` of the tablet of the partition it writes. The server
   answers as for an ``EXECUTE``, and the routing information it returns is
