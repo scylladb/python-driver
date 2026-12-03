@@ -86,6 +86,14 @@ Bug Fixes
   it already did for ``keyspace`` and ``routing_key``. A batch on a tablet table
   can now be sent to the replicas and the shard of its tablet, when the driver
   knows them, instead of being routed by the token ring.
+* With list results (the default, ``results_generator=False``),
+  ``execute_concurrent()`` and ``execute_concurrent_with_args()`` count each
+  statement once when its future reports more than once (e.g. a speculative
+  response after a client timeout). Previously they could return early with a
+  duplicate result and a missing one, or fail a successful batch with
+  ``raise_on_first_error=True``. In that mode an exception raised by the
+  caller's statement iterable is now raised from ``execute_concurrent()``
+  instead of being recorded as a result or lost.
 
 Behavior Changes
 ----------------
