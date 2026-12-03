@@ -1,0 +1,186 @@
+"""Exercise staged handoff, real signing and resumable fake publishers."""
+
+from contextlib import contextmanager
+from pathlib import Path
+import os
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import release
+import stages
+import test_release
+
+
+class StageTests(unittest.TestCase):
+    @contextmanager
+    def candidate(self):
+        previous = Path.cwd()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source"
+            source.mkdir()
+            os.chdir(source)
+            try:
+                def git(*args):
+                    return stages.git("-c", "user.name=Test", "-c",
+                                      "user.email=test@example.invalid", *args)
+                git("init", "--quiet")
+                test_release.metadata_fixture(source)
+                git("add", ".")
+                git("commit", "--quiet", "-m", "Baseline")
+                base = git("rev-parse", "HEAD")
+                release.prepare_metadata(source, "99.0.1", "2026-12-03")
+                git("add", ".")
+                git("commit", "--quiet", "-m", "Prepared release PR")
+                head = git("rev-parse", "HEAD")
+                tree = git("rev-parse", "HEAD^{tree}")
+                candidate = subprocess.check_output(
+                    ["git", "-c", "user.name=Test", "-c",
+                     "user.email=test@example.invalid", "commit-tree", tree,
+                     "-p", base, "-p", head], input="Queue candidate\n", text=True,
+                ).strip()
+                git("update-ref", release.CANDIDATE_REF, candidate)
+                directory = root / "candidate"
+                directory.mkdir()
+                git("bundle", "create", str(directory / "source.bundle"), release.CANDIDATE_REF)
+                stages.write(directory / "candidate.json", {
+                    "repository": stages.REHEARSAL, "run_id": "123",
+                    "version": "99.0.1", "tag": "99.0.1-scylla",
+                    "date": "2026-12-03", "baseline": base,
+                    "candidate": candidate, "tree": tree,
+                })
+                stages.write(directory / "queue.json", {
+                    "schema": stages.SCHEMA, "repository": stages.REHEARSAL,
+                    "rehearsal": True, "producer_run": "123", "producer_sha": base,
+                    "target_ref": "refs/heads/master", "pr": 1, "head": head,
+                    "candidate": candidate, "tree": tree, "version": "99.0.1",
+                    "tag": "99.0.1-scylla", "docs_tooling": base,
+                })
+                builds = root / "builds"
+                test_release.archives(builds / "wheels-rehearsal-linux", "99.0.1")
+                (builds / "source-dist").mkdir()
+                for path in (builds / "wheels-rehearsal-linux").glob("*.tar.gz"):
+                    path.rename(builds / "source-dist" / path.name)
+                docs = root / "docs"
+                (docs / "stable").mkdir(parents=True)
+                (docs / "stable/index.html").write_text("Validated docs")
+                stages.write(docs / "release-docs.json", {
+                    "source_tree": tree, "tooling": base, "version": "99.0.1",
+                })
+                with patch.dict(os.environ, {
+                    "GITHUB_REPOSITORY": stages.REHEARSAL, "GITHUB_RUN_ID": "123",
+                    "GITHUB_SHA": base, "GITHUB_REF": "refs/heads/master",
+                }):
+                    validated = root / "validated"
+                    stages.validate(directory, builds, docs, validated, True)
+                    yield root, validated
+            finally:
+                os.chdir(previous)
+
+    def test_complete_validation_signing_and_partial_publication_recovery(self):
+        with self.candidate() as (root, validated):
+            signed = root / "signed"
+            stages.seal(validated, signed, True)
+            state = stages.verify_checkpoint(signed, True)
+            self.assertEqual(stages.git("rev-parse", state["commit"] + "^{tree}"), state["tree"])
+            self.assertEqual(stages.git("show", "-s", "--format=%P", state["commit"]).split(),
+                             [state["producer_sha"], state["head"]])
+            before = stages.files(signed)
+            store = root / "fake-pypi"
+            with self.assertRaisesRegex(release.Invalid, "Injected transient"):
+                stages.fake_pypi(signed, store, fail_after=1)
+            self.assertEqual(len(stages.read(store / "pypi.json")), 1)
+            stages.fake_pypi(signed, store)
+            stages.fake_pypi(signed, store)
+            self.assertEqual(stages.read(store / "pypi.json"), state["packages"])
+            stages.fake_docs(signed, root / "fake-docs")
+            deployed = stages.read(root / "fake-docs/deployment.json")
+            self.assertEqual(deployed["commit"], state["commit"])
+            self.assertEqual(deployed["sha256"], stages.digest(signed / "docs.zip"))
+            self.assertEqual(stages.files(signed), before)
+
+    def test_modified_validation_payload_cannot_be_signed(self):
+        with self.candidate() as (root, validated):
+            (validated / "docs.zip").write_bytes(b"Changed after validation")
+            with self.assertRaisesRegex(release.Invalid, "payload changed"):
+                stages.seal(validated, root / "signed", True)
+
+    def test_checkpoint_tampering_cannot_reach_publisher(self):
+        with self.candidate() as (root, validated):
+            signed = root / "signed"
+            stages.seal(validated, signed, True)
+            (signed / "docs.zip").write_bytes(b"Wrong HTML")
+            with self.assertRaisesRegex(release.Invalid, "payload changed"):
+                stages.fake_docs(signed, root / "fake-docs")
+            self.assertFalse((root / "fake-docs").exists())
+
+    def test_rehearsal_cannot_be_used_upstream(self):
+        with patch.dict(os.environ, GITHUB_REPOSITORY=stages.UPSTREAM):
+            with self.assertRaisesRegex(release.Invalid, "mode does not match"):
+                stages.repository(True)
+        with patch.dict(os.environ, GITHUB_REPOSITORY=stages.REHEARSAL):
+            with self.assertRaisesRegex(release.Invalid, "mode does not match"):
+                stages.repository(False)
+
+    def test_foreign_artifact_and_failed_producer_are_rejected(self):
+        with self.candidate() as (root, validated):
+            signed = root / "signed"
+            stages.seal(validated, signed, True)
+            state = stages.read(signed / "release.json")
+            workflow = {
+                "status": "completed", "conclusion": "success",
+                "head_sha": state["producer_sha"], "event": "workflow_dispatch",
+                "path": ".github/workflows/release-queue.yml",
+            }
+            artifact = {"name": "release-signed", "expired": False,
+                        "workflow_run": {"id": 456}}
+            with (patch.dict(os.environ, GITHUB_SHA=state["commit"]),
+                  patch.object(stages, "api", side_effect=[workflow, artifact])):
+                with self.assertRaisesRegex(release.Invalid, "Artifact ID"):
+                    stages.producer(signed, True, "1", "123", state["commit"])
+            workflow["conclusion"] = "failure"
+            with (patch.dict(os.environ, GITHUB_SHA=state["commit"]),
+                  patch.object(stages, "api", return_value=workflow)):
+                with self.assertRaisesRegex(release.Invalid, "did not complete"):
+                    stages.producer(signed, True, "1", "123", state["commit"])
+            workflow["conclusion"] = "success"
+            artifact["workflow_run"]["id"] = 123
+            with (patch.dict(os.environ, GITHUB_SHA=state["commit"]),
+                  patch.object(stages, "api", side_effect=[workflow, artifact])):
+                self.assertEqual(
+                    stages.producer(signed, True, "1", "123", state["commit"]), state)
+
+    def test_fork_preflight_never_contacts_pypi_or_pushes(self):
+        with self.candidate():
+            with (patch.object(stages, "api", return_value={"enabled": True}),
+                  patch.object(stages, "git", return_value=""),
+                  patch.object(stages.release, "git") as push,
+                  patch.object(stages, "urlopen") as network):
+                stages.preflight("99.0.1", True)
+                network.assert_not_called()
+                self.assertIn("--dry-run", push.call_args.args)
+
+    def test_preflight_rejects_missing_immutability_before_credentials(self):
+        with patch.dict(os.environ, GITHUB_REPOSITORY=stages.REHEARSAL):
+            with (patch.object(stages, "api", return_value={"enabled": False}),
+                  patch.object(stages, "signer") as credentials):
+                with self.assertRaisesRegex(release.Invalid, "immutable"):
+                    stages.preflight("99.0.1", True)
+                credentials.assert_not_called()
+
+    def test_production_requires_all_platform_artifacts(self):
+        with self.candidate() as (root, validated):
+            directory = root / "candidate"
+            queue = stages.read(directory / "queue.json")
+            queue["rehearsal"] = False
+            stages.write(directory / "queue.json", queue)
+            with patch.object(stages, "repository", return_value=stages.UPSTREAM):
+                with self.assertRaisesRegex(release.Invalid, "platform artifacts"):
+                    stages.validate(directory, root / "builds", root / "docs",
+                                    root / "production", False)
+
+
+if __name__ == "__main__":
+    unittest.main()

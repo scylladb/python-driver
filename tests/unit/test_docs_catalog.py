@@ -1,83 +1,118 @@
-"""Check catalog retention when older release branches deploy documentation."""
+"""Check documentation version discovery across release branches."""
 
+import ast
 import importlib.util
-import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
 
 
 spec = importlib.util.spec_from_file_location(
-    "docs_catalog", Path(__file__).resolve().parents[2] / "docs/_utils/catalog.py"
+    "docs_catalog",
+    Path(__file__).resolve().parents[2] / "docs/_utils/catalog.py",
 )
 catalog = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(catalog)
 
 
-def config(tags, latest):
-    return "TAGS = " + repr(tags) + "\nLATEST_VERSION = " + repr(latest) + "\n"
-
-
 class DocsCatalogTests(unittest.TestCase):
-    def deploy(self, root, current, master, previous=None):
-        conf = root / "docs/conf.py"
-        conf.parent.mkdir(parents=True, exist_ok=True)
-        conf.write_text(current + "BRANCHES = ['master']\n")
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.git("init", "--quiet")
+        self.conf = self.root / "docs/conf.py"
+        self.conf.parent.mkdir()
+        self.conf.write_text(
+            "TAGS = [\n    '3.29.13-scylla',\n]\n"
+            "LATEST_VERSION = '3.29.13-scylla'\n"
+            "BRANCHES = ['master']\n"
+        )
+        self.git("add", ".")
+        self.commit()
 
-        def git(*args):
-            if args == ("show", "origin/master:docs/conf.py"):
-                return master
-            if args[0] == "for-each-ref":
-                return "refs/remotes/origin/gh-pages"
-            if args[0] == "ls-tree":
-                return catalog.CATALOG if previous else ""
-            if args == ("show", "origin/gh-pages:" + catalog.CATALOG):
-                return json.dumps(previous)
-            raise AssertionError(args)
+    def git(self, *args):
+        return subprocess.check_output(
+            ["git", *args], cwd=self.root, text=True,
+        ).strip()
 
-        with patch.object(catalog, "git", side_effect=git):
-            catalog.prepare(root)
-        destination = root / "docs/_build/dirhtml" / catalog.CATALOG
-        result = json.loads(destination.read_text())
-        self.assertEqual(catalog.config_values(conf.read_text()), result)
-        self.assertIn("BRANCHES = ['master']", conf.read_text())
-        return result
+    def commit(self):
+        self.git(
+            "-c", "user.name=Docs Test", "-c", "user.email=docs@example.com",
+            "commit", "--quiet", "--allow-empty", "-m", "Test release",
+        )
 
-    def test_maintenance_then_master_deployment_retains_entire_catalog(self):
-        master = config(["3.29.13-scylla", "3.30.0-scylla"], "3.30.0-scylla")
-        maintenance = config(["3.29.13-scylla", "3.29.14-scylla"], "3.29.14-scylla")
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            deployed = self.deploy(root, maintenance, master)
-            self.assertEqual(deployed["LATEST_VERSION"], "3.30.0-scylla")
-            self.assertEqual(deployed["TAGS"], [
-                "3.29.13-scylla", "3.29.14-scylla", "3.30.0-scylla",
-            ])
-            self.assertEqual(self.deploy(root, master, master, deployed), deployed)
-
-    def test_new_release_advances_stable_without_dropping_maintenance_docs(self):
-        previous = {
-            "TAGS": ["3.29.14-scylla", "3.30.0-scylla"],
-            "LATEST_VERSION": "3.30.0-scylla",
+    def values(self):
+        return {
+            node.targets[0].id: ast.literal_eval(node.value)
+            for node in ast.parse(self.conf.read_text()).body
         }
-        current = config(["3.29.13-scylla", "3.31.0-scylla"], "3.31.0-scylla")
-        with tempfile.TemporaryDirectory() as temp:
-            result = self.deploy(Path(temp), current, current, previous)
-        self.assertEqual(result["LATEST_VERSION"], "3.31.0-scylla")
-        self.assertIn("3.29.14-scylla", result["TAGS"])
-        self.assertIn("3.30.0-scylla", result["TAGS"])
 
-    def test_version_comparison_is_numeric_and_keeps_latest_in_catalog(self):
-        result = catalog.merge_catalog({
-            "TAGS": ["3.9.9-scylla", "3.10.1-scylla"],
-            "LATEST_VERSION": "3.10.2-scylla",
+    def test_maintenance_and_master_builds_discover_all_release_lines(self):
+        self.git("branch", "maintenance")
+        self.git("tag", "3.29.13-scylla")
+        self.commit()
+        self.git("branch", "newer")
+        self.git(
+            "-c", "user.name=Docs Test", "-c", "user.email=docs@example.com",
+            "tag", "-a", "3.30.0-scylla", "-m", "Newer release",
+        )
+        self.git("checkout", "--quiet", "maintenance")
+        self.commit()
+        self.git("tag", "3.29.14-scylla")
+
+        for branch in ("maintenance", "newer"):
+            with self.subTest(branch=branch):
+                self.git("checkout", "--quiet", branch)
+                # Model each build starting from its own stale configuration.
+                self.git("checkout", "--", "docs/conf.py")
+                catalog.prepare(self.root)
+                self.assertEqual(self.values(), {
+                    "TAGS": [
+                        "3.29.13-scylla", "3.29.14-scylla", "3.30.0-scylla",
+                    ],
+                    "LATEST_VERSION": "3.30.0-scylla",
+                    "BRANCHES": ["master"],
+                })
+        self.assertFalse((self.root / "docs/_build").exists())
+
+    def test_stable_tags_are_filtered_and_sorted_numerically(self):
+        for tag in (
+            "3.9.9-scylla", "3.10.1-scylla", "3.24.7-scylla",
+            "3.24.7.1-scylla", "3.24.8-scylla", "3.25.0-scylla",
+            "4.0.0rc1-scylla", "4.0.0-rc1-scylla", "4.0.0-dev-scylla",
+            "4.0.0", "v4.0.0-scylla", "4.0-scylla", "unrelated",
+        ):
+            self.git("tag", tag)
+        self.assertEqual(catalog.release_catalog(self.root), {
+            "TAGS": [
+                "3.9.9-scylla", "3.10.1-scylla", "3.24.7-scylla",
+                "3.24.7.1-scylla", "3.24.8-scylla", "3.25.0-scylla",
+            ],
+            "LATEST_VERSION": "3.25.0-scylla",
         })
-        self.assertEqual(result["LATEST_VERSION"], "3.10.2-scylla")
-        self.assertIn("3.10.2-scylla", result["TAGS"])
 
-    def test_corrupt_deployed_catalog_stops_instead_of_dropping_versions(self):
-        with self.assertRaises(ValueError):
-            catalog.merge_catalog({
-                "TAGS": ["not-a-tag"], "LATEST_VERSION": "3.30.0-scylla",
-            })
+    def test_new_release_advances_stable(self):
+        self.git("tag", "3.29.14-scylla")
+        self.git("tag", "3.30.0-scylla")
+        catalog.prepare(self.root)
+        self.git("tag", "3.31.0-scylla")
+        catalog.prepare(self.root)
+        self.assertEqual(self.values()["LATEST_VERSION"], "3.31.0-scylla")
+        self.assertIn("3.29.14-scylla", self.values()["TAGS"])
+
+    def test_missing_stable_tags_leave_configuration_unchanged(self):
+        self.git("tag", "3.30.0rc1-scylla")
+        before = self.conf.read_bytes()
+        with self.assertRaisesRegex(ValueError, "fetch all tags"):
+            catalog.prepare(self.root)
+        self.assertEqual(self.conf.read_bytes(), before)
+
+    def test_unexpected_configuration_layout_is_rejected_without_changes(self):
+        self.git("tag", "3.29.14-scylla")
+        self.conf.write_text("TAGS = []\n")
+        before = self.conf.read_bytes()
+        with self.assertRaisesRegex(ValueError, "LATEST_VERSION"):
+            catalog.prepare(self.root)
+        self.assertEqual(self.conf.read_bytes(), before)

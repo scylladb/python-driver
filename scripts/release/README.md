@@ -1,4 +1,102 @@
-# Python driver releases
+# Staged release flow
+
+The new entry points are `release-pr.yml`, `release-queue.yml`, and
+`release-publish.yml`. The older `release.yml` is retained during migration;
+use only one release entry point for a version. Do not enable production staged
+publication until its publisher registration and branch bypass are configured.
+
+1. Prepare a `release/` PR against `master` or the maintenance branch. Commit
+   the version, dated changelog, documentation tag/latest value, and installation
+   example together. `release.prepare_metadata()` can prepare those files.
+   **Release PR validation** checks the metadata, helper tests, package metadata,
+   real documentation build, and publisher dry runs. On upstream it also runs
+   the existing complete wheel and external integration matrices.
+2. Dispatch **Release queue** on that PR's base branch with `release-pr` set
+   to its number. The queue checks the successful PR check on the exact head,
+   creates the prospective merge tree, and repeats validation against that tree.
+   Builds and docs run without publication credentials. Documentation uses pinned
+   master tooling and a local provisional tag, so no pushed tag is needed to
+   build it. All stable release tags are discovered automatically; the candidate
+   is included even when it comes from a maintenance branch.
+3. At the end of the queue, the finalizer creates a publisher-signed merge
+   commit with exactly the tested tree and both original parents. It retains
+   the signed bundle, packages, HTML archive, signatures and signed manifest as
+   `release-signed` **before** moving the target branch. A fast-forward push
+   lands that exact signed SHA. No GitHub squash/rebase/merge operation follows
+   it. This publisher-controlled queue replaces the native GitHub merge queue
+   for release PRs; its publisher needs the documented ruleset bypass.
+4. The queue dispatches **Release publication** on the landed commit. The
+   publisher verifies the successful queue run, exact artifact ID, source tree,
+   signatures, and commit identity. Separate jobs push the retained tag,
+   upload missing PyPI files, publish the immutable GitHub release, and deploy
+   the retained docs. They do not rebuild or sign again.
+
+Publisher preflight runs from trusted base-branch code in `release-publish.yml`,
+using the same workflow filename and environment as publication. PR CI dispatches
+and waits for it; the queue repeats it. It checks repository immutability,
+existing tag/version, version order, blockers, publisher bypass, protected signing
+subkey and passphrase, and an authenticated Git push dry run. In production it
+also exchanges GitHub OIDC credentials for a short-lived PyPI credential, then
+immediately discards it without uploading. This follows PyPI's documented
+[token exchange](https://docs.pypi.org/trusted-publishers/using-a-publisher/#the-manual-way).
+The real upload uses the pinned PyPA publishing action with attestations.
+
+Configure a trusted publisher for project `scylla-driver`, owner `scylladb`,
+repository `python-driver`, workflow **`release-publish.yml`**, environment
+**`release`**. Keep `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE`, and `PUBLISHER_TOKEN` in
+that environment. An environment approval rule also applies to preflight jobs.
+All maintained release branches need these workflow/helper files; master supplies
+shared documentation tooling. Builds can target any prepared release branch.
+
+## Fork rehearsal
+
+On `dkropachev/python-driver`, pass `rehearsal=true` (the default). This mode is
+rejected on upstream; production mode is rejected on the fork. PyPI and docs
+publishing write GitHub Actions artifacts only. They never upload to PyPI or
+push `gh-pages`. Package and documentation builds are real. To bound rehearsal
+cost, it builds a portable Linux wheel and sdist with an install/import check;
+it does not run the five-platform or cluster integration matrices. Production
+requires all of those matrix results and artifacts.
+
+The fork uses a disposable protected Ed25519 signing subkey with the publisher's
+name/email. This exercises real OpenPGP commit/tag/artifact verification without
+copying production credentials into the fork. Its certificate is not the
+registered production certificate and GitHub need not show its signature as
+Verified. Production verification keeps the pinned production fingerprints.
+Fork PyPI authorization is simulated; GitHub releases and tags are real fork
+objects. Enable release immutability on the fork before testing.
+
+Set `inject-upload-failure=true` to fail the first publication attempt after one
+fake PyPI file is stored. Rerun the failed publication jobs. The next attempt
+restores `rehearsal-pypi-state-N`, verifies the stored file hashes, and uploads
+only missing files. Inspect `rehearsal-docs-deployment-N` for the HTML archive
+and the receipt recording its release commit/tree/tooling and SHA-256.
+
+## Recovery
+
+Rerun **failed jobs** on the original queue/publication run. A queue finalizer
+rerun restores its already uploaded signed checkpoint before requesting signing
+credentials. A publication rerun always downloads the original artifact ID and
+retains the original commit, tag object, signatures and bytes. Conflicting
+remote bytes are rejected. Never rerun all queue jobs after its PR has merged;
+that is a new candidate validation and deliberately rejects the closed PR.
+
+If publication dispatch itself fails, rerun the queue's failed dispatch job, or
+manually dispatch `release-publish.yml` on the landed branch with the original
+`producer-run`, `artifact-id`, and `release-commit`. Retain the signed artifact
+before its 90-day expiry. Expired or missing evidence is an explicit recovery
+failure, not permission to rebuild or re-sign the same release.
+
+Local verification:
+
+```sh
+python3 -m unittest discover -s scripts/release -p 'test_*.py' -v
+actionlint .github/workflows/release-pr.yml .github/workflows/release-queue.yml .github/workflows/release-publish.yml
+```
+
+The following documents the legacy entry point retained for migration.
+
+# Legacy Python driver releases
 
 Dispatch **Release ScyllaDB Python Driver** (`release.yml`) on `master` or a
 maintenance branch matching `branch-**` with an explicit
@@ -89,13 +187,26 @@ classification automatically.
 GitHub publication creates a draft with generated notes and asset-verification
 instructions, attaches all packages, signatures, checksums,
 state, signed bundle and public certificate, verifies asset digests, then
-publishes. Docs run explicitly at the signed commit only after the release's
-immutable flag and remote tag identity are verified. Automatic docs deployment
-is suppressed for pushes made by `scylladb-publisher`.
+publishes. Only after the release's immutable flag and remote tag identity are
+verified, the release workflow dispatches `docs-pages.yml` on `master`. The docs
+publisher uses master's tooling and configuration, and reads released content
+from Git tags. A maintenance release does not need to merge its source into
+master for its documentation to be published. The release workflow checks that
+dispatch succeeds; docs build and deployment run separately under **Docs / Publish**.
+If that run fails, fix the docs tooling on master and rerun the docs workflow
+there. Automatic docs deployment is suppressed for pushes made by
+`scylladb-publisher`; other changes to master can still rebuild the site.
 An older maintenance release keeps a newer GitHub release's Latest designation.
-Docs builds merge their catalog with `master` and the catalog retained on
-`gh-pages`, and use the highest version for `stable`. Deployments share a
-concurrency group so each build reads the preceding deployment's catalog.
+Docs publication generates `TAGS` and `LATEST_VERSION` from all fetched stable
+ScyllaDB release tags and uses the highest numeric version for `stable`. This
+includes historical four-part versions such as `3.24.7.1-scylla` and excludes
+prerelease and upstream tags. It builds every matching tag, regardless of which
+branch contains it; the checked-out `docs/conf.py` list does not limit publication.
+The generated list is used only for the build and is not committed or retained
+on `gh-pages`. Deployments share a concurrency group to serialize site replacement.
+Merge the docs publisher and tag discovery changes into master before enabling
+the dispatch job on release branches. Backport that job to each maintained
+release branch; docs tooling updates then only need to land on master.
 
 `dry-run` needs no environment approval. Its signing job uses `release-dry-run`,
 which has no required reviewers and contains only

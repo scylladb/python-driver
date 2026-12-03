@@ -262,8 +262,13 @@ jobs:
   docs:
     needs: publish
     if: ${{ !cancelled() && needs.publish.result == 'success' && !inputs.dry-run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
-      contents: write
-    uses: ./.github/workflows/docs-pages.yml
-    with:
-      release-commit: ${{ needs.publish.outputs.commit }}
+      actions: write
+    steps:
+      - name: Start docs publisher on master
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run docs-pages.yml --ref master
