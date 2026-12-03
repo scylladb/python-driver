@@ -109,6 +109,9 @@ Bug Fixes
   it already did for ``keyspace`` and ``routing_key``. A batch on a tablet table
   can now be sent to the replicas and the shard of its tablet, when the driver
   knows them, instead of being routed by the token ring.
+* ``DateType.interpret_datestring()`` now applies a UTC offset with the right
+  sign, and reads a string without an offset as local time, including daylight
+  saving time. Earlier releases returned a shifted timestamp.
 
 Behavior Changes
 ----------------
