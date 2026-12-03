@@ -7,14 +7,13 @@ Unreleased
 
 Features
 --------
-* Extend ``TABLETS_ROUTING_V2`` to ``BATCH`` requests: when a ``BatchStatement``
-  is routed by a prepared statement whose partition key is bound by markers,
-  and the statement's routing key is computed from them and its keyspace and
-  table match its prepared metadata, ``BATCH`` requests
-  sent over a V2 connection name that statement, as long as the batch still
-  has its keyspace, table and routing key, and the routing information the
-  server returns for that statement's tablet is cached under its table
-  (SCYLLADB-4807).
+* Extend ``TABLETS_ROUTING_V2`` to ``BATCH`` requests. When a ``BatchStatement``
+  is routed by a prepared statement, that statement can be named in the V2
+  request if its routing key is computed from the partition key bind indices
+  supplied by the server and its keyspace and table match its prepared metadata.
+  The batch must retain that statement's keyspace, table and routing key.
+  Any routing information returned for that statement's tablet is cached
+  under its table (SCYLLADB-4807).
 
 Bug Fixes
 ---------
