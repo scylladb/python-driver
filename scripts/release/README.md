@@ -66,7 +66,10 @@ copying production credentials into the fork. Its certificate is not the
 registered production certificate and GitHub need not show its signature as
 Verified. Production verification keeps the pinned production fingerprints.
 Fork PyPI authorization is simulated; GitHub releases and tags are real fork
-objects. Enable release immutability on the fork before testing.
+objects. Enable and verify release immutability with an administrator credential
+before testing the fork; its normal `GITHUB_TOKEN` cannot read that admin-only
+setting. Fork publication verifies the actual release's immutable flag.
+Production preflight requires its publisher credential to read that setting.
 
 Set `inject-upload-failure=true` to fail the first publication attempt after one
 fake PyPI file is stored. Rerun the failed publication jobs. The next attempt

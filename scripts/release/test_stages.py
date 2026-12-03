@@ -205,11 +205,11 @@ class StageTests(unittest.TestCase):
                 self.assertIn("--dry-run", push.call_args.args)
 
     def test_preflight_rejects_missing_immutability_before_credentials(self):
-        with patch.dict(os.environ, GITHUB_REPOSITORY=stages.REHEARSAL):
+        with patch.dict(os.environ, GITHUB_REPOSITORY=stages.UPSTREAM):
             with (patch.object(stages, "api", return_value={"enabled": False}),
                   patch.object(stages, "signer") as credentials):
                 with self.assertRaisesRegex(release.Invalid, "immutable"):
-                    stages.preflight("99.0.1", True)
+                    stages.preflight("99.0.1", False)
                 credentials.assert_not_called()
 
     def test_production_requires_all_platform_artifacts(self):

@@ -167,8 +167,13 @@ def request_preflight(value, rehearsal):
 def preflight(value, rehearsal):
     repo = repository(rehearsal)
     release.stable(value)
-    require(api(f"repos/{repo}/immutable-releases")["enabled"],
-            "Enable immutable GitHub releases before merging a release.")
+    # GITHUB_TOKEN cannot read repository Administration settings. The fork's
+    # admin setup checks/enables this setting; publication still requires the
+    # resulting GitHub release to be immutable. Production uses the publisher
+    # credential and checks the setting here before merging.
+    if not rehearsal:
+        require(api(f"repos/{repo}/immutable-releases")["enabled"],
+                "Enable immutable GitHub releases before merging a release.")
     require(not git("ls-remote", "--tags", "origin", "refs/tags/" + value + "-scylla"),
             "Release tag already exists.")
     if not rehearsal:
