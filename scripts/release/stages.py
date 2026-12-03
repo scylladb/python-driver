@@ -176,6 +176,10 @@ def preflight(value, rehearsal):
         release.blockers()
         require(release.pypi(value) is None, "PyPI version already exists.")
         release.check_version_order(value, release.launch_ref(), git("tag", "--list").splitlines())
+    # Generate notes without creating a draft/tag, so malformed configuration
+    # is detected before the release merge.
+    api(f"repos/{repo}/releases/generate-notes", "--method", "POST", "--input", "-",
+        payload={"tag_name": value + "-scylla", "target_commitish": os.environ["GITHUB_SHA"]})
     with signer(rehearsal), signing.signing_session():
         pass  # The session verifies key protection, passphrase and a real signature.
     release.git(
@@ -447,6 +451,12 @@ def seal(validated, destination, rehearsal):
             "Validated tree differs from the retained bundle.")
     shutil.copytree(validated, destination)
     with signer(rehearsal), signing.signing_session() as environment:
+        environment.update({
+            "GIT_AUTHOR_NAME": "ScyllaDB Publisher",
+            "GIT_AUTHOR_EMAIL": "publish.code@scylladb.com",
+            "GIT_COMMITTER_NAME": "ScyllaDB Publisher",
+            "GIT_COMMITTER_EMAIL": "publish.code@scylladb.com",
+        })
         commit = release.git(
             "commit-tree", "-S" + signing.SIGNING + "!", queue["tree"],
             "-p", info["baseline"], "-p", queue["head"],
@@ -459,8 +469,11 @@ def seal(validated, destination, rehearsal):
         git("bundle", "create", str(destination / "signed.bundle"),
             release.SIGNED_REF, "refs/tags/" + queue["tag"])
         shutil.copyfile(signing.PUBLIC_KEY, destination / "publisher.asc")
+        payload_paths = list(files(destination))
+        require(len({Path(name).name for name in payload_paths}) == len(payload_paths),
+                "Release asset filenames must be unique before merging.")
         (destination / "SHA256SUMS").write_text("".join(
-            f"{value}  {name}\n" for name, value in files(destination).items()
+            f"{value}  {Path(name).name}\n" for name, value in files(destination).items()
         ))
         state = {
             **queue, "commit": commit,
@@ -516,6 +529,10 @@ def verify_checkpoint(directory, rehearsal, commit=None):
                 "Signed commit differs from the validated merge.")
         require(git("rev-parse", "refs/tags/" + state["tag"]) == state["tag_object"],
                 "Release tag object differs.")
+        require(git("show", "-s", "--format=%an%n%ae%n%cn%n%ce", state["commit"])
+                == "ScyllaDB Publisher\npublish.code@scylladb.com\n"
+                   "ScyllaDB Publisher\npublish.code@scylladb.com",
+                "Release author or committer differs from the publisher.")
         signing.verify_commit(state["commit"])
         signing.verify_tag(state["tag"], state["commit"])
     return state

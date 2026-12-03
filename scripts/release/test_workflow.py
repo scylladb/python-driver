@@ -3,6 +3,8 @@
 from pathlib import Path
 import re
 import unittest
+from unittest.mock import patch
+import sys
 
 WORKFLOW = (
     Path(__file__).resolve().parents[2] / ".github/workflows/release.yml"
@@ -218,6 +220,46 @@ class WorkflowTests(unittest.TestCase):
                             result == "success" and not dry_run,
                         )
                         self.assertFalse(gate(job, values, cancelled=True))
+
+
+class StagedWorkflowTests(unittest.TestCase):
+    def test_finalizer_requires_complete_validation_in_each_mode(self):
+        workflow = WORKFLOW.with_name("release-queue.yml")
+        with patch.object(sys.modules[__name__], "WORKFLOW", workflow):
+            for rehearsal in (False, True):
+                required = ["candidate", "docs"] + (
+                    ["rehearsal-packages"] if rehearsal else ["packages", "integration"])
+                values = {"inputs.rehearsal": rehearsal}
+                values.update({f"needs.{name}.result": "success" if name in required else "skipped"
+                               for name in ("candidate", "docs", "packages", "integration",
+                                            "rehearsal-packages")})
+                self.assertTrue(gate("validation", values))
+                self.assertFalse(gate("validation", values, cancelled=True))
+                for dependency in required:
+                    for result in ("failure", "cancelled", "skipped"):
+                        with self.subTest(rehearsal=rehearsal, dependency=dependency, result=result):
+                            self.assertFalse(gate("validation", {
+                                **values, f"needs.{dependency}.result": result,
+                            }))
+            self.assertIn("needs: validation", job_source("finalize"))
+            finalizer = job_source("finalize")
+            self.assertLess(finalizer.index("restore-signed"), finalizer.index('stages.py" seal'))
+            self.assertLess(finalizer.index("name: release-signed"), finalizer.index('stages.py" land'))
+            for name in ("candidate", "packages", "integration", "rehearsal-packages", "docs", "validation"):
+                source = job_source(name)
+                self.assertNotIn("secrets.GPG_", source)
+                self.assertNotIn("secrets.PUBLISHER_TOKEN", source)
+
+    def test_post_merge_publication_uses_original_artifact_without_build_or_signing(self):
+        workflow = WORKFLOW.with_name("release-publish.yml")
+        with patch.object(sys.modules[__name__], "WORKFLOW", workflow):
+            for name in ("handoff", "tag", "pypi", "github", "docs"):
+                with self.subTest(job=name):
+                    source = job_source(name)
+                    self.assertIn("artifact-ids: ${{ inputs.artifact-id }}", source)
+                    self.assertIn("run-id: ${{ inputs.producer-run }}", source)
+                    for forbidden in ("secrets.GPG_", "uv build", "make -C docs", 'stages.py seal'):
+                        self.assertNotIn(forbidden, source)
 
 
 if __name__ == "__main__":

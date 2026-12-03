@@ -107,6 +107,48 @@ class StageTests(unittest.TestCase):
             with self.assertRaisesRegex(release.Invalid, "payload changed"):
                 stages.seal(validated, root / "signed", True)
 
+    def test_merge_preserves_exact_signed_commit_and_retry_checkpoint(self):
+        with self.candidate() as (root, validated):
+            signed = root / "signed"
+            stages.seal(validated, signed, True)
+            state = stages.read(signed / "release.json")
+            remote = root / "remote.git"
+            stages.git("init", "--bare", str(remote))
+            stages.git("remote", "add", "origin", str(remote))
+            stages.git("push", "origin", state["producer_sha"] + ":refs/heads/master")
+            before = stages.files(signed)
+
+            def push(repo, *refs):
+                self.assertEqual(repo, stages.REHEARSAL)
+                stages.git("push", "--atomic", "origin", *refs)
+
+            with patch.object(stages, "authenticated_push", side_effect=push):
+                stages.land(signed, True)
+                stages.land(signed, True)
+                stages.publish_tag(signed, True)
+                stages.publish_tag(signed, True)
+            self.assertEqual(stages.git("ls-remote", "origin", "refs/heads/master").split()[0],
+                             state["commit"])
+            self.assertEqual(stages.git("ls-remote", "origin", "refs/tags/" + state["tag"]).split()[0],
+                             state["tag_object"])
+            artifact = {"id": 789, "name": "release-signed", "expired": False}
+            restored = root / "restored"
+            real_run = stages.run
+            def download(*args, **kwargs):
+                import shutil
+                if args[0] == "gh":
+                    shutil.copytree(signed, restored)
+                    return ""
+                return real_run(*args, **kwargs)
+            with (patch.object(stages, "api", return_value={"artifacts": [artifact]}),
+                  patch.object(stages, "run", side_effect=download),
+                  patch.object(stages, "output") as outputs,
+                  patch.dict(os.environ, RELEASE_GPG_PRIVATE_KEY="unavailable")):
+                stages.restore_signed(restored, True)
+                outputs.assert_called_once_with(restored="true", artifact=789,
+                                                commit=state["commit"])
+            self.assertEqual(stages.files(restored), before)
+
     def test_checkpoint_tampering_cannot_reach_publisher(self):
         with self.candidate() as (root, validated):
             signed = root / "signed"

@@ -113,7 +113,7 @@ jobs:
           uvx --from 'twine==6.2.0' twine check --strict dist/*
           uv venv "$RUNNER_TEMP/wheel-test"
           uv pip install --python "$RUNNER_TEMP/wheel-test/bin/python" dist/*.whl
-          "$RUNNER_TEMP/wheel-test/bin/python" -c 'import cassandra, cassandra.cluster; print(cassandra.__version__)'
+          (cd "$RUNNER_TEMP"; "$RUNNER_TEMP/wheel-test/bin/python" -c 'import cassandra, cassandra.cluster; print(cassandra.__version__)')
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: wheels-rehearsal-linux
@@ -185,9 +185,15 @@ jobs:
           name: release-candidate
           path: ${{ runner.temp }}/candidate
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        if: ${{ !inputs.rehearsal }}
         with:
           pattern: wheels-*
           path: ${{ runner.temp }}/builds
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        if: inputs.rehearsal
+        with:
+          name: wheels-rehearsal-linux
+          path: ${{ runner.temp }}/builds/wheels-rehearsal-linux
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
           name: source-dist
