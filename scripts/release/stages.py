@@ -134,7 +134,7 @@ def request_preflight(value, rehearsal):
         require(pr["head"]["repo"]["full_name"] == repo,
                 "Credential preflight accepts same-repository release PRs only.")
         branch = pr["base"]["ref"]
-        baseline = pr["base"]["sha"]
+        baseline = git("ls-remote", "origin", "refs/heads/" + branch).split()[0]
     else:
         branch = os.environ["GITHUB_REF"].removeprefix("refs/heads/")
         baseline = os.environ["GITHUB_SHA"]
@@ -223,8 +223,11 @@ def plan(directory, pr_number, rehearsal):
     require(os.environ["GITHUB_REF"] == target,
             "Dispatch the queue from the release PR's base branch.")
     baseline = os.environ["GITHUB_SHA"]
+    # GitHub's PR base SHA can retain an older PR snapshot after a base push.
+    # Compare the actual branch ref to this workflow's launch SHA instead.
+    remote = git("ls-remote", "origin", target).split()
     require(git("rev-parse", "HEAD") == baseline
-            and pr["base"]["sha"] == baseline,
+            and remote and remote[0] == baseline,
             "Queue baseline differs from the selected branch.")
     checks = api(f"repos/{repo}/commits/{pr['head']['sha']}/check-runs?per_page=100&filter=latest")
     require(any(check["name"] == "Release PR validation"

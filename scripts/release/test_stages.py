@@ -107,6 +107,26 @@ class StageTests(unittest.TestCase):
             with self.assertRaisesRegex(release.Invalid, "payload changed"):
                 stages.seal(validated, root / "signed", True)
 
+    def test_queue_uses_current_branch_not_stale_pr_base_snapshot(self):
+        with self.candidate() as (root, validated):
+            queue = stages.read(validated / "queue.json")
+            remote = root / "remote.git"
+            stages.git("init", "--bare", str(remote))
+            stages.git("remote", "add", "origin", str(remote))
+            stages.git("push", "origin", queue["producer_sha"] + ":refs/heads/master",
+                       queue["head"] + ":refs/pull/1/head")
+            stages.git("checkout", "--detach", queue["producer_sha"])
+            pr = {"state": "open", "base": {"ref": "master", "sha": "stale-api-snapshot"},
+                  "head": {"sha": queue["head"], "repo": {"full_name": stages.REHEARSAL}}}
+            checks = {"check_runs": [{"name": "Release PR validation", "conclusion": "success",
+                                      "app": {"slug": "github-actions"}}]}
+            with patch.object(stages, "api", side_effect=[pr, checks]):
+                stages.plan(root / "planned", 1, True)
+            planned = stages.read(root / "planned/queue.json")
+            self.assertEqual(planned["producer_sha"], queue["producer_sha"])
+            self.assertEqual(planned["head"], queue["head"])
+            self.assertEqual(planned["tree"], queue["tree"])
+
     def test_merge_preserves_exact_signed_commit_and_retry_checkpoint(self):
         with self.candidate() as (root, validated):
             signed = root / "signed"
