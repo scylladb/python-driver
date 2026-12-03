@@ -1,5 +1,7 @@
 # Staged release flow
 
+See [REHEARSAL.md](REHEARSAL.md) for fork test results and hosted-test recovery.
+
 The new entry points are `release-pr.yml`, `release-queue.yml`, and
 `release-publish.yml`. The older `release.yml` is retained during migration;
 use only one release entry point for a version. Do not enable production staged

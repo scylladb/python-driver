@@ -7,7 +7,7 @@ The fork's `master` branch was not updated.
 
 ## Passed locally
 
-- Release helper unit tests, including real protected OpenPGP signing,
+- Release helper unit tests: 91 passed, including real protected OpenPGP signing,
   signature/tamper checks, failed-producer and foreign-artifact rejection,
   validation dependency gates, and checkpoint recovery without a private key.
 - Documentation catalog and release metadata tests: 21 passed.

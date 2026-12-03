@@ -214,6 +214,8 @@ jobs:
           python-version: '3.13'
       - name: Check every distribution's rendering and metadata
         run: uvx --from 'twine==6.2.0' twine check --strict "$RUNNER_TEMP"/validated/packages/*
+      - name: Test release helpers from the actual merged candidate
+        run: python3 -m unittest discover -s scripts/release -p 'test_*.py' -v
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: release-validated
