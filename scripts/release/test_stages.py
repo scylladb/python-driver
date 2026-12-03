@@ -13,6 +13,29 @@ import stages
 import test_release
 
 
+class ReleaseMessageTests(unittest.TestCase):
+    def test_notes_stop_before_older_three_or_four_part_releases(self):
+        notes = "Bug Fixes\n---------\n* Fix the current release.\n  Keep its details (#123)."
+        for previous in ("3.29.13", "3.24.7.1"):
+            with self.subTest(previous=previous):
+                text = ("Unreleased\n==========\n\n99.0.1\n======\n2026-12-03\n\n"
+                        + notes + "\n\n" + previous + "\n=======\n2026-11-02\n"
+                        "\n* Old release change.\n")
+                self.assertEqual(stages.changelog_notes(text, "99.0.1"),
+                                 ("2026-12-03", notes))
+
+    def test_older_notes_cannot_fill_an_empty_current_release(self):
+        text = ("Unreleased\n==========\n\n99.0.1\n======\n2026-12-03\n\n"
+                "3.24.7.1\n========\n2026-11-02\n\n* Old release change.\n")
+        with self.assertRaisesRegex(release.Invalid, "notes are empty"):
+            stages.changelog_notes(text, "99.0.1")
+
+    def test_notes_must_match_the_selected_version(self):
+        text = "Unreleased\n==========\n\n99.0.1\n======\n2026-12-03\n\n* Fix.\n"
+        with self.assertRaisesRegex(release.Invalid, "prepared version"):
+            stages.changelog_notes(text, "99.0.2")
+
+
 class StageTests(unittest.TestCase):
     @contextmanager
     def candidate(self):
@@ -87,6 +110,14 @@ class StageTests(unittest.TestCase):
             self.assertEqual(stages.git("rev-parse", state["commit"] + "^{tree}"), state["tree"])
             self.assertEqual(stages.git("show", "-s", "--format=%P", state["commit"]).split(),
                              [state["producer_sha"], state["head"]])
+            self.assertEqual(stages.git("show", "-s", "--format=%B", state["commit"]),
+                             "Release scylla-driver 99.0.1\n\n"
+                             "Release date: 2026-12-03\n"
+                             "Tag: 99.0.1-scylla\n"
+                             "Release PR: https://github.com/dkropachev/python-driver/pull/1\n"
+                             "Target branch: master\n\n"
+                             "Release notes\n=============\n\n"
+                             "Bug Fixes\n---------\n* Fixed an issue.")
             before = stages.files(signed)
             store = root / "fake-pypi"
             with self.assertRaisesRegex(release.Invalid, "Injected transient"):

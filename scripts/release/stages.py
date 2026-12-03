@@ -99,7 +99,38 @@ def version(root):
 def validate_metadata(root):
     value = version(root)
     release.prepared_metadata_date(root, value)
+    changelog_notes((root / "CHANGELOG.rst").read_text(), value)
     return value
+
+
+def changelog_notes(text, value):
+    header = re.match(
+        r"Unreleased\n=+\n\s*" + re.escape(value)
+        + r"\n=+\n(\d{4}-\d{2}-\d{2})\n", text,
+    )
+    require(header is not None, "Release notes do not match the prepared version.")
+    notes = re.split(
+        r"^\d+(?:\.\d+){2,3}\n=+\n", text[header.end():],
+        maxsplit=1, flags=re.M,
+    )[0].strip()
+    require(re.search(r"^[*+-] \S", notes, re.M), "Prepared release notes are empty.")
+    return header.group(1), notes
+
+
+def release_message(queue):
+    """Read notes from the exact candidate tree, before signing its merge."""
+    released, notes = changelog_notes(
+        git("show", queue["candidate"] + ":CHANGELOG.rst"), queue["version"],
+    )
+    branch = queue["target_ref"].removeprefix("refs/heads/")
+    return (
+        f"Release scylla-driver {queue['version']}\n\n"
+        f"Release date: {released}\n"
+        f"Tag: {queue['tag']}\n"
+        f"Release PR: https://github.com/{queue['repository']}/pull/{queue['pr']}\n"
+        f"Target branch: {branch}\n\n"
+        f"Release notes\n=============\n\n{notes}\n"
+    )
 
 
 def pr_candidate(directory):
@@ -457,6 +488,7 @@ def seal(validated, destination, rehearsal):
             and info["version"] == queue["version"]
             and info["tag"] == queue["tag"],
             "Validated tree differs from the retained bundle.")
+    message = release_message(queue)
     shutil.copytree(validated, destination)
     with signer(rehearsal), signing.signing_session() as environment:
         environment.update({
@@ -468,7 +500,7 @@ def seal(validated, destination, rehearsal):
         commit = release.git(
             "commit-tree", "-S" + signing.SIGNING + "!", queue["tree"],
             "-p", info["baseline"], "-p", queue["head"],
-            payload=f"Release {queue['version']}\n\nMerge release PR #{queue['pr']}.\n",
+            payload=message,
             env=environment,
         )
         git("update-ref", release.SIGNED_REF, commit)

@@ -27,6 +27,10 @@ publication until its publisher registration and branch bypass are configured.
    lands that exact signed SHA. No GitHub squash/rebase/merge operation follows
    it. This publisher-controlled queue replaces the native GitHub merge queue
    for release PRs; its publisher needs the documented ruleset bypass.
+   The signed commit message includes the package/version, release date, tag,
+   release PR, target branch, and that version's complete changelog notes.
+   Notes come from the validated candidate's Git tree, retaining their section
+   headings and issue references and excluding previous releases.
 4. The queue dispatches **Release publication** on the landed commit. The
    publisher verifies the successful queue run, exact artifact ID, source tree,
    signatures, and commit identity. Separate jobs push the retained tag,
