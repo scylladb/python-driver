@@ -8380,57 +8380,37 @@ class ResponseFuture(object):
             if pool and not pool.is_shutdown:
                 pool.return_connection(connection)
 
-            trace_id = getattr(response, 'trace_id', None)
-            if trace_id:
-                if not self._query_traces:
-                    self._query_traces = []
-                self._query_traces.append(QueryTrace(trace_id, self.session))
-
-            self._warnings = getattr(response, 'warnings', None)
-            self._custom_payload = getattr(response, 'custom_payload', None)
-
-            if self._custom_payload and connection is not None:
-                # Parse the routing payload according to what the connection that
-                # *served this request* negotiated, not the control connection:
-                # different nodes may negotiate different extensions, and each
-                # payload key matches the extension its own connection negotiated.
-                if connection.features.tablets_routing_v2 and 'tablets-routing-v2' in self._custom_payload:
-                    ctype = ResponseFuture._TABLET_ROUTING_V2_CTYPE
-                    if ctype is None:
-                        ctype = types.lookup_casstype('TupleType(LongType, LongType, ListType(TupleType(UUIDType, Int32Type)), LongType)')
-                        ResponseFuture._TABLET_ROUTING_V2_CTYPE = ctype
-                    self._cache_tablet_from_payload('tablets-routing-v2', ctype)
-                elif connection.features.tablets_routing_v1 and 'tablets-routing-v1' in self._custom_payload:
-                    ctype = ResponseFuture._TABLET_ROUTING_CTYPE
-                    if ctype is None:
-                        ctype = types.lookup_casstype('TupleType(LongType, LongType, ListType(TupleType(UUIDType, Int32Type)))')
-                        ResponseFuture._TABLET_ROUTING_CTYPE = ctype
-                    self._cache_tablet_from_payload('tablets-routing-v1', ctype)
-
             if isinstance(response, ResultMessage):
-                if response.kind == RESULT_KIND_SET_KEYSPACE:
-                    session = getattr(self, 'session', None)
-                    if connection is not None:
-                        connection.keyspace = response.new_keyspace
-                    # since we're running on the event loop thread, we need to
-                    # use a non-blocking method for setting the keyspace on
-                    # all connections in this session, otherwise the event
-                    # loop thread will deadlock waiting for keyspaces to be
-                    # set.  This uses a callback chain which ends with
-                    # self._set_keyspace_completed() being called in the
-                    # event loop thread.
-                    if session:
-                        session._set_keyspace_for_all_pools(
-                            response.new_keyspace, self._set_keyspace_completed)
-                elif response.kind == RESULT_KIND_SCHEMA_CHANGE:
-                    # refresh the schema before responding, but do it in another
-                    # thread instead of the event loop thread
-                    self.is_schema_agreed = False
-                    self.session.submit(
-                        refresh_schema_and_set_result,
-                        self.session.cluster.control_connection,
-                        self, connection, **response.schema_change_event)
-                elif response.kind == RESULT_KIND_ROWS:
+                # Hot path: direct slot reads instead of getattr().
+                trace_id = response.trace_id
+                if trace_id:
+                    if not self._query_traces:
+                        self._query_traces = []
+                    self._query_traces.append(QueryTrace(trace_id, self.session))
+
+                self._warnings = response.warnings
+                custom_payload = response.custom_payload
+                self._custom_payload = custom_payload
+
+                if custom_payload and connection is not None:
+                    # Parse the routing payload according to what the connection that
+                    # *served this request* negotiated, not the control connection:
+                    # different nodes may negotiate different extensions, and each
+                    # payload key matches the extension its own connection negotiated.
+                    if connection.features.tablets_routing_v2 and 'tablets-routing-v2' in custom_payload:
+                        ctype = ResponseFuture._TABLET_ROUTING_V2_CTYPE
+                        if ctype is None:
+                            ctype = types.lookup_casstype('TupleType(LongType, LongType, ListType(TupleType(UUIDType, Int32Type)), LongType)')
+                            ResponseFuture._TABLET_ROUTING_V2_CTYPE = ctype
+                        self._cache_tablet_from_payload('tablets-routing-v2', ctype)
+                    elif connection.features.tablets_routing_v1 and 'tablets-routing-v1' in custom_payload:
+                        ctype = ResponseFuture._TABLET_ROUTING_CTYPE
+                        if ctype is None:
+                            ctype = types.lookup_casstype('TupleType(LongType, LongType, ListType(TupleType(UUIDType, Int32Type)))')
+                            ResponseFuture._TABLET_ROUTING_CTYPE = ctype
+                        self._cache_tablet_from_payload('tablets-routing-v1', ctype)
+
+                if response.kind == RESULT_KIND_ROWS:
                     self._paging_state = response.paging_state
                     self._col_names = response.column_names
                     self._col_types = response.column_types
@@ -8461,15 +8441,46 @@ class ResponseFuture(object):
                                 "and id are left unchanged.",
                                 getattr(self.prepared_statement, 'query_id', None)
                             )
-                    if getattr(self.message, 'continuous_paging_options', None):
+                    if self.message.continuous_paging_options:
                         self._handle_continuous_paging_first_response(connection, response)
                     else:
                         self._set_final_result(self.row_factory(response.column_names, response.parsed_rows))
                 elif response.kind == RESULT_KIND_VOID:
                     self._set_final_result(None)
+                elif response.kind == RESULT_KIND_SET_KEYSPACE:
+                    session = getattr(self, 'session', None)
+                    if connection is not None:
+                        connection.keyspace = response.new_keyspace
+                    # since we're running on the event loop thread, we need to
+                    # use a non-blocking method for setting the keyspace on
+                    # all connections in this session, otherwise the event
+                    # loop thread will deadlock waiting for keyspaces to be
+                    # set.  This uses a callback chain which ends with
+                    # self._set_keyspace_completed() being called in the
+                    # event loop thread.
+                    if session:
+                        session._set_keyspace_for_all_pools(
+                            response.new_keyspace, self._set_keyspace_completed)
+                elif response.kind == RESULT_KIND_SCHEMA_CHANGE:
+                    # refresh the schema before responding, but do it in another
+                    # thread instead of the event loop thread
+                    self.is_schema_agreed = False
+                    self.session.submit(
+                        refresh_schema_and_set_result,
+                        self.session.cluster.control_connection,
+                        self, connection, **response.schema_change_event)
                 else:
                     self._set_final_result(response)
             elif isinstance(response, ErrorMessage):
+                trace_id = response.trace_id
+                if trace_id:
+                    if not self._query_traces:
+                        self._query_traces = []
+                    self._query_traces.append(QueryTrace(trace_id, self.session))
+
+                self._warnings = response.warnings
+                self._custom_payload = response.custom_payload
+
                 retry_policy = self._retry_policy
 
                 if isinstance(response, ReadTimeoutErrorMessage):
@@ -8553,18 +8564,25 @@ class ResponseFuture(object):
 
                 self._handle_retry_decision(retry, response, host)
             elif isinstance(response, ConnectionException):
+                # Don't report a previous attempt's warnings/payload.
+                self._warnings = None
+                self._custom_payload = None
                 if self._metrics is not None:
                     self._metrics.on_connection_error()
                 if not isinstance(response, ConnectionShutdown):
                     self._connection.defunct(response)
                 self._handle_request_error(response, host)
             elif isinstance(response, Exception):
+                self._warnings = None
+                self._custom_payload = None
                 if hasattr(response, 'to_exception'):
                     self._set_final_exception(response.to_exception())
                 else:
                     self._set_final_exception(response)
             else:
                 # we got some other kind of response message
+                self._warnings = None
+                self._custom_payload = None
                 msg = "Got unexpected message: %r" % (response,)
                 exc = ConnectionException(msg, host)
                 self._cancel_timer()
@@ -8849,9 +8867,12 @@ class ResponseFuture(object):
             ...     log.exception("Operation failed:")
 
         """
+        return ResultSet(self, self._wait_for_result())
+
+    def _wait_for_result(self):
         self._event.wait()
         if self._final_result is not _NOT_SET:
-            return ResultSet(self, self._final_result)
+            return self._final_result
         else:
             raise self._final_exception
 
@@ -9122,8 +9143,7 @@ class ResultSet(object):
         """
         if self.response_future.has_more_pages:
             self.response_future.start_fetching_next_page()
-            result = self.response_future.result()
-            self._current_rows = result._current_rows  # ResultSet has already _set_current_rows to the appropriate form
+            self._set_current_rows(self.response_future._wait_for_result())
         else:
             self._current_rows = []
 
