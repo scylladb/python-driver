@@ -635,6 +635,7 @@ class BoundStatement(Statement):
         self.is_idempotent = prepared_statement.is_idempotent
         self.values = []
         self._routing_key_cache = None
+        self._routing_key_cache_indexes = None
 
         meta = prepared_statement.column_metadata
         if meta:
@@ -766,14 +767,16 @@ class BoundStatement(Statement):
         if self._routing_key is not None:
             return self._routing_key
 
-        if self._routing_key_cache is not None:
+        routing_indexes = tuple(self.prepared_statement.routing_key_indexes)
+        if (self._routing_key_cache is not None
+                and self._routing_key_cache_indexes == routing_indexes):
             return self._routing_key_cache
 
-        routing_indexes = self.prepared_statement.routing_key_indexes
         if len(routing_indexes) == 1:
             self._routing_key_cache = self.values[routing_indexes[0]]
         else:
             self._routing_key_cache = b"".join(self._key_parts_packed(self.values[i] for i in routing_indexes))
+        self._routing_key_cache_indexes = routing_indexes
 
         return self._routing_key_cache
 

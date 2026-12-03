@@ -66,6 +66,28 @@ class TestBoundStatementRebind:
         bound.bind((2, 20, 200))
         assert bound.routing_key == b'\x00\x00\x00\x02'
 
+    @pytest.mark.parametrize('protocol_version', [3, 4, 5])
+    @pytest.mark.parametrize('in_place', [False, True])
+    @pytest.mark.parametrize('initial_indices,changed_indices', [
+        ([0], [1]), ([0, 1], [1, 0]), ([0], [0, 1]),
+    ])
+    def test_routing_key_tracks_changed_indices(
+            self, protocol_version, in_place, initial_indices, changed_indices):
+        prepared = self.make_prepared(list(initial_indices), protocol_version)
+        bound = prepared.bind((1, 10, 100))
+        initial_key = bound.routing_key
+        if in_place:
+            prepared.routing_key_indexes[:] = changed_indices
+        else:
+            prepared.routing_key_indexes = list(changed_indices)
+        expected_key = self.make_prepared(
+            changed_indices, protocol_version).bind((1, 10, 100)).routing_key
+        assert expected_key != initial_key
+        assert bound.routing_key == expected_key
+        assert bound.routing_key == expected_key
+        prepared.routing_key_indexes = list(initial_indices)
+        assert bound.routing_key == initial_key
+
     def test_rebind_preserves_explicit_routing_key(self):
         bound = BoundStatement(
             self.make_prepared([0], 4), routing_key=b'explicit')
@@ -418,8 +440,8 @@ class BatchStatementTest(unittest.TestCase):
                 assert getattr(batch, attribute) == value
                 assert self._routing_statement_index(batch) == _NO_ROUTING_STATEMENT
 
-    def test_no_routing_statement_for_cached_key_from_restored_indices(self):
-        """Restoring indices doesn't prove which values produced a cached key."""
+    def test_routing_statement_for_cached_key_from_restored_indices(self):
+        """Restoring server indices recomputes the key before batch routing."""
         for server_indices, alternate_indices in (([0], [1]), ([0, 1], [1, 0])):
             with self.subTest(server_indices=server_indices):
                 prepared = self._prepare("INSERT INTO ks.tbl (pk, ck, v) VALUES (?, ?, ?)",
@@ -430,8 +452,10 @@ class BatchStatementTest(unittest.TestCase):
                 prepared.routing_key_indexes = list(server_indices)
                 batch = BatchStatement()
                 batch.add(bound)
-                assert batch.routing_key == cached_key
-                assert self._routing_statement_index(batch) == _NO_ROUTING_STATEMENT
+                expected_key = prepared.bind((1, 2, 3)).routing_key
+                assert batch.routing_key != cached_key
+                assert batch.routing_key == expected_key
+                assert self._routing_statement_index(batch) == 0
 
     def test_no_routing_statement_for_user_assigned_routing_key_indexes(self):
         """

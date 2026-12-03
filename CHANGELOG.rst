@@ -59,6 +59,8 @@ Bug Fixes
 * Recompute cached routing keys after rebinding a prepared statement, while
   preserving explicit routing-key overrides. Failed binds now preserve the
   previous bound values and routing key.
+* Recompute cached routing keys when ``routing_key_indexes`` changes, including
+  in-place changes, so replica selection and tablet hints use the current key.
 
 Behavior Changes
 ----------------
