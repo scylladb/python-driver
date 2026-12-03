@@ -242,6 +242,15 @@ class StagedWorkflowTests(unittest.TestCase):
                                 **values, f"needs.{dependency}.result": result,
                             }))
             self.assertIn("needs: validation", job_source("finalize"))
+            # Explicit status guards also override GitHub's default success()
+            # check on intentionally skipped ancestors in either build mode.
+            for job, dependency in (("finalize", "validation"), ("publish", "finalize")):
+                self.assertIn("!cancelled()", job_source(job))
+                for result in ("success", "failure", "skipped", "cancelled"):
+                    self.assertEqual(gate(job, {f"needs.{dependency}.result": result}),
+                                     result == "success")
+                    self.assertFalse(gate(job, {f"needs.{dependency}.result": result},
+                                          cancelled=True))
             finalizer = job_source("finalize")
             self.assertLess(finalizer.index("restore-signed"), finalizer.index('stages.py" seal'))
             self.assertLess(finalizer.index("name: release-signed"), finalizer.index('stages.py" land'))

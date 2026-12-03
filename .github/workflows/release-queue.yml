@@ -225,6 +225,7 @@ jobs:
 
   finalize:
     needs: validation
+    if: ${{ !cancelled() && needs.validation.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: ${{ inputs.rehearsal && 'release-rehearsal' || 'release' }}
@@ -288,6 +289,7 @@ jobs:
 
   publish:
     needs: finalize
+    if: ${{ !cancelled() && needs.finalize.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
