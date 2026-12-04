@@ -1,7 +1,9 @@
 # Fork release rehearsal: 2026-12-03
 
 The staged flow completed on `dkropachev/python-driver`, with fake PyPI and docs
-publication. Implementation: [PR #9](https://github.com/dkropachev/python-driver/pull/9).
+publication. Upstream implementation:
+[PR #1317](https://github.com/scylladb/python-driver/pull/1317).
+Fork staging: [PR #9](https://github.com/dkropachev/python-driver/pull/9).
 Prepared release [PR #8](https://github.com/dkropachev/python-driver/pull/8)
 merged into isolated branch `branch-release-rehearsal`. The fork's original
 `master` commit remains `3eb4e39777c06bb0ab49e13d4b2ca1bb0173f5f6`, and its default
