@@ -696,6 +696,10 @@ def land(directory, rehearsal):
     remote = git("ls-remote", "origin", state["target_ref"]).split()
     require(remote and remote[0] in (state["producer_sha"], state["commit"]),
             "Target branch differs; rerun queue validation, never force push.")
+    # Release policy intentionally uses the publisher's branch-rules bypass
+    # without checking PR reviews, code-owner or last-push approvals. CI checks
+    # the PR head and merged tree; configured release-environment approval
+    # still gates this finalizer.
     authenticated_push(repo, state["commit"] + ":" + state["target_ref"])
     require(git("ls-remote", "origin", state["target_ref"]).split()[0] == state["commit"],
             "Final branch did not preserve the signed commit.")
