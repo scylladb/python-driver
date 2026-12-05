@@ -1029,8 +1029,8 @@ class BatchStatement(Statement):
                 or statement.table != meta[0].table_name):
             return False
 
-        # Restoring the indices needn't invalidate a key cached under other
-        # indices. Compare with the partition key the server will compute.
+        # Changing serialized values without bind() leaves the cached key
+        # intact. Compare with the partition key the server will compute.
         if len(indexes) == 1:
             server_key = statement.values[indexes[0]]
         else:

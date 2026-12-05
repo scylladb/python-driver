@@ -457,6 +457,28 @@ class BatchStatementTest(unittest.TestCase):
                 assert batch.routing_key == expected_key
                 assert self._routing_statement_index(batch) == 0
 
+    def test_no_routing_statement_for_changed_serialized_values(self):
+        """Changed values must not pair a stale routing key with a server hint."""
+        for server_indices in ([0], [0, 1]):
+            for in_place in (False, True):
+                with self.subTest(server_indices=server_indices, in_place=in_place):
+                    prepared = self._prepare("INSERT INTO ks.tbl (pk, ck, v) VALUES (?, ?, ?)",
+                                             ['pk', 'ck', 'v'], pk_indexes=server_indices)
+                    bound = prepared.bind((1, 2, 3))
+                    cached_key = bound.routing_key
+                    changed_values = prepared.bind((4, 5, 6)).values
+                    if in_place:
+                        bound.values[:] = changed_values
+                    else:
+                        bound.values = changed_values
+
+                    batch = BatchStatement()
+                    batch.add(bound)
+
+                    assert batch.routing_key == cached_key
+                    assert batch.routing_key != prepared.bind((4, 5, 6)).routing_key
+                    assert self._routing_statement_index(batch) == _NO_ROUTING_STATEMENT
+
     def test_no_routing_statement_for_user_assigned_routing_key_indexes(self):
         """
         The partition key is a literal, so the server sends no partition key bind
