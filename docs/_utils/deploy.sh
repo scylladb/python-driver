@@ -1,4 +1,5 @@
 #!/bin/bash
+set -euo pipefail
 
 # Copy contents
 mkdir gh-pages
