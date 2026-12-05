@@ -102,6 +102,34 @@ class DocsCatalogTests(unittest.TestCase):
         self.assertEqual(self.values()["LATEST_VERSION"], "3.31.0-scylla")
         self.assertIn("3.29.14-scylla", self.values()["TAGS"])
 
+    def test_real_configuration_can_be_prepared_repeatedly(self):
+        original = (Path(__file__).resolve().parents[2] / "docs/conf.py").read_text()
+        self.conf.write_text(original)
+        self.git("tag", "3.29.14-scylla")
+        catalog.prepare(self.root)
+        first = self.conf.read_text()
+        catalog.prepare(self.root)
+        self.assertEqual(self.conf.read_text(), first)
+        self.git("tag", "3.30.0-scylla")
+        catalog.prepare(self.root)
+        # Everything following the catalog, including multiline extensions,
+        # must remain byte-for-byte intact on both initial and repeated runs.
+        def without_catalog(text):
+            lines = text.splitlines(keepends=True)
+            nodes = [node for node in ast.parse(text).body
+                     if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
+                     and node.targets[0].id in ("TAGS", "LATEST_VERSION")]
+            for node in reversed(nodes):
+                del lines[node.lineno - 1:node.end_lineno]
+            return "".join(lines)
+        self.assertEqual(without_catalog(self.conf.read_text()), without_catalog(original))
+        values = {node.targets[0].id: ast.literal_eval(node.value)
+                  for node in ast.parse(self.conf.read_text()).body
+                  if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
+                  and node.targets[0].id in ("TAGS", "LATEST_VERSION")}
+        self.assertEqual(values["TAGS"], ["3.29.14-scylla", "3.30.0-scylla"])
+        self.assertEqual(values["LATEST_VERSION"], "3.30.0-scylla")
+
     def test_missing_stable_tags_leave_configuration_unchanged(self):
         self.git("tag", "3.30.0rc1-scylla")
         before = self.conf.read_bytes()

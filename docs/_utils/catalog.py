@@ -28,7 +28,7 @@ def prepare(root):
     catalog = release_catalog(root)
     for name, value in catalog.items():
         text, count = re.subn(
-            r"^" + name + r" = (?:\[[\s\S]*?^\]|[^\n]+)$",
+            r"^" + name + r" = (?:\[\n[\s\S]*?^\]|[^\n]+)$",
             lambda match: name + " = " + repr(value), text, flags=re.M,
         )
         if count != 1:

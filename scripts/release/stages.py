@@ -9,6 +9,7 @@ artifact IDs, never the newest artifact with a matching name.
 import argparse
 import ast
 from contextlib import contextmanager
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -113,7 +114,7 @@ def changelog_notes(text, value):
         r"^\d+(?:\.\d+){2,3}\n=+\n", text[header.end():],
         maxsplit=1, flags=re.M,
     )[0].strip()
-    require(re.search(r"^[*+-] \S", notes, re.M), "Prepared release notes are empty.")
+    release.require_notes(notes)
     return header.group(1), notes
 
 
@@ -155,7 +156,7 @@ def pr_candidate(directory):
     output(version=value)
 
 
-def request_preflight(value, rehearsal):
+def request_preflight(value, rehearsal, destination):
     """Dispatch trusted base-branch code using the actual publisher identity."""
     repo = repository(rehearsal)
     release.stable(value)
@@ -169,30 +170,76 @@ def request_preflight(value, rehearsal):
     else:
         branch = os.environ["GITHUB_REF"].removeprefix("refs/heads/")
         baseline = os.environ["GITHUB_SHA"]
-    request_id = os.environ["GITHUB_RUN_ID"] + "-" + secrets.token_hex(8)
+    # Stable across caller reruns, but scoped to its exact source and base.
+    identity = [repo, os.environ["GITHUB_RUN_ID"], os.environ["GITHUB_SHA"],
+                baseline, value, rehearsal]
+    request_id = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
     endpoint = f"repos/{repo}/actions/workflows/release-publish.yml"
-    api(endpoint + "/dispatches", "--method", "POST", "--input", "-", payload={
-        "ref": branch, "inputs": {
-            "preflight-only": "true", "request-id": request_id,
-            "version": value, "rehearsal": str(rehearsal).lower(),
-        },
-    })
-    for attempt in range(120):
-        runs = api(endpoint + "/runs?event=workflow_dispatch&per_page=100")
-        matches = [item for item in runs["workflow_runs"]
-                   if item["display_title"] == "Release preflight " + request_id]
+    def find_run():
+        matches = []
+        page = 1
+        while True:
+            runs = api(endpoint + f"/runs?event=workflow_dispatch&per_page=100&page={page}")
+            matches.extend(item for item in runs["workflow_runs"]
+                           if item["display_title"] == "Release preflight " + request_id)
+            if len(runs["workflow_runs"]) < 100:
+                break
+            page += 1
         require(len(matches) <= 1, "Preflight run identity is ambiguous.")
-        if matches:
-            workflow = matches[0]
-            require(workflow["head_sha"] == baseline,
-                    "Preflight branch changed; rerun PR validation.")
-            if workflow["status"] == "completed":
-                require(workflow["conclusion"] == "success",
-                        "Publisher preflight failed: " + workflow["html_url"])
-                print("Publisher preflight passed:", workflow["html_url"])
-                return
-        time.sleep(5)
-    raise release.Invalid("Publisher preflight timed out; inspect the dispatched run.")
+        return matches[0] if matches else None
+
+    workflow = find_run()
+    if workflow is None:
+        api(endpoint + "/dispatches", "--method", "POST", "--input", "-", payload={
+            "ref": branch, "inputs": {
+                "preflight-only": "true", "request-id": request_id,
+                "version": value, "rehearsal": str(rehearsal).lower(),
+            },
+        })
+        for attempt in range(60):
+            workflow = find_run()
+            if workflow is not None:
+                break
+            time.sleep(5)
+    require(workflow is not None, "Preflight dispatch not visible; rerun to discover the same request.")
+    require(workflow["head_sha"] == baseline,
+            "Preflight branch changed; rerun PR validation.")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    write(destination, {
+        "repository": repo, "caller_run": os.environ["GITHUB_RUN_ID"],
+        "caller_sha": os.environ["GITHUB_SHA"], "baseline": baseline,
+        "request_id": request_id, "run_id": workflow["id"],
+    })
+    print("Publisher preflight (approve this run if required):", workflow["html_url"])
+
+
+def wait_preflight(checkpoint, rehearsal, attempts=660):
+    """Resume the recorded run without redispatching or repeating builds."""
+    repo = repository(rehearsal)
+    state = read(checkpoint)
+    require(state["repository"] == repo
+            and state["caller_run"] == os.environ["GITHUB_RUN_ID"]
+            and state["caller_sha"] == os.environ["GITHUB_SHA"],
+            "Preflight checkpoint belongs to another validation run.")
+    for attempt in range(attempts):
+        workflow = api(f"repos/{repo}/actions/runs/{state['run_id']}")
+        require(workflow["head_sha"] == state["baseline"]
+                and workflow["display_title"] == "Release preflight " + state["request_id"]
+                and workflow["path"] == ".github/workflows/release-publish.yml"
+                and workflow["event"] == "workflow_dispatch",
+                "Recorded publisher preflight identity differs.")
+        if workflow["status"] == "completed":
+            require(workflow["conclusion"] == "success",
+                    "Publisher preflight failed; fix its settings and rerun its failed jobs, "
+                    "then rerun this wait job: " + workflow["html_url"])
+            print("Publisher preflight passed:", workflow["html_url"])
+            return
+        time.sleep(30)
+    raise release.Invalid(
+        "Publisher preflight still pending: " + workflow["html_url"]
+        + "; approve/finish that run, then rerun only this failed wait job. "
+          "The original request is retained; do not dispatch another preflight."
+    )
 
 
 def preflight(value, rehearsal):
@@ -338,7 +385,7 @@ def build_docs(candidate, destination, rehearsal):
             tags.sort(key=lambda tag: tuple(map(int, tag[:-7].split("."))))
             for name, value in {"TAGS": tags, "LATEST_VERSION": tags[-1]}.items():
                 text = release.replace_once(
-                    text, r"^" + name + r" = (?:\[[\s\S]*?^\]|[^\n]+)$",
+                    text, r"^" + name + r" = (?:\[\n[\s\S]*?^\]|[^\n]+)$",
                     lambda match, name=name, value=value: name + " = " + repr(value),
                 )
             if rehearsal:
@@ -664,6 +711,23 @@ def publish_tag(directory, rehearsal):
     authenticated_push(repo, "refs/tags/" + state["tag"] + ":refs/tags/" + state["tag"])
 
 
+def publication_ref(directory, rehearsal):
+    """Create a never-updated dispatch tag from this queue's signed checkpoint."""
+    state = verify_checkpoint(directory, rehearsal)
+    require(state["producer_run"] == os.environ["GITHUB_RUN_ID"]
+            and state["producer_sha"] == os.environ["GITHUB_SHA"],
+            "Publication ref belongs to another queue run.")
+    name = "release-publish-" + state["version"] + "-" + state["producer_run"]
+    ref = "refs/tags/" + name
+    existing = git("ls-remote", "origin", ref).split()
+    require(not existing or existing[0] == state["commit"],
+            "Publication ref differs; never replace it.")
+    authenticated_push(repository(rehearsal), state["commit"] + ":" + ref)
+    require(git("ls-remote", "origin", ref).split()[0] == state["commit"],
+            "Publication ref did not preserve the signed commit.")
+    output(ref=name)
+
+
 def fake_pypi(directory, store, fail_after=0):
     state = verify_checkpoint(directory, True)
     store.mkdir(parents=True, exist_ok=True)
@@ -713,9 +777,9 @@ def pending_pypi(directory, destination):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=[
-        "pr", "pr-candidate", "request-preflight", "preflight", "plan", "checkout", "docs", "validate", "seal", "verify",
+        "pr", "pr-candidate", "request-preflight", "wait-preflight", "preflight", "plan", "checkout", "docs", "validate", "seal", "verify",
         "producer", "restore-signed", "restore-fake", "land", "tag", "fake-pypi",
-        "fake-docs", "github", "pending-pypi", "verify-pypi",
+        "fake-docs", "github", "pending-pypi", "verify-pypi", "publication-ref",
     ])
     parser.add_argument("--rehearsal", action="store_true")
     parser.add_argument("--pr", type=int)
@@ -736,7 +800,9 @@ def main():
     elif args.action == "pr-candidate":
         pr_candidate(args.output)
     elif args.action == "request-preflight":
-        request_preflight(args.version, args.rehearsal)
+        request_preflight(args.version, args.rehearsal, args.output)
+    elif args.action == "wait-preflight":
+        wait_preflight(args.input, args.rehearsal)
     elif args.action == "preflight":
         preflight(args.version, args.rehearsal)
     elif args.action == "plan":
@@ -762,6 +828,8 @@ def main():
         land(args.input, args.rehearsal)
     elif args.action == "tag":
         publish_tag(args.input, args.rehearsal)
+    elif args.action == "publication-ref":
+        publication_ref(args.input, args.rehearsal)
     elif args.action == "fake-pypi":
         require(args.rehearsal, "Fake publishing requires rehearsal mode.")
         fake_pypi(args.input, args.store, args.fail_after)

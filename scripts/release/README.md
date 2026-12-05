@@ -31,7 +31,10 @@ publication until its publisher registration and branch bypass are configured.
    release PR, target branch, and that version's complete changelog notes.
    Notes come from the validated candidate's Git tree, retaining their section
    headings and issue references and excluding previous releases.
-4. The queue dispatches **Release publication** on the landed commit. The
+4. The queue creates a lightweight `release-publish-VERSION-QUEUE_RUN_ID` tag
+   pointing to the landed signed commit and dispatches **Release publication**
+   on that tag. This dispatch tag is separate from the signed `VERSION-scylla`
+   release tag; it is never moved or replaced, including on recovery. The
    publisher verifies the successful queue run, exact artifact ID, source tree,
    signatures, and commit identity. Separate jobs push the retained tag,
    upload missing PyPI files, publish the immutable GitHub release, and deploy
@@ -39,7 +42,10 @@ publication until its publisher registration and branch bypass are configured.
 
 Publisher preflight runs from trusted base-branch code in `release-publish.yml`,
 using the same workflow filename and environment as publication. PR CI dispatches
-and waits for it; the queue repeats it. It checks repository immutability,
+it and retains its run identity in `release-preflight-request`; a separate
+`publisher-ready` job waits for completion. The queue repeats this process.
+Caller reruns reuse the same request for the same source, base and version.
+It checks repository immutability,
 existing tag/version, version order, blockers, publisher bypass, protected signing
 subkey and passphrase, and an authenticated Git push dry run. In production it
 also exchanges GitHub OIDC credentials for a short-lived PyPI credential, then
@@ -51,6 +57,14 @@ Configure a trusted publisher for project `scylla-driver`, owner `scylladb`,
 repository `python-driver`, workflow **`release-publish.yml`**, environment
 **`release`**. Keep `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE`, and `PUBLISHER_TOKEN` in
 that environment. An environment approval rule also applies to preflight jobs.
+Allow each maintained release branch in its deployment branch policies, plus
+the **tag** policy `release-publish-*` for publication. Create an active tag
+ruleset matching `refs/tags/release-publish-*` that restricts updates and
+deletions, with no bypass for the queue token. Leave tag creation allowed: the
+queue's `publish` job creates the ref using `GITHUB_TOKEN` after verifying its
+signed checkpoint. The publisher still requires a successful queue and the
+original artifact ID, and its workflow SHA must equal the signed release SHA.
+Configure these policies before enabling the staged flow in production.
 All maintained release branches need these workflow/helper files; master supplies
 shared documentation tooling. Builds can target any prepared release branch.
 
@@ -90,9 +104,21 @@ retains the original commit, tag object, signatures and bytes. Conflicting
 remote bytes are rejected. Never rerun all queue jobs after its PR has merged;
 that is a new candidate validation and deliberately rejects the closed PR.
 
-If publication dispatch itself fails, rerun the queue's failed dispatch job, or
-manually dispatch `release-publish.yml` on the landed branch with the original
-`producer-run`, `artifact-id`, and `release-commit`. Retain the signed artifact
+If preflight is waiting for environment approval, approve the linked **Release
+preflight** run. The separate wait job can wait for 330 minutes without repeating
+builds. If that wait expires, finish/approve the same preflight and rerun only
+the caller's failed jobs. The retained request makes the wait resumable; no new
+preflight or approval is requested. If the preflight itself failed, fix its
+settings and rerun its failed jobs first, then rerun the caller's wait job.
+
+If publication dispatch itself fails, rerun the queue's failed `publish` job.
+This reuses/creates its original publication tag even if the target branch has
+advanced. **The queue must conclude successfully before any publication can
+pass handoff.** A manual dispatch cannot bypass a failed queue. After the queue
+succeeds, manual publication recovery may dispatch `release-publish.yml` on
+`release-publish-VERSION-QUEUE_RUN_ID` with the original `producer-run`,
+`artifact-id`, and `release-commit`; never select the current branch tip.
+Retain the signed artifact
 before its 90-day expiry. Expired or missing evidence is an explicit recovery
 failure, not permission to rebuild or re-sign the same release.
 

@@ -63,13 +63,45 @@ jobs:
         run: |
           args=()
           if [ "$REHEARSAL" = true ]; then args+=(--rehearsal); fi
-          python3 "$RUNNER_TEMP/tools/stages.py" request-preflight --version "$VERSION" "${args[@]}"
+          python3 "$RUNNER_TEMP/tools/stages.py" request-preflight --version "$VERSION" --output "$RUNNER_TEMP/preflight/request.json" "${args[@]}"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: release-preflight-request
+          path: ${{ runner.temp }}/preflight
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 90
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: release-candidate
           path: ${{ runner.temp }}/candidate
           if-no-files-found: error
           retention-days: 90
+
+  publisher-ready:
+    needs: candidate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: release-preflight-request
+          path: ${{ runner.temp }}/preflight
+      - name: Wait for recorded preflight; reruns resume this same run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REHEARSAL: ${{ inputs.rehearsal }}
+        run: |
+          args=()
+          if [ "$REHEARSAL" = true ]; then args+=(--rehearsal); fi
+          python3 scripts/release/stages.py wait-preflight --input "$RUNNER_TEMP/preflight/request.json" "${args[@]}"
 
   packages:
     if: ${{ !inputs.rehearsal }}
@@ -162,9 +194,9 @@ jobs:
           retention-days: 90
 
   validation:
-    needs: [candidate, packages, integration, rehearsal-packages, docs]
+    needs: [candidate, publisher-ready, packages, integration, rehearsal-packages, docs]
     if: >-
-      !cancelled() && needs.candidate.result == 'success' &&
+      !cancelled() && needs.candidate.result == 'success' && needs.publisher-ready.result == 'success' &&
       needs.docs.result == 'success' &&
       ((inputs.rehearsal && needs.rehearsal-packages.result == 'success') ||
       (!inputs.rehearsal && needs.packages.result == 'success' && needs.integration.result == 'success'))
@@ -293,20 +325,41 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
+      contents: write
       actions: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          artifact-ids: ${{ needs.finalize.outputs.artifact }}
+          run-id: ${{ github.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/signed
+      - name: Pin dispatch to a never-updated publication tag
+        id: publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REHEARSAL: ${{ inputs.rehearsal }}
+        run: |
+          args=()
+          if [ "$REHEARSAL" = true ]; then args+=(--rehearsal); fi
+          python3 scripts/release/stages.py publication-ref --input "$RUNNER_TEMP/signed" "${args[@]}"
       - name: Dispatch publisher on recorded release commit
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_BRANCH: ${{ github.ref_name }}
+          RELEASE_REF: ${{ steps.publication.outputs.ref }}
           PRODUCER: ${{ github.run_id }}
           ARTIFACT: ${{ needs.finalize.outputs.artifact }}
           COMMIT: ${{ needs.finalize.outputs.commit }}
           REHEARSAL: ${{ inputs.rehearsal }}
           INJECT: ${{ inputs.inject-upload-failure }}
         run: |
-          gh workflow run release-publish.yml --ref "$RELEASE_BRANCH" \
+          gh workflow run release-publish.yml --ref "$RELEASE_REF" \
             -f producer-run="$PRODUCER" -f artifact-id="$ARTIFACT" \
             -f release-commit="$COMMIT" -f rehearsal="$REHEARSAL" \
             -f inject-upload-failure="$INJECT"

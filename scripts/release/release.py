@@ -219,6 +219,14 @@ def replace_once(text, pattern, replacement):
     return text
 
 
+def require_notes(entries):
+    # Strip section titles/underlines and empty bullets; accept prose as well
+    # as lists. Use this same rule before and after preparing metadata.
+    body = re.sub(r"^([^\n]+)\n[-=~^]+[ \t]*$", "", entries, flags=re.M)
+    body = re.sub(r"^[ \t]*[*+-][ \t]*$", "", body, flags=re.M)
+    require(body.strip(), "Prepared release notes are empty.")
+
+
 def prepared_metadata_date(root, version):
     text = (root / "CHANGELOG.rst").read_text()
     match = re.match(
@@ -232,9 +240,9 @@ def prepared_metadata_date(root, version):
     released = match.group(1)
     date.fromisoformat(released)
     entries = re.split(
-        r"^\d+\.\d+\.\d+\n=+\n", text[match.end() :], maxsplit=1, flags=re.M
+        r"^\d+(?:\.\d+){2,3}\n=+\n", text[match.end() :], maxsplit=1, flags=re.M
     )[0]
-    require(re.search(r"^[*+-] \S", entries, re.M), "Prepared release notes are empty.")
+    require_notes(entries)
     values = {}
     for node in ast.parse((root / "docs/conf.py").read_text()).body:
         if isinstance(node, ast.Assign) and len(node.targets) == 1:
@@ -281,10 +289,11 @@ def prepare_metadata(root, version, released):
         text.startswith("Unreleased\n==========\n"),
         "Expected leading Unreleased heading.",
     )
-    boundary = re.search(r"^\d+\.\d+\.\d+\n=+\n", text, re.M)
+    boundary = re.search(r"^\d+(?:\.\d+){2,3}\n=+\n", text, re.M)
     require(boundary is not None, "Expected previous stable changelog section.")
     entries = text[len("Unreleased\n==========\n") : boundary.start()].strip()
     require(entries, "No Unreleased changelog entries.")
+    require_notes(entries)
     require(
         not re.search(r"^" + re.escape(version) + r"\n=+", text, re.M),
         "Release changelog section already exists.",

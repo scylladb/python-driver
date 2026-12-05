@@ -227,11 +227,11 @@ class StagedWorkflowTests(unittest.TestCase):
         workflow = WORKFLOW.with_name("release-queue.yml")
         with patch.object(sys.modules[__name__], "WORKFLOW", workflow):
             for rehearsal in (False, True):
-                required = ["candidate", "docs"] + (
+                required = ["candidate", "publisher-ready", "docs"] + (
                     ["rehearsal-packages"] if rehearsal else ["packages", "integration"])
                 values = {"inputs.rehearsal": rehearsal}
                 values.update({f"needs.{name}.result": "success" if name in required else "skipped"
-                               for name in ("candidate", "docs", "packages", "integration",
+                               for name in ("candidate", "publisher-ready", "docs", "packages", "integration",
                                             "rehearsal-packages")})
                 self.assertTrue(gate("validation", values))
                 self.assertFalse(gate("validation", values, cancelled=True))
@@ -254,7 +254,7 @@ class StagedWorkflowTests(unittest.TestCase):
             finalizer = job_source("finalize")
             self.assertLess(finalizer.index("restore-signed"), finalizer.index('stages.py" seal'))
             self.assertLess(finalizer.index("name: release-signed"), finalizer.index('stages.py" land'))
-            for name in ("candidate", "packages", "integration", "rehearsal-packages", "docs", "validation"):
+            for name in ("candidate", "publisher-ready", "packages", "integration", "rehearsal-packages", "docs", "validation"):
                 source = job_source(name)
                 self.assertNotIn("secrets.GPG_", source)
                 self.assertNotIn("secrets.PUBLISHER_TOKEN", source)
@@ -267,8 +267,46 @@ class StagedWorkflowTests(unittest.TestCase):
                     source = job_source(name)
                     self.assertIn("artifact-ids: ${{ inputs.artifact-id }}", source)
                     self.assertIn("run-id: ${{ inputs.producer-run }}", source)
-                    for forbidden in ("secrets.GPG_", "uv build", "make -C docs", 'stages.py seal'):
-                        self.assertNotIn(forbidden, source)
+                    self.assert_publication_has_no_build_or_signing(source)
+
+    def assert_publication_has_no_build_or_signing(self, source):
+        for forbidden in ("secrets.GPG_", "uv build", "make -C docs"):
+            self.assertNotIn(forbidden, source)
+        self.assertNotRegex(source, r'''\bstages\.py["']?\s+(?:\\\s*)?["']?seal\b''')
+
+    def test_publication_guard_detects_quoted_signing_commands(self):
+        for command in (
+            'python3 stages.py seal --input validated',
+            'python3 "$RUNNER_TEMP/tools/stages.py" seal --input validated',
+            "python3 'scripts/release/stages.py' seal --input validated",
+            'python3 "$RUNNER_TEMP/tools/stages.py" \\\n  "seal" --input validated',
+        ):
+            with self.subTest(command=command), self.assertRaises(AssertionError):
+                self.assert_publication_has_no_build_or_signing(command)
+        self.assert_publication_has_no_build_or_signing(
+            'python3 "$RUNNER_TEMP/tools/stages.py" verify --input signed')
+
+    def test_dispatch_uses_retained_checkpoint_and_stable_ref(self):
+        with patch.object(sys.modules[__name__], "WORKFLOW", WORKFLOW.with_name("release-queue.yml")):
+            source = job_source("publish")
+            self.assertIn("artifact-ids: ${{ needs.finalize.outputs.artifact }}", source)
+            self.assertIn("publication-ref --input", source)
+            self.assertIn('--ref "$RELEASE_REF"', source)
+            self.assertNotIn("github.ref_name", source)
+            self.assert_publication_has_no_build_or_signing(source)
+
+    def test_preflight_wait_is_separate_and_preserves_request_on_retry(self):
+        for filename, requester in (("release-pr.yml", "checks"), ("release-queue.yml", "candidate")):
+            with patch.object(sys.modules[__name__], "WORKFLOW", WORKFLOW.with_name(filename)):
+                with self.subTest(workflow=filename):
+                    request = job_source(requester)
+                    wait = job_source("publisher-ready")
+                    self.assertIn("request-preflight", request)
+                    self.assertIn("name: release-preflight-request", request)
+                    self.assertIn("wait-preflight", wait)
+                    self.assertIn("name: release-preflight-request", wait)
+                    self.assertNotIn("request-preflight", wait)
+                    self.assertNotIn("uv build", wait)
 
 
 if __name__ == "__main__":

@@ -150,6 +150,26 @@ class MetadataTests(unittest.TestCase):
                 with self.assertRaisesRegex(release.Invalid, "notes are empty"):
                     release.prepare_metadata(root, "3.29.14", "2026-12-02")
 
+    def test_plain_text_notes_survive_preparation_and_revalidation(self):
+        with self.source() as root:
+            changelog = root / "CHANGELOG.rst"
+            changelog.write_text(changelog.read_text().replace(
+                "Bug Fixes\n---------\n* Fixed an issue.", "Fix the connection issue (#123)."))
+            release.prepare_metadata(root, "3.29.14", "2026-11-05")
+            before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+            self.assertEqual(release.prepare_metadata(root, "3.29.14", "2026-12-02"),
+                             "2026-11-05")
+            self.assertEqual(before, {p: p.read_bytes() for p in before})
+
+    def test_empty_current_section_cannot_borrow_four_part_release_notes(self):
+        with self.source() as root:
+            release.prepare_metadata(root, "3.29.14", "2026-11-05")
+            changelog = root / "CHANGELOG.rst"
+            changelog.write_text(changelog.read_text().replace("* Fixed an issue.", "").replace(
+                "3.29.13\n=======\n2026-11-02", "3.24.7.1\n========\n2026-11-02\n\nOld notes."))
+            with self.assertRaisesRegex(release.Invalid, "notes are empty"):
+                release.prepared_metadata_date(root, "3.29.14")
+
     def test_incomplete_prepared_metadata_is_rejected_without_changes(self):
         for filename, old, new in (
             ("CHANGELOG.rst", "2026-11-05", "not-a-date"),
