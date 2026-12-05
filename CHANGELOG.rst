@@ -5,6 +5,16 @@ Unreleased
 ========
 2026-12-02
 
+Features
+--------
+* Extend ``TABLETS_ROUTING_V2`` to ``BATCH`` requests. When a ``BatchStatement``
+  is routed by a prepared statement, that statement can be named in the V2
+  request if its routing key is computed from the partition key bind indices
+  supplied by the server and its keyspace and table match its prepared metadata.
+  The batch must retain that statement's keyspace, table and routing key.
+  Any routing information returned for that statement's tablet is cached
+  under its table (SCYLLADB-4807).
+
 Bug Fixes
 ---------
 * Avoid deadlocks when setting the keyspace on a new or replacement pool
@@ -41,6 +51,15 @@ Bug Fixes
 * Keep the effective outgoing consistency for default-policy read-no-data and
   batch-log timeout retries, even when the server reports a different
   consistency in its timeout response (#1302, #1304).
+* ``BatchStatement`` now takes ``table`` from the statement it is routed by, as
+  it already did for ``keyspace`` and ``routing_key``. A batch on a tablet table
+  can now be sent to the replicas and the shard of its tablet, when the driver
+  knows them, instead of being routed by the token ring.
+* Recompute cached routing keys after rebinding a prepared statement, while
+  preserving explicit routing-key overrides. Failed binds now preserve the
+  previous bound values and routing key.
+* Recompute cached routing keys when ``routing_key_indexes`` changes, including
+  in-place changes, so replica selection and tablet hints use the current key.
 
 Behavior Changes
 ----------------
@@ -56,7 +75,11 @@ Behavior Changes
   to the default handlers inherit the new safety checks. The overridden
   timeout handlers in ``DowngradingConsistencyRetryPolicy`` and the overridden
   handlers in ``ExponentialBackoffRetryPolicy`` retain their legacy behavior.
-
+* ``TABLETS_ROUTING_V2`` is now negotiated under the wire name
+  ``TABLETS_ROUTING_V2_EXPERIMENTAL_V2``, matching the revision of the
+  experimental extension in ScyllaDB that adds a routing hint to ``BATCH``
+  requests. Nodes that only advertise the original
+  ``TABLETS_ROUTING_V2_EXPERIMENTAL`` fall back to ``TABLETS_ROUTING_V1``.
 
 3.29.13
 ========

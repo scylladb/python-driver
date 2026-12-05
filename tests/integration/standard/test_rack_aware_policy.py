@@ -62,6 +62,8 @@ class RackAwareRoundRobinPolicyTests(unittest.TestCase):
             """
             SELECT pk, ck, v FROM test1.table1 WHERE pk = ?
             """)
+        # This read can safely retry while the test stops its coordinator.
+        prepared.is_idempotent = True
 
         for i in range (10):
             bound = prepared.bind([i])
