@@ -97,3 +97,57 @@ and dispatch `release-queue.yml` after its exact PR head passes validation.
 Set `rehearsal=true` and `inject-upload-failure=true`; rerun failed publication
 jobs after the deliberate first-attempt failure. Restore `master` as the default
 branch afterward. The immutable `99.0.1-scylla` test release must not be replaced.
+
+## Review recovery rehearsal: 2026-12-05
+
+Implementation commit `1190ff37210e4355584b9f1fd4f51eee082316c0` was tested with
+prepared release [PR #10](https://github.com/dkropachev/python-driver/pull/10)
+against isolated fork branch `branch-review-rehearsal`. Release notes used a
+plain paragraph to exercise preparation, revalidation and the signed merge
+message without requiring a list marker.
+
+- [Release PR run](https://github.com/dkropachev/python-driver/actions/runs/47522788058)
+  completed on attempt 2. Attempt 1's caller was deliberately cancelled while
+  [its preflight](https://github.com/dkropachev/python-driver/actions/runs/47522987844)
+  waited for environment approval. After approving that original preflight,
+  rerunning the caller's failed jobs resumed the retained request. There was
+  exactly one matching preflight run, and the successful build job retained
+  its original execution timestamps; packages and docs were not rebuilt.
+- [Release queue](https://github.com/dkropachev/python-driver/actions/runs/47523202929)
+  built real packages/docs, passed 104 release helper tests, signed and landed
+  the tested merge, then deliberately failed its `publish` job. A temporary
+  tag-creation restriction injected that failure. After removing that one
+  restriction, the target branch was advanced to a new commit before rerunning
+  only the failed dispatch job. The retry created
+  `release-publish-99.0.2-47523202929` at the original signed commit and succeeded.
+  Active rules still restrict updates and deletion of these publication tags,
+  without bypass actors. The rehearsal environment allowed the release branch
+  and `release-publish-*` tags.
+- [Publication](https://github.com/dkropachev/python-driver/actions/runs/47523620651)
+  ran at that original signed SHA, not the advanced branch tip. Attempt 1
+  deliberately failed after storing one fake PyPI file. Attempt 2 restored
+  that state, completed fake PyPI and docs publication, and published the real
+  immutable [fork GitHub release](https://github.com/dkropachev/python-driver/releases/tag/99.0.2-scylla).
+
+```text
+signed commit       d8a073d0a36f86963959bc0523a36c085a2f3b71
+tested tree         07d373e81a8cda2df4945f1da0bb0d07036ac273
+signed tag object   c09e4df64a9e8d2980127de67b7c7a4414315a8f
+advanced branch tip 6d3bf58922055286cab02de8adb6c8552d631e7a
+signed artifact ID  15934585389
+```
+
+Independent verification in a fresh Git repository checked the checkpoint's
+OpenPGP signatures, commit parents/tree and publisher identity, signed tag,
+successful producer and artifact ownership, and all 16 GitHub asset hashes.
+Both fake PyPI attempts and the docs receipt/archive matched the original
+checkpoint. GitHub rejected a forced update of the protected publication tag,
+which still resolves to the signed release SHA. As in the first rehearsal,
+GitHub reports `unknown_key` for the disposable certificate; its signatures
+verify locally.
+
+The test used disposable fork signing and fake PyPI/docs publication. The
+fork's default branch and rehearsal environment settings were restored afterward;
+the publication tag protection remains active. Production settings were not
+changed. Local validation passed 104 release helper tests, 22 focused
+docs/metadata tests plus 18 subtests, and actionlint on all three staged workflows.

@@ -118,6 +118,7 @@ pass handoff.** A manual dispatch cannot bypass a failed queue. After the queue
 succeeds, manual publication recovery may dispatch `release-publish.yml` on
 `release-publish-VERSION-QUEUE_RUN_ID` with the original `producer-run`,
 `artifact-id`, and `release-commit`; never select the current branch tip.
+Set `rehearsal=false` on upstream, or `true` on the test fork.
 Retain the signed artifact
 before its 90-day expiry. Expired or missing evidence is an explicit recovery
 failure, not permission to rebuild or re-sign the same release.
