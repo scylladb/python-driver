@@ -3083,6 +3083,83 @@ Thread(target=wait_for_retry).start()
 
         assert not schedule_thread.is_alive()
 
+    def test_executor_rejection_drains_claimed_and_queued_callbacks(self):
+        executor = Mock()
+        submit_started = Event()
+        release_submit = Event()
+        claimed_shutdown = Mock()
+        queued_shutdown = Mock()
+
+        def reject_submit(*args, **kwargs):
+            submit_started.set()
+            assert release_submit.wait(5)
+            raise RuntimeError("executor rejected task")
+
+        executor.submit.side_effect = reject_submit
+        scheduler = _Scheduler(executor)
+        try:
+            scheduler.schedule_with_shutdown(
+                0, claimed_shutdown, lambda: None)
+            assert submit_started.wait(5)
+            scheduler.schedule_with_shutdown(
+                60, queued_shutdown, lambda: None)
+
+            with self.assertLogs('cassandra.cluster', level='ERROR') as logs:
+                release_submit.set()
+                scheduler.join(5)
+
+            assert not scheduler.is_alive()
+            assert scheduler.is_shutdown
+            assert scheduler._shutdown_complete.is_set()
+            claimed_shutdown.assert_called_once_with()
+            queued_shutdown.assert_called_once_with()
+            assert any("Could not submit scheduled task to executor" in entry
+                       for entry in logs.output)
+        finally:
+            release_submit.set()
+            scheduler.shutdown()
+
+    def test_concurrent_shutdown_owns_executor_rejection_cleanup(self):
+        executor = Mock()
+        submit_started = Event()
+        release_submit = Event()
+        callback_complete = Event()
+
+        def reject_submit(*args, **kwargs):
+            submit_started.set()
+            assert release_submit.wait(5)
+            raise RuntimeError("executor rejected task")
+
+        executor.submit.side_effect = reject_submit
+        scheduler = _Scheduler(executor)
+
+        def reenter_shutdown():
+            scheduler.shutdown()
+            callback_complete.set()
+
+        on_shutdown = Mock(side_effect=reenter_shutdown)
+        scheduler.schedule_with_shutdown(0, on_shutdown, lambda: None)
+        assert submit_started.wait(5)
+        shutdown = Thread(target=scheduler.shutdown)
+        try:
+            with self.assertLogs('cassandra.cluster', level='ERROR'):
+                shutdown.start()
+                deadline = time.time() + 5
+                while not scheduler.is_shutdown and time.time() < deadline:
+                    time.sleep(0.001)
+                assert scheduler.is_shutdown
+                release_submit.set()
+                shutdown.join(5)
+
+            assert not shutdown.is_alive()
+            assert callback_complete.is_set()
+            assert scheduler._shutdown_complete.is_set()
+            on_shutdown.assert_called_once_with()
+        finally:
+            release_submit.set()
+            scheduler.shutdown()
+            shutdown.join(5)
+
     def test_scheduler_cleanup_error_does_not_abort_threading_shutdown(self):
         """Scheduler failures must not prevent later shutdown callbacks."""
         script = '''
