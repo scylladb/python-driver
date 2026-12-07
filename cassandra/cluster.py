@@ -7212,6 +7212,29 @@ class _Scheduler(Thread):
                 # this can happen on interpreter shutdown
                 pass
 
+    def _shutdown_after_submit_failure(self, queue_item):
+        shutdown_owner = get_ident()
+        with self._lock:
+            # The task was removed from the queue before submit(). Put it
+            # back so the shutdown owner drains its callback with the rest.
+            self._queue.put_nowait(queue_item)
+            owns_shutdown = not self.is_shutdown
+            if owns_shutdown:
+                self.is_shutdown = True
+                self._shutdown_owner = shutdown_owner
+
+        try:
+            log.exception("Could not submit scheduled task to executor")
+        except AttributeError:
+            # this can happen on interpreter shutdown
+            pass
+
+        if owns_shutdown:
+            try:
+                self._drain_shutdown_callbacks()
+            finally:
+                self._shutdown_complete.set()
+
     def run(self):
         while True:
             if self.is_shutdown:
@@ -7242,8 +7265,13 @@ class _Scheduler(Thread):
                         return
                     if task_to_submit is not None:
                         fn, args, kwargs = task_to_submit
-                        future = self._executor.submit(
-                            fn, *args, **dict(kwargs))
+                        try:
+                            future = self._executor.submit(
+                                fn, *args, **dict(kwargs))
+                        except Exception:
+                            self._shutdown_after_submit_failure(
+                                (run_at, i, task, on_shutdown))
+                            return
                         future.add_done_callback(self._log_if_failed)
                     else:
                         break
