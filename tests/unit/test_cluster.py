@@ -3119,6 +3119,73 @@ Thread(target=wait_for_retry).start()
             release_submit.set()
             scheduler.shutdown()
 
+    def test_executor_rejection_aborts_work_still_queued_by_executor(self):
+        executor = Mock()
+        submitted = []
+        task = Mock()
+        on_shutdown = Mock()
+
+        def queue_then_reject(fn):
+            submitted.append(fn)
+            raise RuntimeError("thread creation failed after queueing")
+
+        executor.submit.side_effect = queue_then_reject
+        scheduler = _Scheduler(executor)
+        try:
+            with self.assertLogs('cassandra.cluster', level='ERROR'):
+                scheduler.schedule_with_shutdown(0, on_shutdown, task)
+                scheduler.join(5)
+
+            assert not scheduler.is_alive()
+            assert len(submitted) == 1
+            on_shutdown.assert_called_once_with()
+
+            submitted[0]()
+            task.assert_not_called()
+            on_shutdown.assert_called_once_with()
+        finally:
+            scheduler.shutdown()
+
+    def test_executor_rejection_does_not_abort_work_that_started(self):
+        executor = Mock()
+        task_started = Event()
+        release_task = Event()
+        task_complete = Event()
+        workers = []
+        on_shutdown = Mock()
+
+        def task():
+            task_started.set()
+            assert release_task.wait(5)
+            task_complete.set()
+
+        def start_then_reject(fn):
+            worker = Thread(target=fn)
+            workers.append(worker)
+            worker.start()
+            assert task_started.wait(5)
+            raise RuntimeError("thread creation failed after queueing")
+
+        executor.submit.side_effect = start_then_reject
+        scheduler = _Scheduler(executor)
+        try:
+            with self.assertLogs('cassandra.cluster', level='ERROR'):
+                scheduler.schedule_with_shutdown(0, on_shutdown, task)
+                scheduler.join(5)
+
+            assert not scheduler.is_alive()
+            on_shutdown.assert_not_called()
+            release_task.set()
+            workers[0].join(5)
+            assert not workers[0].is_alive()
+            assert task_complete.is_set()
+            on_shutdown.assert_not_called()
+        finally:
+            release_task.set()
+            scheduler.shutdown()
+            for worker in workers:
+                worker.join(5)
+
     def test_concurrent_shutdown_owns_executor_rejection_cleanup(self):
         executor = Mock()
         submit_started = Event()

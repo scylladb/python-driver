@@ -7103,6 +7103,33 @@ def _stop_scheduler(scheduler, thread):
     thread.join()
 
 
+class _SchedulerSubmission(object):
+
+    def __init__(self, fn, args, kwargs, on_shutdown):
+        self._fn = fn
+        self._args = args
+        self._kwargs = kwargs
+        self._on_shutdown = on_shutdown
+        self._lock = Lock()
+        self._started = False
+        self._aborted = False
+
+    def run(self):
+        with self._lock:
+            if self._aborted:
+                return
+            self._started = True
+        return self._fn(*self._args, **dict(self._kwargs))
+
+    def abort_if_not_started(self):
+        with self._lock:
+            if self._started or self._aborted:
+                return
+            self._aborted = True
+        if self._on_shutdown is not None:
+            self._on_shutdown()
+
+
 class _Scheduler(Thread):
 
     _queue = None
@@ -7265,12 +7292,14 @@ class _Scheduler(Thread):
                         return
                     if task_to_submit is not None:
                         fn, args, kwargs = task_to_submit
+                        submission = _SchedulerSubmission(
+                            fn, args, kwargs, on_shutdown)
                         try:
-                            future = self._executor.submit(
-                                fn, *args, **dict(kwargs))
+                            future = self._executor.submit(submission.run)
                         except Exception:
                             self._shutdown_after_submit_failure(
-                                (run_at, i, task, on_shutdown))
+                                (run_at, i, task,
+                                 submission.abort_if_not_started))
                             return
                         future.add_done_callback(self._log_if_failed)
                     else:
