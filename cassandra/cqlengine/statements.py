@@ -380,7 +380,7 @@ class MapUpdateClause(ContainerUpdateClause):
         if self._operation == "update":
             self._updates = self.value.keys()
         elif self._operation == "remove":
-            self._removals = {v for v in self.value.keys()}
+            self._removals = {v for v in self.value.keys()} or None
         else:
             if self.previous is None:
                 self._updates = sorted([k for k, v in self.value.items()])
@@ -410,6 +410,9 @@ class MapUpdateClause(ContainerUpdateClause):
     def is_assignment(self):
         if not self._analyzed:
             self._analyze()
+        # an empty update/remove is a no-op, it must not overwrite the map
+        if self._operation in ("update", "remove"):
+            return False
         return self.previous is None and not self._updates and not self._removals
 
     def __unicode__(self):
