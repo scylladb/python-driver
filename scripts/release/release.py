@@ -157,7 +157,10 @@ def write_json(path, value):
 
 def sha256(path):
     with Path(path).open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
+        digest = hashlib.sha256()
+        for chunk in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(chunk)
+        return digest.hexdigest()
 
 
 def output(**values):
@@ -312,8 +315,8 @@ def prepare_metadata(root, version, released):
         not re.search(r"^" + re.escape(version) + r"\n=+", text, re.M),
         "Release changelog section already exists.",
     )
-    init.write_text(version_text)
-    changelog.write_text(
+    changes = {init: version_text}
+    changes[changelog] = (
         "Unreleased\n==========\n\n"
         + version
         + "\n"
@@ -330,21 +333,35 @@ def prepare_metadata(root, version, released):
     tag = version + "-scylla"
     # Older maintenance branches still carry a static list. The current
     # configuration leaves it empty for the build-time catalog policy.
-    if not re.search(r"^TAGS = \[\]$", text, re.M):
+    generated = re.search(r"^TAGS = (\[[^\n]*\])$", text, re.M)
+    if generated:
+        values = ast.literal_eval(generated.group(1))
+        require(
+            isinstance(values, list) and all(
+                isinstance(value, str) and re.fullmatch(
+                    r"[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?-scylla", value
+                ) for value in values
+            ),
+            "Unexpected generated documentation catalog.",
+        )
+        # Build-time discovery must not become committed release metadata.
+        text = text[:generated.start()] + "TAGS = []" + text[generated.end():]
+    else:
         text = replace_once(
             text,
             r"^TAGS = \[\n([\s\S]*?)^\]",
             lambda m: m.group(0)[:-1] + f"    '{tag}',\n]",
         )
-    conf.write_text(text)
+    changes[conf] = text
     installation = root / "docs/installation.rst"
-    installation.write_text(
-        replace_once(
-            installation.read_text(),
-            r'It should print something like "[^"]+"\.',
-            lambda m: f'It should print something like "{version}".',
-        )
+    changes[installation] = replace_once(
+        installation.read_text(),
+        r'It should print something like "[^"]+"\.',
+        lambda m: f'It should print something like "{version}".',
     )
+    # Validate every replacement before changing any of the release files.
+    for path, content in changes.items():
+        path.write_text(content)
     return released
 
 
@@ -529,6 +546,7 @@ def check_push_target(info):
         f"Cannot update {ref} from the retained release; "
         "manual recovery required. Do not rebase retained history.",
     )
+    return current
 
 
 def package_hashes(directory, version, signed=False):
@@ -856,7 +874,7 @@ def publisher_ready():
         [member["login"] for member in members] == ["scylladb-publisher"],
         "The publisher bypass team must contain only scylladb-publisher.",
     )
-    rules = api("rules/branches/" + quote(branch, safe=""))
+    rules = pages("rules/branches/" + quote(branch, safe=""))
     pr_rules = [rule for rule in rules if rule["type"] == "pull_request"]
     require(
         pr_rules,
@@ -959,7 +977,7 @@ def push(state):
         gh("user")["login"] == "scylladb-publisher",
         "Use the scylladb-publisher account credential.",
     )
-    check_push_target(state)
+    current = check_push_target(state)
     require(
         remote_ref("refs/tags/" + state["tag"]) in (None, state["tag_object"]),
         "Remote tag conflicts.",
@@ -971,6 +989,7 @@ def push(state):
         "credential.helper=!gh auth git-credential",
         "push",
         "--atomic",
+        "--force-with-lease=" + launch_ref() + ":" + current,
         "https://github.com/" + REPOSITORY + ".git",
         state["commit"] + ":" + launch_ref(),
         "refs/tags/" + state["tag"] + ":refs/tags/" + state["tag"],
@@ -1031,15 +1050,32 @@ def github_release(directory, state):
         len(remote_assets) == len({item["name"] for item in remote_assets}),
         "Duplicate remote assets.",
     )
+    incomplete = []
     for item in remote_assets:
         require(item["name"] in assets, "Unexpected GitHub release asset.")
-        # Digest is mandatory: never replace or accept an unverified existing
-        # asset.
-        require(
-            item.get("digest") == "sha256:" + sha256(assets[item["name"]]),
-            "GitHub asset hash differs.",
+        if (
+            existing["draft"] and item.get("state") == "starter"
+            and item.get("size") == 0 and item.get("digest") in (None, "")
+        ):
+            require(
+                type(item.get("id")) is int and item["id"] > 0,
+                "Incomplete GitHub asset has no valid ID.",
+            )
+            incomplete.append(item)
+        else:
+            require(
+                item.get("digest") == "sha256:" + sha256(assets[item["name"]]),
+                "GitHub asset hash differs.",
+            )
+    # GitHub can retain an empty starter after an interrupted upload. Validate
+    # the entire draft before removing only these documented placeholders.
+    for item in incomplete:
+        gh(
+            "repos/" + REPOSITORY + f"/releases/assets/{item['id']}",
+            "--method", "DELETE",
         )
-    missing = sorted(set(assets) - {item["name"] for item in remote_assets})
+    completed = {item["name"] for item in remote_assets if item not in incomplete}
+    missing = sorted(set(assets) - completed)
     if existing["draft"]:
         for name in missing:
             command(

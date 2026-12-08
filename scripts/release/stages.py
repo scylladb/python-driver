@@ -168,14 +168,44 @@ def request_preflight(value, rehearsal, destination):
                 baseline, value, rehearsal]
     request_id = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
     endpoint = f"repos/{repo}/actions/workflows/release-publish.yml"
+    expected = {
+        "repository": repo,
+        "caller_run": os.environ["GITHUB_RUN_ID"],
+        "caller_sha": os.environ["GITHUB_SHA"],
+        "baseline": baseline,
+        "request_id": request_id,
+    }
+
+    def save_request(run_id):
+        require(type(run_id) is int and run_id > 0,
+                "Preflight dispatch did not return a valid run ID.")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        write(destination, {**expected, "run_id": run_id})
+        print("Publisher credential preflight:",
+              f"https://github.com/{repo}/actions/runs/{run_id}")
+
+    if destination.exists():
+        saved = read(destination)
+        require(all(saved.get(key) == item for key, item in expected.items())
+                and type(saved.get("run_id")) is int
+                and saved["run_id"] > 0,
+                "Preflight checkpoint belongs to another validation run.")
+        # The wait job checks the recorded run's identity and conclusion.
+        return
+
     def find_run():
         matches = []
         page = 1
         while True:
             runs = api(
-                endpoint
-                + f"/runs?event=workflow_dispatch&per_page=100&page={page}"
+                endpoint + "/runs?" + urlencode({
+                    "event": "workflow_dispatch", "branch": branch,
+                    "head_sha": baseline, "per_page": 100, "page": page,
+                })
             )
+            require(runs.get("total_count", 0) < 1000,
+                    "Preflight history is capped; restore the recorded "
+                    "request instead of dispatching another preflight.")
             matches.extend(
                 item
                 for item in runs["workflow_runs"]
@@ -189,8 +219,9 @@ def request_preflight(value, rehearsal, destination):
 
     workflow = find_run()
     if workflow is None:
-        api(
+        dispatched = api(
             endpoint + "/dispatches",
+            "-H", "X-GitHub-Api-Version: 2026-03-10",
             "--method",
             "POST",
             "--input",
@@ -205,6 +236,12 @@ def request_preflight(value, rehearsal, destination):
                 },
             },
         )
+        if dispatched is not None:
+            # New API versions return the run ID. Retain it immediately;
+            # wait-preflight validates the run once it becomes visible.
+            save_request(dispatched.get("workflow_run_id"))
+            return
+        # Older API versions return no response body.
         for attempt in range(60):
             workflow = find_run()
             if workflow is not None:
@@ -218,22 +255,7 @@ def request_preflight(value, rehearsal, destination):
         workflow["head_sha"] == baseline,
         "Preflight branch changed; rerun PR validation.",
     )
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    write(
-        destination,
-        {
-            "repository": repo,
-            "caller_run": os.environ["GITHUB_RUN_ID"],
-            "caller_sha": os.environ["GITHUB_SHA"],
-            "baseline": baseline,
-            "request_id": request_id,
-            "run_id": workflow["id"],
-        },
-    )
-    print(
-        "Publisher credential preflight:",
-        workflow["html_url"],
-    )
+    save_request(workflow["id"])
 
 
 def wait_preflight(checkpoint, rehearsal, attempts=660):
@@ -403,8 +425,8 @@ def check_release_diff(baseline, head):
                             raise release.Invalid(
                                 "Release metadata must be literal."
                             ) from None
-                    else:
-                        body.append(node)
+                        node.value = ast.Constant(value=None)
+                    body.append(node)
                 return ast.dump(ast.Module(body=body, type_ignores=[]))
 
             require(source(baseline) == source(head),
@@ -572,8 +594,17 @@ def build_docs(candidate, destination, rehearsal):
                         "'hide_version_dropdown', []), "
                         + repr(info["tag"]) + "]\n"
                     )
+            # Pinned master tooling can predate the catalog-generating public
+            # target. Its original multiversion target already preserves ours.
+            makefile = tooling / "docs/Makefile"
+            raw_target = (
+                makefile.is_file() and re.search(
+                    r"^multiversion-raw:", makefile.read_text(), re.M
+                )
+            )
+            target = "multiversion-raw" if raw_target else "multiversion"
             subprocess.run(
-                ["make", "-C", str(tooling / "docs"), "multiversion"],
+                ["make", "-C", str(tooling / "docs"), target],
                 check=True,
                 timeout=3600,
             )
@@ -1000,10 +1031,25 @@ def merge_validated_release(directory, rehearsal):
     require(state["producer_run"] == os.environ["GITHUB_RUN_ID"],
             "Finalizer can merge only its own retained queue run.")
     repo = repository(rehearsal)
-    remote = git("ls-remote", "origin", state["target_ref"]).split()
-    require(remote and remote[0] in (state["producer_sha"], state["commit"]),
-            "Target branch differs; rerun queue validation, never force push.")
-    if remote[0] != state["commit"]:
+
+    def landed():
+        remote = git("ls-remote", "origin", state["target_ref"]).split()
+        require(remote, "Release target branch is missing.")
+        tip = remote[0]
+        if tip == state["commit"]:
+            return True
+        if tip == state["producer_sha"]:
+            return False
+        git("fetch", "--no-tags", "origin", tip)
+        result = subprocess.run(
+            ["git", "merge-base", "--is-ancestor", state["commit"], tip],
+            capture_output=True, timeout=120,
+        )
+        require(result.returncode == 0,
+                "Target branch differs; rerun queue validation, never force push.")
+        return True
+
+    if not landed():
         pr = api(f"repos/{repo}/pulls/{state['pr']}")
         require(
             pr["state"] == "open"
@@ -1015,16 +1061,15 @@ def merge_validated_release(directory, rehearsal):
         check_release_diff(state["producer_sha"], state["commit"])
         if not rehearsal:
             release.blockers()
-    # Release policy intentionally uses the publisher's branch-rules bypass
-    # without checking PR reviews, code-owner or last-push approvals. CI checks
-    # the PR head and merged tree. The release environment supplies credentials
-    # without requiring deployment approval.
-    authenticated_push(repo, state["commit"] + ":" + state["target_ref"])
-    require(
-        git("ls-remote", "origin", state["target_ref"]).split()[0]
-        == state["commit"],
-        "Final branch did not preserve the signed commit.",
-    )
+        # The publisher bypasses PR/deployment approval after CI validation.
+        # The exact lease prevents recreating or replacing a changed target.
+        authenticated_push(
+            repo,
+            "--force-with-lease=" + state["target_ref"] + ":"
+            + state["producer_sha"],
+            state["commit"] + ":" + state["target_ref"],
+        )
+        require(landed(), "Final branch did not preserve the signed commit.")
     output(commit=state["commit"])
 
 

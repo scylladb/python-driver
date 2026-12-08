@@ -5,6 +5,7 @@ publication.
 
 from contextlib import contextmanager
 from io import BytesIO
+import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -62,6 +63,17 @@ def archives(directory, version="3.29.14"):
     return wheel, source
 
 
+@contextmanager
+def isolated_git_environment():
+    environment = {
+        key: value for key, value in os.environ.items()
+        if not key.startswith("GIT_")
+    }
+    environment.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    with patch.dict(os.environ, environment, clear=True):
+        yield
+
+
 class MetadataTests(unittest.TestCase):
     def test_generated_catalog_does_not_need_release_tag_edits(self):
         with self.source() as root:
@@ -82,12 +94,53 @@ class MetadataTests(unittest.TestCase):
             )
             self.assertEqual(conf.read_bytes(), before)
 
+    def test_populated_build_catalog_is_removed_from_release_metadata(self):
+        with self.source() as root:
+            conf = root / "docs/conf.py"
+            conf.write_text(
+                "TAGS = ['3.29.13-scylla', '3.30.0-scylla']\n"
+                "smv_latest_version = TAGS[-1] if TAGS else ''\n"
+            )
+            release.prepare_metadata(root, "3.29.14", "2026-11-05")
+            self.assertEqual(conf.read_text(),
+                             "TAGS = []\n"
+                             "smv_latest_version = TAGS[-1] if TAGS else ''\n")
+            self.assertEqual(release.prepared_metadata_date(root, "3.29.14"),
+                             "2026-11-05")
+
     @contextmanager
     def source(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             metadata_fixture(root)
             yield root
+
+    def test_invalid_layout_leaves_all_metadata_unchanged(self):
+        for name, invalid in (
+            ("docs/conf.py", "OTHER_TAGS = []\n"),
+            ("docs/installation.rst", "Missing version example.\n"),
+        ):
+            with self.subTest(name=name), self.source() as root:
+                path = root / name
+                original = path.read_bytes()
+                path.write_text(invalid)
+                before = {p: p.read_bytes() for p in root.rglob("*")
+                          if p.is_file()}
+                with self.assertRaises(release.Invalid):
+                    release.prepare_metadata(root, "3.29.14", "2026-11-05")
+                self.assertEqual(before, {p: p.read_bytes() for p in before})
+                path.write_bytes(original)
+                release.prepare_metadata(root, "3.29.14", "2026-11-05")
+                self.assertEqual(release.prepared_metadata_date(root, "3.29.14"),
+                                 "2026-11-05")
+
+    def test_sha256_streams_large_files_on_supported_pythons(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "artifact"
+            data = b"release artifact" * 100000
+            path.write_bytes(data)
+            self.assertEqual(release.sha256(
+                path), hashlib.sha256(data).hexdigest())
 
     def test_release_metadata(self):
         with self.source() as root:
