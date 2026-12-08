@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Validate, sign and publish a release across independent workflow runs.
 
-Queue validation runs without release credentials. The finalizer signs its
-retained tree and lands an ordinary fast-forward merge commit. Publishers use
-artifact IDs, never the newest artifact with a matching name.
+Queue validation runs without release credentials. Native queue publication
+signs the landed tree without moving the source branch; legacy finalizers retain
+their original fast-forward recovery behavior. Publishers use retained artifact
+identities rather than selecting the newest matching artifact.
 """
 
 import argparse
@@ -96,12 +97,17 @@ def release_message(queue):
         git("show", queue["candidate"] + ":CHANGELOG.rst"), queue["version"],
     )
     branch = queue["target_ref"].removeprefix("refs/heads/")
+    if queue.get("native_queue"):
+        source = (f"Queue validation: https://github.com/{queue['repository']}/"
+                  f"actions/runs/{queue['producer_run']}\n")
+    else:
+        source = (f"Release PR: https://github.com/{queue['repository']}/"
+                  f"pull/{queue['pr']}\n")
     return (
         f"Release scylla-driver {queue['version']}\n\n"
         f"Release date: {released}\n"
         f"Tag: {queue['tag']}\n"
-        f"Release PR: https://github.com/"
-        f"{queue['repository']}/pull/{queue['pr']}\n"
+        f"{source}"
         f"Target branch: {branch}\n\n"
         f"Release notes\n=============\n\n{notes}\n\n"
         "Release-Publisher: true\n"
@@ -782,6 +788,12 @@ def sign_release(validated, destination, rehearsal):
             and info["version"] == queue["version"]
             and info["tag"] == queue["tag"],
             "Validated tree differs from the retained bundle.")
+    sign_checkpoint(validated, destination, rehearsal, queue, validation,
+                    [info["baseline"], queue["head"]])
+
+
+def sign_checkpoint(validated, destination, rehearsal, queue, validation, parents):
+    """Retain signatures only after the caller verifies the source handoff."""
     message = release_message(queue)
     shutil.copytree(validated, destination)
     with signer(rehearsal), signing.signing_session() as environment:
@@ -793,7 +805,7 @@ def sign_release(validated, destination, rehearsal):
         })
         commit = release.git(
             "commit-tree", "-S" + signing.SIGNING + "!", queue["tree"],
-            "-p", info["baseline"], "-p", queue["head"],
+            *(arg for parent in parents for arg in ("-p", parent)),
             payload=message,
             env=environment,
         )
@@ -888,9 +900,16 @@ def verify_checkpoint(directory, rehearsal, commit=None):
             git("rev-parse", release.SIGNED_REF) == state["commit"]
             and git("rev-parse", state["commit"] + "^{tree}") == state["tree"]
             and git("show", "-s", "--format=%P", state["commit"]).split()
-            == [state["producer_sha"], state["head"]],
+            == ([state["merged_commit"]] if state.get("native_queue")
+                else [state["producer_sha"], state["head"]]),
             "Signed commit differs from the validated merge.",
         )
+        if state.get("native_queue"):
+            require(git("rev-parse", state["merged_commit"] + "^{tree}")
+                    == state["tree"],
+                    "Signed native release differs from the landed tree.")
+            git("merge-base", "--is-ancestor", state["base_sha"],
+                state["merged_commit"])
         require(
             git("rev-parse", "refs/tags/" + state["tag"])
             == state["tag_object"],

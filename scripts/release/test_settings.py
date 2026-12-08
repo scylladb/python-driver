@@ -82,10 +82,22 @@ class SettingsTests(unittest.TestCase):
                 )
             ],
             "rules/branches/master": [
-                {"type": "pull_request", "ruleset_id": 1}
+                {"type": "pull_request", "ruleset_id": 1},
+                {"type": "merge_queue", "parameters": {
+                    "max_entries_to_build": 1, "max_entries_to_merge": 1,
+                }},
+                {"type": "required_status_checks", "parameters": {
+                    "required_status_checks": [{"context": "Release queue validation"}],
+                }}
             ],
             "rules/branches/branch-3.29.x": [
-                {"type": "pull_request", "ruleset_id": 1}
+                {"type": "pull_request", "ruleset_id": 1},
+                {"type": "merge_queue", "parameters": {
+                    "max_entries_to_build": 1, "max_entries_to_merge": 1,
+                }},
+                {"type": "required_status_checks", "parameters": {
+                    "required_status_checks": [{"context": "Release queue validation"}],
+                }}
             ],
             "rulesets?includes_parents=true": [
                 {"id": 2, "target": "tag", "enforcement": "active"},
@@ -191,6 +203,25 @@ class SettingsTests(unittest.TestCase):
         self.values["actions/policies/5"]["rules"][0]["parameters"]["allowed_events"] = ["workflow_dispatch"]
         self.assertIn("policy 5 blocks required events", "\n".join(self.audit()))
 
+    def test_native_queue_and_required_gate_must_be_configured(self):
+        for kind, message in (("merge_queue", "native merge queue"),
+                              ("required_status_checks", "Release queue validation")):
+            with self.subTest(rule=kind):
+                rules = self.lists["rules/branches/master"]
+                self.lists["rules/branches/master"] = [
+                    rule for rule in rules if rule["type"] != kind
+                ]
+                self.assertIn(message, "\n".join(self.audit()))
+                self.lists["rules/branches/master"] = rules
+
+    def test_native_queue_does_not_require_temporary_dispatch_tags(self):
+        self.lists["rulesets?includes_parents=true"] = []
+        self.lists["environments/release/deployment-branch-policies"] = [
+            {"type": "branch", "name": "master"},
+            {"type": "branch", "name": "branch-3.29.x"},
+        ]
+        self.assertEqual(self.audit(), [])
+
     def test_complete_settings_pass(self):
         self.assertEqual(self.audit(), [])
 
@@ -199,9 +230,8 @@ class SettingsTests(unittest.TestCase):
             {"type": "branch", "name": "master"}
         ]
         errors = self.audit()
-        self.assertEqual(len(errors), 2)
+        self.assertEqual(len(errors), 1)
         self.assertIn("branch-3.29.x", errors[0])
-        self.assertIn("tag policy", errors[1])
 
     def test_missing_admin_bypass_and_branch_protection_are_reported(self):
         self.values["rulesets/1"]["bypass_actors"] = []

@@ -192,13 +192,14 @@ There are a few options.  Use ``--help`` to see them all::
 GitHub releases and release notes
 =================================
 
-Use the signed manual release workflow in ``.github/workflows/release.yml``.
-See ``scripts/release/README.md`` for validation, credential access, publication and
-recovery instructions. This is the release pipeline; release-note filtering
-adds no separate publication path and does not change its test-skip inputs,
-signing, retained-state recovery or PyPI hash checks.
+Prepare a release PR and add it to GitHub's native merge queue. The
+``release-queue.yml`` workflow validates its exact source tree, and
+``release-publish.yml`` automatically publishes only after that tree lands.
+See ``scripts/release/README.md`` for configuration, credential access and
+retained-state recovery. The old manual workflow is temporary for the 3.29.14
+migration; remove it after that publication succeeds.
 
-After PyPI verification and signed history publication, the pipeline creates a
+After PyPI verification and signed tag publication, the pipeline creates a
 GitHub draft with generated notes and the asset-verification instructions. It
 uploads and verifies the signed assets before publishing the immutable release.
 Reruns resume an existing draft, including one absent from the tag lookup, and
@@ -227,7 +228,7 @@ Labeling runs when a PR opens, changes, reopens, is edited or closes.
 The action reads the labeler configuration from the trusted workflow revision;
 it does not check out or execute code from the PR.
 
-Before manually dispatching a release, identify the merged PRs included since
+Before adding a release PR to the merge queue, identify the merged PRs included since
 its previous release. Run ``Classify release notes`` manually on ``master`` with
 ``pr_number`` for each PR needing classification or backfilling. For example::
 

@@ -276,121 +276,51 @@ class StagedWorkflowTests(unittest.TestCase):
                 self.assertIn("ref: ${{ github.sha }}", checkout)
                 self.assertNotIn("inputs.release-commit", checkout)
 
-    def test_finalizer_requires_complete_validation_in_each_mode(self):
+    def test_native_queue_requires_all_validation_before_success(self):
         workflow = WORKFLOW.with_name("release-queue.yml")
         with patch.object(sys.modules[__name__], "WORKFLOW", workflow):
-            for rehearsal in (False, True):
-                required = [
-                    "candidate", "publisher-ready", "docs", "helper-tests",
-                ] + (
-                    ["rehearsal-packages"]
-                    if rehearsal
-                    else ["packages", "integration"]
-                )
-                values = {"inputs.rehearsal": rehearsal}
-                values.update(
-                    {
-                        f"needs.{name}.result": "success"
-                        if name in required
-                        else "skipped"
-                        for name in (
-                            "candidate",
-                            "publisher-ready",
-                            "docs",
-                            "helper-tests",
-                            "packages",
-                            "integration",
-                            "rehearsal-packages",
-                        )
-                    }
-                )
-                self.assertTrue(gate("validation", values))
-                self.assertFalse(gate("validation", values, cancelled=True))
-                for dependency in required:
-                    for result in ("failure", "cancelled", "skipped"):
-                        with self.subTest(
-                            rehearsal=rehearsal,
-                            dependency=dependency,
-                            result=result,
-                        ):
-                            self.assertFalse(
-                                gate(
-                                    "validation",
-                                    {
-                                        **values,
-                                        f"needs.{dependency}.result": result,
-                                    },
-                                )
-                            )
-            self.assertIn("needs: validation", job_source("checkpoint"))
-            for job, dependencies in (
-                ("checkpoint", ("validation",)),
-
-                ("publication-ref", ("finalize",)),
-                ("publish", ("finalize", "publication-ref")),
-            ):
-                baseline = {f"needs.{dep}.result": "success"
-                            for dep in dependencies}
-                self.assertTrue(gate(job, baseline))
-                self.assertFalse(gate(job, baseline, cancelled=True))
-                for dependency in dependencies:
-                    for result in ("failure", "skipped", "cancelled"):
-                        values = {**baseline,
-                                  f"needs.{dependency}.result": result}
-                        self.assertFalse(gate(job, values))
-            sign = job_source("sign")
-            self.assertLess(sign.index("restore-signed"),
-                            sign.index('stages.py" sign-release'))
-            self.assertIn("name: release-signed", sign)
-            self.assertNotIn('stages.py" merge-validated-release', sign)
-            finalizer = job_source("finalize")
-            self.assertIn("needs.sign.outputs.artifact", finalizer)
-            self.assertNotIn("secrets.GPG_", finalizer)
-            for restored in ("true", "false"):
-                for result in ("success", "failure", "skipped", "cancelled"):
-                    values = {
-                        "needs.validation.result": "success",
-                        "needs.checkpoint.result": "success",
-                        "needs.checkpoint.outputs.restored": restored,
-                        "needs.sign.result": result,
-                    }
-                    self.assertEqual(
-                        gate("finalize", values),
-                        result == "success" or
-                        (restored == "true" and result == "skipped"),
-                    )
-                    self.assertFalse(gate("finalize", values,
-                                          cancelled=True))
-                    for dependency in ("validation", "checkpoint"):
-                        self.assertFalse(gate("finalize", {
-                            **values, f"needs.{dependency}.result": "failure",
+            required = ["candidate", "docs", "helper-tests", "packages", "integration"]
+            values = {f"needs.{name}.result": "success" for name in required}
+            values["needs.candidate.outputs.release"] = "true"
+            self.assertTrue(gate("validation", values))
+            self.assertFalse(gate("validation", values, cancelled=True))
+            for dependency in required:
+                for result in ("failure", "cancelled", "skipped"):
+                    with self.subTest(dependency=dependency, result=result):
+                        self.assertFalse(gate("validation", {
+                            **values, f"needs.{dependency}.result": result,
                         }))
-            for name in (
-                "candidate",
-                "publisher-ready",
-                "packages",
-                "integration",
-                "rehearsal-packages",
-                "docs",
-                "helper-tests",
-                "validation",
-            ):
+            self.assertFalse(gate("validation", {
+                **values, "needs.candidate.outputs.release": "false",
+            }))
+            for name in required + ["validation"]:
                 source = job_source(name)
-                self.assertNotIn("secrets.GPG_", source)
-                self.assertNotIn("secrets.PUBLISHER_TOKEN", source)
+                self.assertNotIn("secrets.", source)
+                self.assertNotIn("environment:", source)
+            source = workflow.read_text()
+            self.assertIn("merge_group:", source)
+            self.assertIn("name: Release queue validation", source)
+            for forbidden in ("workflow_dispatch:", "merge-validated-release",
+                              "create-publication-ref", "git push"):
+                self.assertNotIn(forbidden, source)
 
-    def test_publication_reuses_artifact_without_build_or_signing(self):
+    def test_publication_reuses_signed_artifact_without_rebuilding(self):
         workflow = WORKFLOW.with_name("release-publish.yml")
         with patch.object(sys.modules[__name__], "WORKFLOW", workflow):
-            for name in ("handoff", "tag", "pypi-stage", "verify-pypi",
-                         "rehearsal-pypi", "github", "docs"):
+            for name in ("tag", "pypi-stage", "pypi", "verify-pypi", "github", "docs"):
                 with self.subTest(job=name):
                     source = job_source(name)
-                    self.assertIn(
-                        "artifact-ids: ${{ inputs.artifact-id }}", source
-                    )
-                    self.assertIn("run-id: ${{ inputs.producer-run }}", source)
+                    self.assertIn("artifact-ids:", source)
+                    self.assertIn("run-id: ${{ github.run_id }}", source)
                     self.assert_publication_has_no_build_or_signing(source)
+            sign = job_source("sign")
+            self.assertIn("needs: checkpoint", sign)
+            self.assertIn("needs.checkpoint.outputs.restored != 'true'", sign)
+            self.assertIn("name: release-signed", sign)
+            self.assertNotIn("overwrite: true", sign)
+            checkpoint = job_source("checkpoint")
+            self.assertIn("needs.handoff.outputs.landed == 'true'", checkpoint)
+            self.assertIn("native_queue.py restore", checkpoint)
 
     def test_production_pypi_staging_authenticates_github_blocker_check(self):
         workflow = WORKFLOW.with_name("release-publish.yml")
@@ -417,7 +347,6 @@ class StagedWorkflowTests(unittest.TestCase):
             self.assertNotIn("./docs/_utils/deploy.sh", source)
             refresh = job_source("refresh-docs")
             self.assertIn("needs: docs", refresh)
-            self.assertIn("!inputs.rehearsal", refresh)
             self.assertIn("needs.docs.result == 'success'", refresh)
             self.assertIn(
                 "gh workflow run docs-pages.yml --ref master", refresh
@@ -461,34 +390,38 @@ class StagedWorkflowTests(unittest.TestCase):
             'verify-checkpoint --input signed'
         )
 
-    def test_dispatch_uses_retained_checkpoint_and_stable_ref(self):
-        with patch.object(
-            sys.modules[__name__],
-            "WORKFLOW",
-            WORKFLOW.with_name("release-queue.yml"),
-        ):
-            source = job_source("publish")
-            self.assertIn("ARTIFACT: ${{ needs.finalize.outputs.artifact }}",
-                          source)
-            self.assertNotIn("environment:", source)
-            self.assertNotIn("secrets.", source)
-            self.assertIn("needs.publication-ref.outputs.ref", source)
-            self.assertIn('--ref "$RELEASE_REF"', source)
-            self.assertNotIn("github.ref_name", source)
-            self.assert_publication_has_no_build_or_signing(source)
-            ref = job_source("publication-ref")
-            self.assertIn("create-publication-ref --input", ref)
-            self.assertIn(
-                "environment: ${{ inputs.rehearsal && "
-                "'release-rehearsal' || 'release' }}", ref
-            )
-            creation = ref.split(
-                "- name: Pin dispatch to a never-updated publication tag", 1
-            )[1]
-            self.assertIn(
-                "GH_TOKEN: ${{ inputs.rehearsal && "
-                "github.token || secrets.PUBLISHER_TOKEN }}", creation
-            )
+    def test_publication_requires_successful_native_queue_and_actual_landing(self):
+        with patch.object(sys.modules[__name__], "WORKFLOW",
+                          WORKFLOW.with_name("release-publish.yml")):
+            source = WORKFLOW.read_text()
+            self.assertIn("workflow_run:", source)
+            self.assertIn("workflows: [Release queue]", source)
+            values = {
+                "github.event_name": "workflow_run",
+                "github.repository": "scylladb/python-driver",
+                "github.event.workflow_run.event": "merge_group",
+                "github.event.workflow_run.conclusion": "success",
+            }
+            self.assertTrue(gate("handoff", values))
+            for key, value in (("github.event_name", "workflow_dispatch"),
+                               ("github.event.workflow_run.event", "pull_request"),
+                               ("github.event.workflow_run.conclusion", "failure"),
+                               ("github.repository", "other/repo")):
+                self.assertFalse(gate("handoff", {**values, key: value}))
+            handoff = job_source("handoff")
+            self.assertIn("native_queue.py download", handoff)
+            self.assertIn("native_queue.py wait-landed", handoff)
+            self.assertNotIn("environment:", handoff)
+            for restored in ("true", "false"):
+                for result in ("success", "failure", "skipped", "cancelled"):
+                    values = {
+                        "needs.checkpoint.result": "success",
+                        "needs.checkpoint.outputs.restored": restored,
+                        "needs.sign.result": result,
+                    }
+                    self.assertEqual(gate("tag", values), result == "success" or
+                                     (restored == "true" and result == "skipped"))
+                    self.assertFalse(gate("tag", values, cancelled=True))
 
     def test_legacy_and_staged_publication_share_a_queue(self):
         legacy = WORKFLOW.read_text()
@@ -507,7 +440,7 @@ class StagedWorkflowTests(unittest.TestCase):
         with patch.object(sys.modules[__name__], "WORKFLOW", workflow):
             for job in (
                 "preflight-checks", "handoff", "pypi-stage", "verify-pypi",
-                "rehearsal-pypi", "docs",
+                "checkpoint", "docs",
             ):
                 source = job_source(job)
                 for forbidden in (
@@ -527,45 +460,27 @@ class StagedWorkflowTests(unittest.TestCase):
             self.assertIn("attestations: true", upload)
 
     def test_publication_waits_for_successful_or_unneeded_upload(self):
-        for filename in ("release.yml", "release-publish.yml"):
+        for filename, source in (("release.yml", "publication-checks"),
+                                 ("release-publish.yml", "pypi-stage")):
             with patch.object(sys.modules[__name__], "WORKFLOW",
                               WORKFLOW.with_name(filename)):
-                staged = filename == "release-publish.yml"
-                for rehearsal in ((True, False) if staged else (False,)):
-                    for missing in ("true", "false"):
-                        for result in (
-                            "success", "failure", "skipped", "cancelled",
-                        ):
-                            source = "pypi-stage" if staged else (
-                                "publication-checks"
-                            )
-                            values = {
-                                "inputs.rehearsal": rehearsal,
-                                f"needs.{source}.result": "success",
-                                f"needs.{source}.outputs.missing": missing,
-                                "needs.pypi.result": result,
-                                "needs.publisher-ready.result": "success",
-                                "needs.rehearsal-pypi.result": "success",
-                            }
-                            expected = rehearsal or (
-                                result == "success" or
-                                (missing == "false" and result == "skipped")
-                            )
-                            self.assertEqual(gate("verify-pypi", values),
-                                             expected)
-                            self.assertFalse(gate("verify-pypi", values,
-                                                  cancelled=True))
-                            if rehearsal:
-                                values["needs.rehearsal-pypi.result"] = result
-                                self.assertEqual(
-                                    gate("verify-pypi", values),
-                                    result == "success",
-                                )
-                            else:
-                                values[f"needs.{source}.result"] = "failure"
-                                self.assertFalse(gate("verify-pypi", values))
+                for missing in ("true", "false"):
+                    for result in ("success", "failure", "skipped", "cancelled"):
+                        values = {
+                            f"needs.{source}.result": "success",
+                            f"needs.{source}.outputs.missing": missing,
+                            "needs.pypi.result": result,
+                            "needs.publisher-ready.result": "success",
+                        }
+                        self.assertEqual(gate("verify-pypi", values),
+                                         result == "success" or
+                                         (missing == "false" and result == "skipped"))
+                        self.assertFalse(gate("verify-pypi", values, cancelled=True))
+                        self.assertFalse(gate("verify-pypi", {
+                            **values, f"needs.{source}.result": "failure",
+                        }))
+                downstream = "github" if source == "pypi-stage" else "publish"
                 for result in ("failure", "skipped", "cancelled"):
-                    downstream = "github" if staged else "publish"
                     self.assertFalse(gate(downstream, {
                         "needs.verify-pypi.result": result,
                     }))
@@ -574,7 +489,6 @@ class StagedWorkflowTests(unittest.TestCase):
     def test_preflight_wait_is_separate_and_preserves_request_on_retry(self):
         for filename, requester in (
             ("release-pr.yml", "checks"),
-            ("release-queue.yml", "candidate"),
         ):
             with patch.object(
                 sys.modules[__name__], "WORKFLOW", WORKFLOW.with_name(filename)
