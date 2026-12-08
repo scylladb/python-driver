@@ -17,6 +17,7 @@ import unittest
 import logging
 import sys
 import os
+import time
 
 from packaging.version import Version
 from unittest.mock import Mock, patch
@@ -28,7 +29,7 @@ from cassandra.encoder import Encoder
 from cassandra.metadata import (IndexMetadata, Token, murmur3, Function, Aggregate, protect_name, protect_names,
                                 RegisteredTableExtension, _RegisteredExtensionType, get_schema_parser,
                                 group_keys_by_replica, NO_VALID_REPLICA)
-from cassandra.protocol import QueryMessage, ProtocolHandler
+from cassandra.protocol import QueryMessage, ProtocolHandler, ServerError
 
 from tests.integration import (get_cluster, use_singledc, PROTOCOL_VERSION, execute_until_pass,
                                BasicSegregatedKeyspaceUnitTestCase, BasicSharedKeyspaceUnitTestCase,
@@ -46,6 +47,21 @@ log = logging.getLogger(__name__)
 
 def setup_module():
     use_singledc()
+
+
+def create_pagination_table(session, query):
+    # Scylla can reject a schema proposal when another group0 change wins.
+    # The caller uses IF NOT EXISTS, so retrying creation is safe.
+    for attempt in range(5):
+        try:
+            return session.execute(query)
+        except ServerError as exc:
+            message = exc.message.replace('group 0', 'group0')
+            if (message != 'Failed to apply group0 change due to concurrent modification'
+                    or attempt == 4):
+                raise
+            log.warning('Retrying table creation after a concurrent group0 change')
+            time.sleep(.1 * (attempt + 1))
 
 
 class HostMetaDataTests(BasicExistingKeyspaceUnitTestCase):
@@ -1060,8 +1076,10 @@ class SchemaMetadataTests(BasicSegregatedKeyspaceUnitTestCase):
     def test_metadata_pagination(self):
         self.cluster.refresh_schema_metadata()
         for i in range(12):
-            self.session.execute("CREATE TABLE %s.%s_%d (a int PRIMARY KEY, b map<text, text>)"
-                                 % (self.keyspace_name, self.function_table_name, i))
+            create_pagination_table(
+                self.session,
+                "CREATE TABLE IF NOT EXISTS %s.%s_%d (a int PRIMARY KEY, b map<text, text>)"
+                % (self.keyspace_name, self.function_table_name, i))
 
         self.cluster.schema_metadata_page_size = 5
         self.cluster.refresh_schema_metadata()
