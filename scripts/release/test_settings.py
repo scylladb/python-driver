@@ -203,3 +203,20 @@ class SettingsTests(unittest.TestCase):
         self.assertIn("Create the release environment", errors)
         self.assertIn("Configure GPG_PRIVATE_KEY", errors)
         self.assertIn("Create the dedicated", errors)
+
+    def test_excluded_bookkeeping_workflows_are_not_allowed(self):
+        for exclusions, count in (
+            ([".github/workflows/*"], 2),
+            ([".github/workflows/call_jira_sync.yml"], 1),
+        ):
+            with self.subTest(exclusions=exclusions):
+                policy = self.values["actions/policies/4"]
+                policy["conditions"]["workflow_path"]["exclude"] = exclusions
+                errors = self.audit()
+                self.assertEqual(len(errors), count)
+                self.assertTrue(
+                    all(
+                        "Allow pull_request_target" in error
+                        for error in errors
+                    )
+                )

@@ -5,6 +5,7 @@ Run it after configuring the release environment and before enabling releases.
 """
 
 import argparse
+from fnmatch import fnmatchcase
 import re
 
 import release
@@ -191,7 +192,14 @@ def check(branches):
                 "Scope pull_request_target policies to the two bookkeeping workflows.",
             )
             if narrow:
-                allowed.update(set(includes) - set(scope.get("exclude", [])))
+                allowed.update(
+                    path
+                    for path in includes
+                    if not any(
+                        fnmatchcase(path, pattern)
+                        for pattern in scope.get("exclude", [])
+                    )
+                )
     for path in sorted(bookkeeping):
         expect(
             path in allowed,
