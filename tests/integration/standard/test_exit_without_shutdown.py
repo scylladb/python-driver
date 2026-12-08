@@ -68,7 +68,11 @@ print("collected" if ok else "loop thread stuck in Session.__del__", flush=True)
 os._exit(0 if ok else 3)
 """
 
-SHARDS = int(os.getenv('EXIT_HANG_SMP', '8'))  # overprovisioned, fits a 4-core CI runner
+# Older Seastar versions reject --smp above the available CPU count even
+# with --overprovisioned. The trace hook forces the deadlock with any count.
+_available_cpus = (len(os.sched_getaffinity(0)) if hasattr(os, 'sched_getaffinity')
+                   else os.cpu_count() or 1)
+SHARDS = int(os.getenv('EXIT_HANG_SMP', str(min(8, _available_cpus))))
 
 
 def setup_module():
