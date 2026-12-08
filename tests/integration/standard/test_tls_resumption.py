@@ -27,11 +27,13 @@ import ssl
 import tempfile
 import unittest
 
+from packaging.version import Version
+
 from cassandra.cluster import Cluster
 from cassandra.ssl_session_cache import SSLSessionCache
 from tests.integration import (use_singledc, get_cluster, remove_cluster,
                                start_cluster_wait_for_up, KEEP_TEST_CLUSTER,
-                               SCYLLA_VERSION, TestCluster)
+                               SCYLLA_VERSION, TestCluster, get_scylla_version)
 from tests.tls_certificates import HAVE_CRYPTOGRAPHY, write_self_signed_cert
 from tests.util import wait_until
 
@@ -53,6 +55,9 @@ def setup_module():
         raise unittest.SkipTest(
             'client_encryption_options are configured the Scylla way here; '
             'set SCYLLA_VERSION to run this')
+    if Version(get_scylla_version(SCYLLA_VERSION)) < Version('2026.1'):
+        raise unittest.SkipTest(
+            'Scylla 2026.1 or newer is required for TLS session tickets')
     # Asked of the class TestCluster will actually use, not of the selector:
     # tests.integration sets Cluster.connection_class from EVENT_LOOP_MANAGER
     # only when it resolved one, and leaves the driver's own default in place
