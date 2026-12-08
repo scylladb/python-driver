@@ -71,13 +71,6 @@ def check(branches, publisher_actors=()):
             ),
             f"Allow branch {branch} in the release environment.",
         )
-    expect(
-        any(
-            p["type"] == "tag" and p["name"] == "release-publish-*"
-            for p in policies
-        ),
-        "Allow tag policy release-publish-* in the release environment.",
-    )
 
     allowed_branches = set(branches)
     for policy in policies:
@@ -120,6 +113,19 @@ def check(branches, publisher_actors=()):
         )
         pr_rules = [rule for rule in rules if rule["type"] == "pull_request"]
         expect(pr_rules, f"Protect {branch} with a pull request requirement.")
+        queue_rules = [rule for rule in rules if rule["type"] == "merge_queue"]
+        expect(queue_rules, f"Enable the native merge queue on {branch}.")
+        for rule in queue_rules:
+            parameters = rule["parameters"]
+            expect(parameters.get("max_entries_to_build") == 1
+                   and parameters.get("max_entries_to_merge") == 1,
+                   f"Validate and merge one queue entry at a time on {branch}.")
+        expect(any(
+            rule["type"] == "required_status_checks" and any(
+                check["context"] == "Release queue validation"
+                for check in rule["parameters"]["required_status_checks"]
+            ) for rule in rules
+        ), f"Require Release queue validation on {branch}.")
         for rule in pr_rules:
             ruleset = release.api(f"rulesets/{rule['ruleset_id']}")
             expect(
@@ -144,7 +150,7 @@ def check(branches, publisher_actors=()):
         if any(rule["type"] == "creation" for rule in ruleset["rules"])
     ]
     expect(
-        bool(creation_rulesets) and all(
+        all(
             release.ADMIN_BYPASS in ruleset["bypass_actors"]
             and all(
                 actor == release.ADMIN_BYPASS
@@ -161,7 +167,7 @@ def check(branches, publisher_actors=()):
         "Restrict release-publish-* tag creation to administrators and explicitly configured publishers in every matching ruleset.",
     )
     expect(
-        any(
+        not tag_rulesets or any(
             {"update", "deletion"}
             <= {rule["type"] for rule in ruleset["rules"]}
             and not ruleset["bypass_actors"]
