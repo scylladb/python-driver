@@ -7,7 +7,7 @@ from unittest.mock import patch
 import sys
 
 WORKFLOW = (
-    Path(__file__).resolve().parents[2] / ".github/workflows/release.yml"
+    Path(__file__).resolve().parents[2] / ".github/workflows/release-publish.yml"
 )
 
 
@@ -63,203 +63,6 @@ class WorkflowTests(unittest.TestCase):
                     "github.actor": actor,
                     "github.event.head_commit.message": message,
                 }), expected)
-
-    def test_signing_requires_all_validation_or_original_retained_state(self):
-        job = "checkpoint"
-        baseline = {
-            "needs.prepare.result": "success",
-            "needs.prepare.outputs.retained": "false",
-            "needs.build.result": "success",
-            "needs.metadata.result": "success",
-            "needs.integration.result": "success",
-            "inputs.skip-integration-matrix": False,
-        }
-        self.assertTrue(gate(job, baseline))
-        for dep in (
-            "prepare",
-            "build",
-            "metadata",
-            "integration",
-        ):
-            for result in ("failure", "cancelled"):
-                with self.subTest(
-                    dep=dep, result=result
-                ):
-                    self.assertFalse(
-                        gate(
-                            job,
-                            dict(
-                                baseline,
-                                **{
-                                    f"needs.{dep}.result": result,
-                                },
-                            ),
-                        )
-                    )
-        skipped = dict(
-            baseline,
-            **{
-                "needs.integration.result": "skipped",
-            },
-        )
-        self.assertFalse(gate(job, skipped))
-        self.assertTrue(
-            gate(
-                job,
-                dict(
-                    skipped,
-                    **{
-                        "inputs.skip-integration-matrix": True,
-                    },
-                ),
-            )
-        )
-        retained = dict(
-            baseline,
-            **{
-                "needs.prepare.outputs.retained": "true",
-                "needs.build.result": "skipped",
-                "needs.metadata.result": "skipped",
-                "needs.integration.result": "skipped",
-            },
-        )
-        self.assertTrue(gate(job, retained))
-        self.assertFalse(gate(job, retained, cancelled=True))
-        self.assertFalse(
-            gate(
-                job,
-                dict(
-                    retained,
-                    **{
-                        "needs.prepare.result": "failure",
-                    },
-                ),
-            )
-        )
-
-    def test_legacy_release_dispatch_builds_its_tag_outside_menu_window(self):
-        docs = job_source("docs")
-        self.assertIn("needs: [publish, prepare]", docs)
-        self.assertIn("needs.prepare.outputs.version", docs)
-        self.assertIn('release-tag="$RELEASE_TAG"', docs)
-        publisher = WORKFLOW.with_name("docs-pages.yml").read_text()
-        self.assertIn("RELEASE_DOCS_TAG: ${{ inputs.release-tag }}", publisher)
-
-    def test_release_credentials_are_limited_to_credential_jobs(self):
-        for job in (
-            "prepare", "build", "metadata", "integration", "checkpoint",
-            "publication-checks", "verify-pypi", "docs",
-        ):
-            with self.subTest(job=job):
-                source = job_source(job)
-                for forbidden in (
-                    "environment:", "secrets.GPG_", "secrets.PUBLISHER_TOKEN",
-                    "id-token: write", "secrets: inherit",
-                ):
-                    self.assertNotIn(forbidden, source)
-        sign = job_source("sign")
-        self.assertIn("'release-dry-run' || 'release'", sign)
-        self.assertNotIn("secrets.PUBLISHER_TOKEN", sign)
-        self.assertNotIn("id-token: write", sign)
-        for secret in ("GPG_PRIVATE_KEY", "GPG_PASSPHRASE"):
-            self.assertIn("secrets." + secret, sign)
-        for job in ("publisher-ready", "publish"):
-            source = job_source(job)
-            self.assertIn("environment: release", source)
-            self.assertIn("secrets.PUBLISHER_TOKEN", source)
-            self.assertNotIn("secrets.GPG_", source)
-            self.assertNotIn("id-token: write", source)
-        upload = job_source("pypi")
-        self.assertIn("environment: release", upload)
-        self.assertIn("id-token: write", upload)
-        self.assertIn("check-publication --pending pending", upload)
-        self.assertNotIn("stage-publication", upload)
-        self.assertIn("attestations: true", upload)
-        self.assertIn("skip-existing: true", upload)
-        self.assertLess(upload.index("check-publication"),
-                        upload.index("pypa/gh-action-pypi-publish@"))
-
-    def test_retry_checks_for_checkpoint_before_signing_again(self):
-        sign = job_source("sign")
-        self.assertLess(sign.index('release.py" restore'),
-                        sign.index('release.py" sign'))
-        self.assertLess(sign.index('release.py" sign'),
-                        sign.index('release.py" verify'))
-        self.assertLess(sign.index('release.py" verify'),
-                        sign.index("name: release-state"))
-        self.assertIn("if: steps.restore.outputs.retained != 'true'", sign)
-        self.assertNotIn("prepublish", sign)
-        self.assertNotIn("collect", sign)
-        self.assertNotIn("pypa/gh-action-pypi-publish", sign)
-        for retained in ("true", "false"):
-            for result in ("success", "failure", "cancelled", "skipped"):
-                values = {
-                    "needs.checkpoint.result": result,
-                    "needs.checkpoint.outputs.retained": retained,
-                }
-                self.assertEqual(gate("sign", values),
-                                 result == "success" and retained != "true")
-                self.assertFalse(gate("sign", values, cancelled=True))
-
-    def test_publication_requires_new_or_restored_checkpoint(self):
-        for dry_run in (True, False):
-            for retained in ("true", "false"):
-                for result in ("success", "failure", "skipped", "cancelled"):
-                    values = {
-                        "inputs.dry-run": dry_run,
-                        "needs.checkpoint.result": "success",
-                        "needs.checkpoint.outputs.retained": retained,
-                        "needs.sign.result": result,
-                    }
-                    expected = not dry_run and (
-                        result == "success" or
-                        (retained == "true" and result == "skipped")
-                    )
-                    self.assertEqual(gate("publication-checks", values),
-                                     expected)
-                    self.assertFalse(gate("publication-checks", values,
-                                          cancelled=True))
-                    values["needs.checkpoint.result"] = "failure"
-                    self.assertFalse(gate("publication-checks", values))
-
-    def test_dry_runs_preserve_project_and_integration_validation(self):
-        for dry_run in (False, True):
-            values = {
-                "inputs.dry-run": dry_run,
-                "inputs.skip-integration-matrix": False,
-                "needs.prepare.outputs.retained": "false",
-            }
-            self.assertTrue(gate("build", values))
-            self.assertTrue(gate("integration", values))
-            self.assertFalse(
-                gate(
-                    "integration",
-                    dict(values, **{"inputs.skip-integration-matrix": True}),
-                )
-            )
-        self.assertIn(
-            "ignore_tests: ${{ inputs.skip-tests }}", job_source("build")
-        )
-        matrix = WORKFLOW.with_name("release-matrix.yml").read_text()
-        self.assertIn("scylla: [LATEST, PRIOR, LTS-LATEST, LTS-PRIOR]", matrix)
-        self.assertIn("PROTOCOLS: '3,4'", matrix)
-        for override in ("PYTEST_ADDOPTS", "--ignore=", "--deselect="):
-            self.assertNotIn(override, matrix)
-
-    def test_dry_runs_and_failures_cannot_publish_or_deploy_docs(self):
-        for dry_run in (True, False):
-            for result in ("success", "failure", "skipped", "cancelled"):
-                for job, dependency in (("docs", "publish"),):
-                    values = {
-                        f"needs.{dependency}.result": result,
-                        "inputs.dry-run": dry_run,
-                    }
-                    with self.subTest(job=job, result=result, dry_run=dry_run):
-                        self.assertEqual(
-                            gate(job, values),
-                            result == "success" and not dry_run,
-                        )
-                        self.assertFalse(gate(job, values, cancelled=True))
 
 
 class StagedWorkflowTests(unittest.TestCase):
@@ -449,17 +252,14 @@ class StagedWorkflowTests(unittest.TestCase):
                                      (restored == "true" and result == "skipped"))
                     self.assertFalse(gate("tag", values, cancelled=True))
 
-    def test_legacy_and_staged_publication_share_a_queue(self):
-        legacy = WORKFLOW.read_text()
-        staged = WORKFLOW.with_name("release-publish.yml").read_text()
-        self.assertIn("group: python-driver-release", legacy)
-        self.assertIn("|| 'python-driver-release'", staged)
-        for source in (legacy, staged):
-            concurrency = source.split("\nconcurrency:\n", 1)[1].split(
-                "\npermissions:", 1
-            )[0]
-            self.assertIn("queue: max", concurrency)
-            self.assertIn("cancel-in-progress: false", concurrency)
+    def test_publication_keeps_the_noncancelling_release_lock(self):
+        source = WORKFLOW.read_text()
+        concurrency = source.split("\nconcurrency:\n", 1)[1].split(
+            "\npermissions:", 1
+        )[0]
+        self.assertIn("|| 'python-driver-release'", concurrency)
+        self.assertIn("queue: max", concurrency)
+        self.assertIn("cancel-in-progress: false", concurrency)
 
     def test_publication_credentials_are_not_used_for_public_work(self):
         workflow = WORKFLOW.with_name("release-publish.yml")
@@ -486,8 +286,7 @@ class StagedWorkflowTests(unittest.TestCase):
             self.assertIn("attestations: true", upload)
 
     def test_publication_waits_for_successful_or_unneeded_upload(self):
-        for filename, source in (("release.yml", "publication-checks"),
-                                 ("release-publish.yml", "pypi-stage")):
+        for filename, source in (("release-publish.yml", "pypi-stage"),):
             with patch.object(sys.modules[__name__], "WORKFLOW",
                               WORKFLOW.with_name(filename)):
                 for missing in ("true", "false"):
@@ -505,7 +304,7 @@ class StagedWorkflowTests(unittest.TestCase):
                         self.assertFalse(gate("verify-pypi", {
                             **values, f"needs.{source}.result": "failure",
                         }))
-                downstream = "github" if source == "pypi-stage" else "publish"
+                downstream = "github"
                 for result in ("failure", "skipped", "cancelled"):
                     self.assertFalse(gate(downstream, {
                         "needs.verify-pypi.result": result,

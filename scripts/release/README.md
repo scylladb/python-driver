@@ -47,7 +47,7 @@ There is no manual publication dispatch in the permanent release pipeline.
 
 Queue validation cancels older runs on the same ref. Publication and docs use
 non-cancelling locks because cancelling during an upload can leave a partial
-release. The temporary 3.29.14 manual run shares the publication lock.
+release. The publication lock serializes releases across maintained branches.
 
 ## Configuration
 
@@ -117,21 +117,18 @@ Verification needs only the repository's public certificate and retained bundle.
 The manifest records the exact queue source and the landed commit; the target
 branch may have advanced normally since publication.
 
-## Temporary 3.29.14 migration
+## Legacy 3.29.14 recovery
 
-The existing `release.yml` manual pipeline is retained only until the authorized
-3.29.14 publication succeeds. Do not run both release entry points for a version.
-That one-off run uses a temporary PyPI trusted publisher with the same fields
-above except workflow filename `release.yml`. Remove the manual workflow and
-that temporary registration after verifying publication; retain the permanent
-`release-publish.yml` registration.
+The manual `release.yml` and `publish-manually.yml` workflows are removed after
+3.29.14 publication. Remove the temporary PyPI trusted publisher for `release.yml`;
+keep the permanent `release-publish.yml` registration.
 
 Legacy manual checkpoints use artifact `release-state` and
 `release.py verify --state DIRECTORY`, with `GITHUB_SHA` and `GITHUB_RUN_ID` set
 to the baseline and run ID recorded in that checkpoint. Retry their original
 run with its retained artifacts; do not feed legacy checkpoints to the native
-queue publisher. Legacy publication may advance the source branch, so leave
-that branch unchanged until the one-off run finishes.
+queue publisher. Legacy publication may advance the source branch; inspect its recorded baseline
+and current history before retrying an old run.
 
 ## Local validation
 

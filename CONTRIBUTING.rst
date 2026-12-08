@@ -288,8 +288,8 @@ Prepare a release PR and add it to GitHub's native merge queue. The
 ``release-queue.yml`` workflow validates its exact source tree, and
 ``release-publish.yml`` automatically publishes only after that tree lands.
 See ``scripts/release/README.md`` for configuration, credential access and
-retained-state recovery. The old manual workflow is temporary for the 3.29.14
-migration; remove it after that publication succeeds.
+retained-state recovery. The permanent publisher has no manual publication
+entry point.
 
 After PyPI verification and signed tag publication, the pipeline creates a
 GitHub draft with generated notes and the asset-verification instructions. It

@@ -1,15 +1,19 @@
 # Releasing the Python driver
 
-Follow the [release workflow guide](scripts/release/README.md) for preparation,
-validation, approval, publication and recovery. It is the canonical release
-procedure.
+Follow the [release workflow guide](scripts/release/README.md) for configuration,
+preparation, validation, publication and recovery. It is the canonical procedure.
 
-Start **Release ScyllaDB Python Driver** on `master` with a new stable `X.Y.Z`
-version. The workflow prepares the version and documentation changes, builds and
-tests the candidate, and publishes after approval. The package is
-`scylla-driver`; the signed release tag is `X.Y.Z-scylla`. The workflow pushes
-the release commit and tag atomically.
+Prepare a release PR with a new stable `X.Y.Z` version against `master` or its
+maintenance branch, then add the PR to GitHub's native merge queue. **Release
+queue** validates the exact prospective source tree without release credentials.
+**Release publication** starts automatically after GitHub lands that tested tree.
 
-Before dispatch, review the guide's cutover requirements and classify merged PRs
-using the [release notes policy](CONTRIBUTING.rst#github-releases-and-release-notes).
-For failed runs, follow the guide's rerun and recovery instructions.
+The package is `scylla-driver`; the signed release tag is `X.Y.Z-scylla`. The
+publisher retains a signed commit and tag with the landed tree and publishes
+verified artifacts without moving the source branch. Manual dispatch in the
+permanent publisher is limited to credential preflight and cannot publish.
+
+Before queue entry, classify merged PRs using the
+[release notes policy](CONTRIBUTING.rst#github-releases-and-release-notes).
+For failed runs, follow the guide's rerun and immutable-checkpoint recovery
+instructions.
