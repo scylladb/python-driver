@@ -1,5 +1,6 @@
 """Check that master documentation tooling imports the selected driver tree."""
 
+import ast
 import json
 import os
 from pathlib import Path
@@ -13,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class DocsSourceTests(unittest.TestCase):
-    def configuration(self, multiversion, tags=()):
+    def configuration(self, multiversion, tags=(), conf_source=None):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             tooling = root / "master"
@@ -25,9 +26,15 @@ class DocsSourceTests(unittest.TestCase):
                     f"__version__ = {value!r}\n"
                 )
             conf = tooling / "docs/conf.py"
-            conf.write_text((ROOT / "docs/conf.py").read_text().replace(
-                "TAGS = []", "TAGS = " + repr(list(tags)), 1
-            ))
+            tree = ast.parse(conf_source if conf_source is not None else
+                             (ROOT / "docs/conf.py").read_text())
+            for node in tree.body:
+                if (isinstance(node, ast.Assign)
+                        and any(isinstance(target, ast.Name)
+                                and target.id == "TAGS"
+                                for target in node.targets)):
+                    node.value = ast.parse(repr(list(tags)), mode="eval").body
+            conf.write_text(ast.unparse(tree))
             environment = dict(os.environ)
             environment.pop("SPHINX_MULTIVERSION_SOURCEDIR", None)
             if multiversion:
@@ -80,4 +87,12 @@ print(json.dumps([
         self.assertEqual(self.configuration(
             multiversion=True,
             tags=("3.29.15-scylla", "3.30.0-scylla"),
+        ), "release")
+
+    def test_fixture_replaces_an_already_generated_catalog(self):
+        source = (ROOT / "docs/conf.py").read_text().replace(
+            "TAGS = []", "TAGS = [\n    '3.29.13-scylla',\n]", 1
+        )
+        self.assertEqual(self.configuration(
+            multiversion=True, tags=("3.30.0-scylla",), conf_source=source,
         ), "release")

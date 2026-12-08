@@ -96,6 +96,54 @@ class ReleaseMessageTests(unittest.TestCase):
 
 
 class PreflightRequestTests(unittest.TestCase):
+    @contextmanager
+    def request(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            event = root / "event.json"
+            stages.write(event, {"pull_request": {
+                "head": {"repo": {"full_name": REHEARSAL}},
+                "base": {"ref": "branch-test"},
+            }})
+            with (
+                patch.dict(os.environ, GITHUB_REPOSITORY=REHEARSAL,
+                           GITHUB_RUN_ID="123", GITHUB_SHA="source",
+                           GITHUB_EVENT_PATH=str(event)),
+                patch.object(
+                    stages, "git", return_value="base refs/heads/branch-test"),
+            ):
+                yield root / "request.json"
+
+    def test_dispatch_id_is_saved_and_reused_without_history(self):
+        with self.request() as checkpoint, patch.object(
+            stages, "api", side_effect=[
+                {"total_count": 0, "workflow_runs": []},
+                {"workflow_run_id": 456},
+            ],
+        ) as api:
+            stages.request_preflight("99.0.2", True, checkpoint)
+            self.assertEqual(stages.read(checkpoint)["run_id"], 456)
+            self.assertIn("branch=branch-test&head_sha=base",
+                          api.call_args_list[0].args[0])
+            self.assertIn("X-GitHub-Api-Version: 2026-03-10",
+                          api.call_args.args)
+            api.reset_mock(side_effect=True)
+            stages.request_preflight("99.0.2", True, checkpoint)
+            api.assert_not_called()
+            with patch.dict(os.environ, GITHUB_SHA="another-source"):
+                with self.assertRaisesRegex(release.Invalid, "another validation run"):
+                    stages.request_preflight("99.0.2", True, checkpoint)
+            api.assert_not_called()
+
+    def test_capped_history_fails_without_duplicate_dispatch(self):
+        with self.request() as checkpoint, patch.object(
+            stages, "api", return_value={"total_count": 1000, "workflow_runs": []}
+        ) as api:
+            with self.assertRaisesRegex(release.Invalid, "history is capped"):
+                stages.request_preflight("99.0.2", True, checkpoint)
+            self.assertEqual(api.call_count, 1)
+            self.assertFalse(checkpoint.exists())
+
     def test_approval_wait_and_caller_retry_reuse_recorded_run(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -174,6 +222,64 @@ class PreflightRequestTests(unittest.TestCase):
                         release.Invalid, "another validation run"
                     ):
                         stages.wait_preflight(checkpoint, True, attempts=1)
+
+
+class MetadataDiffTests(unittest.TestCase):
+    def setUp(self):
+        environment = test_release.isolated_git_environment()
+        environment.__enter__()
+        self.addCleanup(environment.__exit__, None, None, None)
+
+    def test_only_literal_values_can_change_in_place(self):
+        original = Path.cwd()
+        with tempfile.TemporaryDirectory() as temporary:
+            os.chdir(temporary)
+            try:
+                stages.git("init", "--quiet")
+                for path, before, after in (
+                    ("cassandra/__init__.py",
+                     "__version_info__ = (3, 29, 13)\n"
+                     "__version__ = str(__version_info__)\n",
+                     "__version_info__ = (3, 29, 14)\n"
+                     "__version__ = str(__version_info__)\n"),
+                    ("docs/conf.py", "TAGS = []\nlatest = TAGS[-1:]\n",
+                     "TAGS = ['3.29.14-scylla']\nlatest = TAGS[-1:]\n"),
+                ):
+                    target = Path(path)
+                    target.parent.mkdir(exist_ok=True)
+                    target.write_text(before)
+                    stages.git("add", path)
+                    stages.git(
+                        "-c", "user.name=Test",
+                        "-c", "user.email=test@example.invalid",
+                        "-c", "commit.gpgsign=false", "commit", "--quiet",
+                        "-m", "Baseline",
+                    )
+                    baseline = stages.git("rev-parse", "HEAD")
+                    assignment, use = after.splitlines(keepends=True)
+                    for changed, accepted in (
+                        (after, True), (use + assignment, False),
+                        (assignment + after, False), (use, False),
+                    ):
+                        target.write_text(changed)
+                        stages.git("add", path)
+                        stages.git(
+                            "-c", "user.name=Test",
+                            "-c", "user.email=test@example.invalid",
+                            "-c", "commit.gpgsign=false", "commit", "--quiet",
+                            "--allow-empty", "-m", "Change",
+                        )
+                        with self.subTest(path=path, changed=changed):
+                            if accepted:
+                                stages.check_release_diff(baseline, "HEAD")
+                            else:
+                                with self.assertRaisesRegex(
+                                    release.Invalid, "executable code"
+                                ):
+                                    stages.check_release_diff(baseline, "HEAD")
+                    stages.git("reset", "--hard", baseline)
+            finally:
+                os.chdir(original)
 
 
 class CredentialBoundaryTests(unittest.TestCase):
@@ -626,7 +732,15 @@ class StageTests(unittest.TestCase):
                 )
 
     def test_docs_builder_preserves_config_after_single_line_tag_list(self):
+        for raw_target in (False, True):
+            with self.subTest(raw_target=raw_target):
+                self.check_docs_builder_catalog(raw_target)
+
+    def check_docs_builder_catalog(self, raw_target):
         with self.candidate() as (root, validated):
+            Path("docs/Makefile").write_text(
+                "multiversion-raw:\n" if raw_target else "multiversion:\n"
+            )
             conf = Path("docs/conf.py")
             conf.write_text(
                 "TAGS = ['3.29.13-scylla']\n"
@@ -635,7 +749,7 @@ class StageTests(unittest.TestCase):
                 "smv_rename_latest_version = 'stable'\n"
                 "extensions = [\n    'sphinx.ext.autodoc',\n]\n"
             )
-            stages.git("add", "docs/conf.py")
+            stages.git("add", "docs/conf.py", "docs/Makefile")
             stages.git(
                 "-c",
                 "user.name=Test",
@@ -666,7 +780,8 @@ class StageTests(unittest.TestCase):
                 self.assertIn(
                     "extensions = [\n    'sphinx.ext.autodoc',\n]\n", text
                 )
-                self.assertEqual(args[-1], "multiversion")
+                self.assertEqual(args[-1], "multiversion-raw" if raw_target
+                                 else "multiversion")
                 index = docs / "_build/dirhtml/99.0.1-scylla/index.html"
                 index.parent.mkdir(parents=True, exist_ok=True)
                 index.write_text("Built documentation")
@@ -1039,9 +1154,71 @@ class StageTests(unittest.TestCase):
 
 class MergeValidatedReleaseTests(unittest.TestCase):
     def setUp(self):
+        environment = test_release.isolated_git_environment()
+        environment.__enter__()
+        self.addCleanup(environment.__exit__, None, None, None)
         self.diff_check = patch.object(stages, "check_release_diff")
         self.diff_check.start()
         self.addCleanup(self.diff_check.stop)
+
+    def test_landing_and_retry_accept_descendants_but_reject_divergence(self):
+        original = Path.cwd()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            os.chdir(root)
+            try:
+                stages.git("init", "--quiet")
+                stages.git("init", "--bare", "--quiet", str(root / "remote"))
+                stages.git("remote", "add", "origin", str(root / "remote"))
+
+                def commit(message):
+                    stages.git(
+                        "-c", "user.name=Test",
+                        "-c", "user.email=test@example.invalid",
+                        "-c", "commit.gpgsign=false", "commit", "--quiet",
+                        "--allow-empty", "-m", message,
+                    )
+                    return stages.git("rev-parse", "HEAD")
+                baseline = commit("Baseline")
+                signed = commit("Signed release")
+                descendant = commit("Next change")
+                state = {"producer_run": "123", "producer_sha": baseline,
+                         "commit": signed, "target_ref": "refs/heads/master",
+                         "pr": 1, "head": "head"}
+                stages.git("push", "origin", baseline + ":refs/heads/master")
+
+                def push(repo, *refs):
+                    stages.git("push", "origin", *refs)
+                    stages.git("push", "origin", descendant +
+                               ":refs/heads/master")
+                pr = {"state": "open", "head": {"sha": "head", "repo": {
+                    "full_name": REHEARSAL}}, "base": {"ref": "master"}}
+                with (
+                    patch.dict(os.environ, GITHUB_REPOSITORY=REHEARSAL,
+                               GITHUB_RUN_ID="123"),
+                    patch.object(stages, "verify_checkpoint",
+                                 return_value=state),
+                    patch.object(stages, "authenticated_push",
+                                 side_effect=push) as publish,
+                    patch.object(stages, "api", return_value=pr) as api,
+                    patch.object(stages, "output") as output,
+                ):
+                    stages.merge_validated_release(root, True)
+                    stages.merge_validated_release(root, True)
+                    self.assertEqual(publish.call_count, 1)
+                    self.assertEqual(api.call_count, 1)
+                    output.assert_called_with(commit=signed)
+                    stages.git("checkout", "--detach", baseline)
+                    unrelated = commit("Unrelated update")
+                    stages.git("push", "--force", "origin",
+                               unrelated + ":refs/heads/master")
+                    with self.assertRaisesRegex(
+                        release.Invalid, "Target branch differs"
+                    ):
+                        stages.merge_validated_release(root, True)
+                    self.assertEqual(publish.call_count, 1)
+            finally:
+                os.chdir(original)
 
     def test_changed_or_closed_pr_cannot_merge(self):
         original = {
