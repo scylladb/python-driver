@@ -95,7 +95,7 @@ class SettingsTests(unittest.TestCase):
             ],
         }
 
-    def audit(self):
+    def audit(self, inherited=None):
         with (
             patch.object(
                 release,
@@ -107,10 +107,13 @@ class SettingsTests(unittest.TestCase):
                 "pages",
                 side_effect=lambda path, key=None: deepcopy(self.lists[path]),
             ),
-            patch.object(release, "gh") as gh,
+            patch.object(release, "gh", return_value=inherited) as gh,
         ):
             errors = check_settings.check(["master", "branch-3.29.x"])
-        gh.assert_not_called()
+        if inherited is None:
+            gh.assert_not_called()
+        else:
+            gh.assert_called_once_with("https://api.github.com/orgs/scylladb/actions/policies/5")
         # The audit uses read-only calls and never a payload or method override.
         self.assertTrue(
             all(
@@ -119,6 +122,44 @@ class SettingsTests(unittest.TestCase):
             )
         )
         return errors
+
+    def test_literal_slash_branch_is_supported(self):
+        self.lists["environments/release/deployment-branch-policies"].append(
+            {"type": "branch", "name": "branch-next/stable"})
+        self.lists["rules/branches/branch-next%2Fstable"] = self.lists["rules/branches/master"]
+        self.assertEqual(self.audit(), [])
+
+    def test_missing_immutability_is_reported_with_other_missing_settings(self):
+        self.values["immutable-releases"] = None
+        self.lists["rules/branches/branch-3.29.x"] = []
+        errors = "\n".join(self.audit())
+        self.assertIn("Enable immutable", errors)
+        self.assertIn("Protect branch-3.29.x", errors)
+
+    def test_labeler_needs_manual_dispatch_permission(self):
+        self.values["actions/policies/4"]["rules"][0]["parameters"]["allowed_events"] = ["pull_request_target"]
+        errors = "\n".join(self.audit())
+        self.assertIn("blocks required events", errors)
+        self.assertIn("label-release-notes.yml", errors)
+
+    def test_applicable_inherited_policy_cannot_be_ignored(self):
+        self.lists["actions/policies"].append({
+            "id": 5, "source_type": "Organization", "enforcement": "active",
+            "_links": {"self": {"href": "https://api.github.com/orgs/scylladb/actions/policies/5"}},
+        })
+        policy = deepcopy(self.values["actions/policies/4"])
+        policy["conditions"]["workflow_path"]["include"] = ["~ALL"]
+        policy["rules"][0]["parameters"]["allowed_events"] = ["pull_request"]
+        errors = "\n".join(self.audit(policy))
+        self.assertIn("policy 5 blocks required events", errors)
+
+    def test_second_repository_policy_can_block_permitted_events(self):
+        self.lists["actions/policies"].append({
+            "id": 5, "source_type": "Repository", "enforcement": "active",
+        })
+        self.values["actions/policies/5"] = deepcopy(self.values["actions/policies/4"])
+        self.values["actions/policies/5"]["rules"][0]["parameters"]["allowed_events"] = ["workflow_dispatch"]
+        self.assertIn("policy 5 blocks required events", "\n".join(self.audit()))
 
     def test_complete_settings_pass(self):
         self.assertEqual(self.audit(), [])
