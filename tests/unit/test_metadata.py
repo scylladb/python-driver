@@ -1400,3 +1400,29 @@ class MetadataHelpersTest(unittest.TestCase):
         # Round-trip: python_to_cqltype(cqltype_to_python(x)) == x
         round_tripped = python_to_cqltype(result)
         self.assertEqual(round_tripped, udt_input)
+
+
+class TableExportConcurrentRefreshTest(unittest.TestCase):
+    def test_export_tolerates_refresh_of_related_schema(self):
+        from unittest.mock import Mock, patch
+
+        for attribute in ("indexes", "triggers", "views"):
+            with self.subTest(attribute=attribute):
+                table = TableMetadata("ks", "table")
+                items = getattr(table, attribute)
+                first, second = Mock(), Mock()
+                items.update(first=first, second=second)
+
+                def refresh(*args, **kwargs):
+                    # A schema refresh can replace entries while CQL export
+                    # calls the first object's formatter on another thread.
+                    items.clear()
+                    return "FIRST"
+
+                first.as_cql_query.side_effect = refresh
+                second.as_cql_query.return_value = "SECOND"
+                with patch.object(table, "as_cql_query", return_value="TABLE"):
+                    exported = table._all_as_cql()
+                self.assertIn("FIRST;", exported)
+                self.assertIn("SECOND;", exported)
+                self.assertEqual(items, {})

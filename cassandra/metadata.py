@@ -1533,13 +1533,13 @@ class TableMetadata(object):
         ret = self.as_cql_query(formatted=True)
         ret += ";"
 
-        for index in self.indexes.values():
+        for index in self.indexes.copy().values():
             ret += "\n%s;" % index.as_cql_query()
 
-        for trigger_meta in self.triggers.values():
+        for trigger_meta in self.triggers.copy().values():
             ret += "\n%s;" % (trigger_meta.as_cql_query(),)
 
-        for view_meta in self.views.values():
+        for view_meta in self.views.copy().values():
             ret += "\n\n%s;" % (view_meta.as_cql_query(formatted=True),)
 
         if self.extensions:
