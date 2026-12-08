@@ -153,18 +153,26 @@ jobs:
       actions: read
       issues: read
     outputs:
-      artifact: ${{ steps.signed.outputs.artifact-id }}
+      artifact: ${{ steps.restore.outputs.artifact || steps.signed.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
+      # Partial reruns retain the successful checkpoint job's old outputs.
+      - name: Recheck original checkpoint before using the signing key
+        id: restore
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release/native_queue.py restore --output "$RUNNER_TEMP/signed"
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        if: steps.restore.outputs.restored != 'true'
         with:
           name: release-landed
           path: ${{ runner.temp }}/validated
       - name: Sign landed queue tree
+        if: steps.restore.outputs.restored != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
@@ -172,6 +180,7 @@ jobs:
         run: python3 scripts/release/native_queue.py sign --input "$RUNNER_TEMP/validated" --output "$RUNNER_TEMP/signed"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         id: signed
+        if: steps.restore.outputs.restored != 'true'
         with:
           name: release-signed
           path: ${{ runner.temp }}/signed

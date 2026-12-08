@@ -29,7 +29,7 @@ def expression(condition, values, cancelled=False):
     )
     condition = condition.replace("cancelled()", repr(cancelled))
     condition = re.sub(
-        r"needs\.[a-z-]+\.(?:result|outputs\.[a-z-]+)|inputs\.[a-z-]+|github\.[a-z_.]+",
+        r"(?:needs|steps)\.[a-z-]+\.(?:result|outputs\.[a-z-]+)|inputs\.[a-z-]+|github\.[a-z_.]+",
         lambda match: repr(values[match.group()]),
         condition,
     )
@@ -321,6 +321,32 @@ class StagedWorkflowTests(unittest.TestCase):
             checkpoint = job_source("checkpoint")
             self.assertIn("needs.handoff.outputs.landed == 'true'", checkpoint)
             self.assertIn("native_queue.py restore", checkpoint)
+
+    def test_partial_sign_retry_rechecks_cached_predecessor_outputs(self):
+        workflow = WORKFLOW.with_name("release-publish.yml")
+        with patch.object(sys.modules[__name__], "WORKFLOW", workflow):
+            sign = job_source("sign")
+            self.assertLess(sign.index("native_queue.py restore"),
+                            sign.index("native_queue.py sign"))
+            self.assertIn("steps.restore.outputs.artifact ||", sign)
+            self.assertNotIn("secrets.", sign.split(
+                "- name: Recheck original checkpoint", 1)[1].split(
+                    "- uses: actions/download-artifact", 1)[0])
+            # A partial rerun keeps checkpoint.restored=false. A new restore
+            # result must still suppress all signing work and its upload.
+            steps = re.split(r"\n      - ", sign)[1:]
+            protected = [step for step in steps if any(name in step for name in (
+                "uses: actions/download-artifact", "name: Sign landed queue tree",
+                "id: signed",
+            ))]
+            self.assertEqual(len(protected), 3)
+            for step in protected:
+                condition = re.search(r"\n        if: (.+)", step).group(1)
+                for restored in ("true", "false"):
+                    self.assertEqual(expression(condition, {
+                        "needs.checkpoint.outputs.restored": "false",
+                        "steps.restore.outputs.restored": restored,
+                    }), restored == "false")
 
     def test_production_pypi_staging_authenticates_github_blocker_check(self):
         workflow = WORKFLOW.with_name("release-publish.yml")

@@ -26,8 +26,9 @@ There is no manual publication dispatch in the permanent release pipeline.
 4. **Release publication** starts from the successful queue workflow's
    `workflow_run` event. Trusted default-branch helpers verify the exact upstream
    producer run, event, workflow path, source SHA, artifact inventory and bundle.
-   They wait up to 20 minutes for the target branch's first-parent history to
-   contain the exact tested tree after the recorded base. This supports GitHub's
+   They wait for the target branch's first-parent history to contain the exact
+   tested tree after the recorded base. The handoff job has a 30-minute timeout,
+   including artifact verification, Git operations and retry delays. This supports GitHub's
    rebase merge changing the commit SHA. Removed or unlanded queue entries do
    not publish. Publication never moves a source branch or writes queue refs.
 5. After landing, the publisher creates a signed release commit with the same
