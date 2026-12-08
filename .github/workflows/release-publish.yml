@@ -1,0 +1,385 @@
+name: Release publication
+run-name: ${{ inputs.preflight-only && format('Release preflight {0}', inputs.request-id) || format('Release publication {0}', inputs.release-commit) }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      preflight-only:
+        description: Check credentials and settings without publishing or merging
+        type: boolean
+        default: false
+      request-id:
+        description: Preflight caller correlation
+        type: string
+      version:
+        description: Prepared version for preflight
+        type: string
+      producer-run:
+        description: Successful release queue run
+        type: string
+        required: false
+      artifact-id:
+        description: Immutable release-signed artifact ID from queue finalizer
+        type: string
+        required: false
+      release-commit:
+        description: Exact publisher-signed commit already landed on this branch
+        type: string
+        required: false
+      rehearsal:
+        description: Fork-only fake PyPI and docs publishers
+        type: boolean
+        default: true
+      inject-upload-failure:
+        description: Fail first fake PyPI attempt after one file
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ inputs.preflight-only && format('release-preflight-{0}', github.run_id) || 'python-driver-release' }}
+  queue: max
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  preflight-checks:
+    if: inputs.preflight-only
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check release eligibility and generated notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          REHEARSAL: ${{ inputs.rehearsal }}
+        run: |
+          args=()
+          if [ "$REHEARSAL" = true ]; then args+=(--rehearsal); fi
+          python3 scripts/release/stages.py preflight-checks --version "$VERSION" "${args[@]}"
+
+  preflight:
+    needs: preflight-checks
+    if: inputs.preflight-only
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: ${{ inputs.rehearsal && 'release-rehearsal' || 'release' }}
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Dry-run signing and Git; exchange then discard PyPI credentials
+        env:
+          GH_TOKEN: ${{ inputs.rehearsal && github.token || secrets.PUBLISHER_TOKEN }}
+          RELEASE_GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          RELEASE_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+          VERSION: ${{ inputs.version }}
+          REHEARSAL: ${{ inputs.rehearsal }}
+        run: |
+          args=()
+          if [ "$REHEARSAL" = true ]; then args+=(--rehearsal); fi
+          python3 scripts/release/stages.py preflight --version "$VERSION" "${args[@]}"
+
+  handoff:
+    name: Verify release producer and checkpoint
+    if: ${{ !inputs.preflight-only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          artifact-ids: ${{ inputs.artifact-id }}
+          run-id: ${{ inputs.producer-run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/signed
+      - name: Verify successful producer, artifact ID, signatures and merged source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRODUCER: ${{ inputs.producer-run }}
+          ARTIFACT: ${{ inputs.artifact-id }}
+          COMMIT: ${{ inputs.release-commit }}
+          REHEARSAL: ${{ inputs.rehearsal }}
+        run: |
+          args=()
+          if [ "$REHEARSAL" = true ]; then args+=(--rehearsal); fi
+          python3 scripts/release/stages.py verify-producer --input "$RUNNER_TEMP/signed" --producer-run "$PRODUCER" --artifact-id "$ARTIFACT" --commit "$COMMIT" "${args[@]}"
+
+  tag:
+    name: Publish signed release tag
+    needs: handoff
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: ${{ inputs.rehearsal && 'release-rehearsal' || 'release' }}
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          artifact-ids: ${{ inputs.artifact-id }}
+          run-id: ${{ inputs.producer-run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/signed
+      - name: Push exact retained signed tag
+        env:
+          GH_TOKEN: ${{ inputs.rehearsal && github.token || secrets.PUBLISHER_TOKEN }}
+          REHEARSAL: ${{ inputs.rehearsal }}
+        run: |
+          args=()
+          if [ "$REHEARSAL" = true ]; then args+=(--rehearsal); fi
+          python3 scripts/release/stages.py publish-tag --input "$RUNNER_TEMP/signed" "${args[@]}"
+
+  pypi-stage:
+    name: Stage missing PyPI packages
+    needs: tag
+    if: ${{ !inputs.rehearsal }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: read
+    outputs:
+      missing: ${{ steps.pending.outputs.missing }}
+      artifact: ${{ steps.packages.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          artifact-ids: ${{ inputs.artifact-id }}
+          run-id: ${{ inputs.producer-run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/signed
+      - name: Stage only missing production PyPI files
+        id: pending
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release/stages.py stage-pypi-packages --input "$RUNNER_TEMP/signed" --output pending
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: steps.pending.outputs.missing == 'true'
+        id: packages
+        with:
+          name: release-pypi-pending
+          overwrite: true
+          path: pending/
+          if-no-files-found: error
+          retention-days: 90
+
+  pypi:
+    needs: pypi-stage
+    if: ${{ !inputs.rehearsal && needs.pypi-stage.outputs.missing == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: read
+      issues: read
+      actions: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          artifact-ids: ${{ inputs.artifact-id }}
+          run-id: ${{ inputs.producer-run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/signed
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          artifact-ids: ${{ needs.pypi-stage.outputs.artifact }}
+          merge-multiple: true
+          path: pending
+      - name: Recheck existing PyPI hashes and blockers before upload or retry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release/stages.py check-pypi --input "$RUNNER_TEMP/signed" --pending pending
+      - uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33
+        with:
+          packages-dir: pending/
+          attestations: true
+          skip-existing: true
+
+  rehearsal-pypi:
+    needs: tag
+    if: inputs.rehearsal
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          artifact-ids: ${{ inputs.artifact-id }}
+          run-id: ${{ inputs.producer-run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/signed
+      - name: Restore fake PyPI state from this publication's previous attempts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release/stages.py restore-fake --rehearsal --store "$RUNNER_TEMP/fake-pypi"
+      - name: Fake PyPI upload with immutable file checks
+        env:
+          INJECT: ${{ inputs.inject-upload-failure }}
+        run: |
+          args=()
+          if [ "$INJECT" = true ] && [ "$GITHUB_RUN_ATTEMPT" = 1 ]; then args+=(--fail-after 1); fi
+          python3 scripts/release/stages.py fake-pypi --rehearsal --input "$RUNNER_TEMP/signed" --store "$RUNNER_TEMP/fake-pypi" "${args[@]}"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: rehearsal-pypi-state-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fake-pypi
+          if-no-files-found: error
+          retention-days: 90
+
+  verify-pypi:
+    needs: [pypi-stage, pypi, rehearsal-pypi]
+    if: >-
+      ${{ !cancelled() &&
+          ((inputs.rehearsal && needs.rehearsal-pypi.result == 'success') ||
+           (!inputs.rehearsal && needs.pypi-stage.result == 'success' &&
+            (needs.pypi.result == 'success' ||
+             (needs.pypi-stage.outputs.missing == 'false' && needs.pypi.result == 'skipped')))) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          artifact-ids: ${{ inputs.artifact-id }}
+          run-id: ${{ inputs.producer-run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/signed
+      - name: Verify production PyPI contents
+        if: ${{ !inputs.rehearsal }}
+        run: python3 scripts/release/stages.py verify-pypi --input "$RUNNER_TEMP/signed"
+      - name: Verify rehearsal checkpoint
+        if: inputs.rehearsal
+        run: python3 scripts/release/stages.py verify-checkpoint --rehearsal --input "$RUNNER_TEMP/signed"
+
+  github:
+    name: Publish GitHub release
+    needs: verify-pypi
+    if: ${{ !cancelled() && needs.verify-pypi.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: ${{ inputs.rehearsal && 'release-rehearsal' || 'release' }}
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          artifact-ids: ${{ inputs.artifact-id }}
+          run-id: ${{ inputs.producer-run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/signed
+      - name: Resume draft assets and publish immutable GitHub release
+        env:
+          GH_TOKEN: ${{ inputs.rehearsal && github.token || secrets.PUBLISHER_TOKEN }}
+          REHEARSAL: ${{ inputs.rehearsal }}
+        run: |
+          args=()
+          if [ "$REHEARSAL" = true ]; then args+=(--rehearsal); fi
+          python3 scripts/release/stages.py publish-github-release --input "$RUNNER_TEMP/signed" "${args[@]}"
+
+  docs:
+    needs: github
+    if: ${{ !cancelled() && needs.github.result == 'success' }}
+    concurrency:
+      group: docs-pages
+      queue: max
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          artifact-ids: ${{ inputs.artifact-id }}
+          run-id: ${{ inputs.producer-run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/signed
+      - name: Fake deployment of retained documentation
+        if: inputs.rehearsal
+        run: python3 scripts/release/stages.py fake-docs --rehearsal --input "$RUNNER_TEMP/signed" --store "$RUNNER_TEMP/fake-docs"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: inputs.rehearsal
+        with:
+          name: rehearsal-docs-deployment-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fake-docs
+          if-no-files-found: error
+      - name: Verify and deploy retained production documentation
+        if: ${{ !inputs.rehearsal }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/release/stages.py deploy-docs --input "$RUNNER_TEMP/signed"
+
+  refresh-docs:
+    needs: docs
+    if: ${{ !cancelled() && !inputs.rehearsal && needs.docs.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Refresh shared documentation aliases and version menus from master
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run docs-pages.yml --ref master

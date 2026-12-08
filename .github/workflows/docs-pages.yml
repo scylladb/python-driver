@@ -3,13 +3,12 @@ name: "Docs / Publish"
 # see https://sphinx-theme.scylladb.com/stable/deployment/production.html#available-workflows
 
 permissions:
-  contents: write
+  contents: read
 
 on:
   push:
     branches:
       - master
-      - 'branch-**'
     paths:
       - "docs/**"
       - ".github/workflows/docs-pages.yml"
@@ -17,31 +16,74 @@ on:
       - "pyproject.toml"
       - "setup.py"
       - "CHANGELOG.rst"
+      - "scripts/release/docs_catalog.py"
   workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Build the complete site without deploying it
+        type: boolean
+        default: false
+      release-tag:
+        description: Also build this published legacy release outside the menu window
+        type: string
+        default: ''
+
+concurrency:
+  group: docs-pages
+  queue: max
+  cancel-in-progress: false
 
 jobs:
   release:
+    if: github.event_name != 'push' || github.actor != 'scylladb-publisher'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ inputs.dry-run && github.sha || 'master' }}
           persist-credentials: false
           fetch-depth: 0
 
       - name: Install uv
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
         with:
           working-directory: docs
           enable-cache: true
 
       - name: Build docs
-        run: make -C docs multiversion
+        env:
+          RELEASE_DOCS_TAG: ${{ inputs.release-tag }}
+        run: make -C docs dry-run
 
-      - name: Build redirects
-        run: make -C docs redirects
+      - name: Retain built site
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: docs-site
+          path: docs/_build/dirhtml
+          include-hidden-files: true
+          if-no-files-found: error
+
+  deploy:
+    needs: release
+    if: ${{ !inputs.dry-run }}
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout deployment tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: master
+          persist-credentials: false
+
+      - name: Download built site
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: docs-site
+          path: docs/_build/dirhtml
 
       - name: Deploy docs to GitHub Pages
         run: ./docs/_utils/deploy.sh
