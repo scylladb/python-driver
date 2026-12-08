@@ -10,8 +10,18 @@ import release
 
 
 class PublicationTests(unittest.TestCase):
+    def setUp(self):
+        launch = patch.object(
+            release, "launch_ref", return_value="refs/heads/master"
+        )
+        launch.start()
+        self.addCleanup(launch.stop)
+
     @contextmanager
-    def github(self, published=False, immutable=True, partial=False):
+    def github(
+        self, published=False, immutable=True, partial=False,
+        latest="3.29.13-scylla",
+    ):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
             for name in (
@@ -47,11 +57,13 @@ class PublicationTests(unittest.TestCase):
                     return existing.copy()
                 if endpoint == "releases/1":
                     return existing.copy()
+                if endpoint == "releases/latest":
+                    return {"tag_name": latest} if latest else None
                 raise AssertionError(endpoint)
 
             def gh(*args, **kwargs):
                 events.append(("gh", kwargs["payload"]))
-                self.assertEqual(kwargs["payload"], {"draft": False})
+                self.assertEqual(kwargs["payload"]["draft"], False)
                 existing["draft"] = False
 
             def command(*args, **kwargs):
@@ -107,6 +119,23 @@ class PublicationTests(unittest.TestCase):
             release.github_release(directory, state)
             self.assertTrue(all(event[0] == "api" for event in events))
 
+    def test_latest_designation_follows_version_order_at_publication(self):
+        for latest, expected in (
+            (None, "true"),
+            ("3.29.13-scylla", "true"),
+            ("3.29.15-scylla", "false"),
+            ("3.30.0-scylla", "false"),
+            ("custom-release", "false"),
+        ):
+            with (
+                self.subTest(latest=latest),
+                self.github(latest=latest) as fixture,
+            ):
+                directory, state, existing, uploaded, events = fixture
+                release.github_release(directory, state)
+                payload = next(value for kind, value in events if kind == "gh")
+                self.assertEqual(payload["make_latest"], expected)
+
     def test_missing_published_asset_or_mutable_release_rejected(self):
         for partial, immutable in ((True, True), (False, False)):
             with self.github(
@@ -145,7 +174,7 @@ class PublicationTests(unittest.TestCase):
                 )
             api.assert_not_called()
 
-    def test_prepublication_missing_uploads_are_exact_retained_bytes(self):
+    def test_public_staging_needs_no_publisher_credentials(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp) / "signed"
             (directory / "dist").mkdir(parents=True)
@@ -171,19 +200,43 @@ class PublicationTests(unittest.TestCase):
             with (
                 patch.object(release, "verify_state", return_value=state),
                 patch.object(release, "blockers"),
-                patch.object(release, "publisher_ready"),
-                patch.object(release, "check_branch"),
-                patch.object(release, "api", return_value={"enabled": True}),
+                patch.object(release, "publisher_ready") as publisher,
+                patch.object(release, "check_push_target"),
+                patch.object(release, "api") as api,
                 patch.object(release, "remote_ref", return_value=None),
+                patch.object(release, "git", return_value=""),
                 patch.object(release, "pypi", return_value=uploaded),
                 patch.object(release, "output") as output,
             ):
-                release.prepublish(directory, pending)
+                release.stage_publication(directory, pending)
+                publisher.assert_not_called()
+                api.assert_not_called()
             self.assertEqual([p.name for p in pending.iterdir()], ["a.whl"])
             self.assertEqual((pending / "a.whl").read_bytes(), b"original")
             output.assert_called_once_with(missing="true", commit="signed")
 
-    def test_branch_advancement_stops_before_upload_directory_exists(self):
+    def test_actual_upload_files_must_match_signed_package_hashes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            pending = Path(temp)
+            package = pending / "a.whl"
+            package.write_bytes(b"signed package")
+            state = {"packages": {"a.whl": release.sha256(package)}}
+            release.verify_pending(state, pending, ["a.whl"])
+            # A retry may contain a package already uploaded with the same hash.
+            release.verify_pending(state, pending, [])
+            package.write_bytes(b"changed after staging")
+            with self.assertRaisesRegex(release.Invalid, "differs"):
+                release.verify_pending(state, pending, ["a.whl"])
+            package.unlink()
+            with self.assertRaisesRegex(release.Invalid, "missing"):
+                release.verify_pending(state, pending, ["a.whl"])
+            (pending / "unsigned.whl").write_bytes(b"unexpected")
+            with self.assertRaisesRegex(release.Invalid, "differs"):
+                release.verify_pending(state, pending, [])
+
+    def test_conflicting_push_target_stops_before_upload_directory_exists(
+        self,
+    ):
         with tempfile.TemporaryDirectory() as temp:
             pending = Path(temp) / "pending"
             with (
@@ -195,8 +248,8 @@ class PublicationTests(unittest.TestCase):
                 patch.object(release, "api", return_value={"enabled": True}),
                 patch.object(
                     release,
-                    "check_branch",
-                    side_effect=release.Invalid("master advanced"),
+                    "check_push_target",
+                    side_effect=release.Invalid("Cannot update destination"),
                 ),
                 patch.object(release, "pypi") as pypi,
             ):
@@ -204,6 +257,66 @@ class PublicationTests(unittest.TestCase):
                     release.prepublish(Path("/unused"), pending)
                 self.assertFalse(pending.exists())
                 pypi.assert_not_called()
+
+    def test_retained_upload_rechecks_remote_release_order(self):
+        for ref, tag, uploaded, accepted in (
+            ("refs/heads/branch-3.29.x", "3.29.15-scylla", False, False),
+            ("refs/heads/branch-3.29.x", "3.30.0-scylla", False, True),
+            ("refs/heads/master", "3.30.0-scylla", False, False),
+            ("refs/heads/branch-3.29.x", "3.29.14-scylla", False, True),
+            ("refs/heads/branch-3.29.x", "3.29.15-scylla", True, True),
+        ):
+            with (
+                self.subTest(ref=ref, tag=tag, uploaded=uploaded),
+                tempfile.TemporaryDirectory() as temp,
+            ):
+                directory = Path(temp)
+                (directory / "dist").mkdir()
+                (directory / "dist/a.whl").write_bytes(b"retained")
+                digest = release.sha256(directory / "dist/a.whl")
+                state = {
+                    "version": "3.29.14", "tag": "3.29.14-scylla",
+                    "commit": "signed", "tag_object": "tag",
+                    "packages": {"a.whl": digest},
+                }
+                published = [
+                    {"filename": "a.whl", "digests": {"sha256": digest}}
+                ]
+                pending = directory / "pending"
+                with (
+                    patch.object(release, "verify_state", return_value=state),
+                    patch.object(release, "blockers"),
+                    patch.object(release, "publisher_ready"),
+                    patch.object(release, "check_push_target"),
+                    patch.object(
+                        release, "api", return_value={"enabled": True}
+                    ),
+                    patch.object(release, "remote_ref", return_value=None),
+                    patch.object(
+                        release, "pypi",
+                        return_value=published if uploaded else [],
+                    ),
+                    patch.object(release, "launch_ref", return_value=ref),
+                    patch.object(
+                        release, "git", return_value="sha\trefs/tags/" + tag
+                    ) as git,
+                    patch.object(release, "output"),
+                ):
+                    if accepted:
+                        release.prepublish(directory, pending)
+                        self.assertEqual(
+                            len(list(pending.iterdir())), 0 if uploaded else 1
+                        )
+                    else:
+                        with self.assertRaisesRegex(
+                            release.Invalid, "increase existing releases"
+                        ):
+                            release.prepublish(directory, pending)
+                        self.assertFalse(pending.exists())
+                    if uploaded:
+                        git.assert_not_called()
+                    else:
+                        self.assertIn("ls-remote", git.call_args.args)
 
     def test_pypi_verification_conflict_stops_immediately(self):
         with (
@@ -233,7 +346,7 @@ class PublicationTests(unittest.TestCase):
             patch.object(
                 release, "gh", return_value={"login": "scylladb-publisher"}
             ),
-            patch.object(release, "check_branch"),
+            patch.object(release, "check_push_target"),
             patch.object(
                 release, "remote_ref", side_effect=["signed-tag", "signed-tag"]
             ),
@@ -302,6 +415,66 @@ class PublicationTests(unittest.TestCase):
                 else:
                     with self.assertRaises(release.Invalid):
                         release.publisher_ready()
+
+    def test_maintenance_push_does_not_update_master(self):
+        ref = "refs/heads/branch-3.29.x"
+        state = {
+            "baseline": "baseline",
+            "commit": "signed",
+            "tag": "3.29.14-scylla",
+            "tag_object": "signed-tag",
+        }
+        with (
+            patch.object(
+                release, "gh", return_value={"login": "scylladb-publisher"}
+            ),
+            patch.object(release, "launch_ref", return_value=ref),
+            patch.object(release, "check_push_target") as check,
+            patch.object(release, "remote_ref", return_value="signed-tag"),
+            patch.object(release, "git") as git,
+        ):
+            release.push(state)
+            check.assert_called_once_with(state)
+            self.assertIn("--atomic", git.call_args.args)
+            self.assertEqual(git.call_args.args[-2], "signed:" + ref)
+            self.assertNotIn("signed:refs/heads/master", git.call_args.args)
+
+    def test_maintenance_publication_checks_its_own_protection(self):
+        for branch, endpoint in (
+            ("branch-3.29.x", "branch-3.29.x"),
+            ("branch-next/stable", "branch-next%2Fstable"),
+        ):
+            with (
+                self.subTest(branch=branch),
+                patch.object(
+                    release, "launch_ref", return_value="refs/heads/" + branch
+                ),
+                patch.object(
+                    release,
+                    "gh",
+                    side_effect=[
+                        {"login": "scylladb-publisher"},
+                        {"id": 99},
+                        {"state": "active"},
+                        [{"login": "scylladb-publisher"}],
+                    ],
+                ),
+                patch.object(
+                    release,
+                    "api",
+                    side_effect=[
+                        [{"type": "pull_request", "ruleset_id": 123}],
+                        {"bypass_actors": []},
+                    ],
+                ) as api,
+            ):
+                with self.assertRaisesRegex(
+                    release.Invalid, "publisher-only team bypass"
+                ):
+                    release.publisher_ready()
+                self.assertEqual(
+                    api.call_args_list[0].args[0], "rules/branches/" + endpoint
+                )
 
     def test_wrong_publisher_account_cannot_push(self):
         with (

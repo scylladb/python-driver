@@ -61,8 +61,6 @@ class SelectionTests(unittest.TestCase):
             "CONTRIBUTING.rst", "CHANGELOG.rst", "AGENTS.md", "LICENSE",
             ".github/pull_request_template.md",
             ".github/ISSUE_TEMPLATE/bug.md",
-            ".github/workflows/docs-pr.yml",
-            ".github/workflows/docs-pages.yml",
             ".gitignore", ".gitattributes", ".github/dependabot.yml",
         ])
         self.assertEqual(plan["mode"], "none")
@@ -73,12 +71,26 @@ class SelectionTests(unittest.TestCase):
 
     def test_known_helpers_select_their_tests(self):
         for helper, targets in (
+            (".github/workflows/docs-pr.yml", [
+                "scripts/release/test_workflow.py",
+            ]),
+            (".github/workflows/docs-pages.yml", [
+                "scripts/release/test_workflow.py",
+            ]),
             ("scripts/ci/select_tests.py", [
                 "tests/unit/test_ci_selection.py",
             ]),
             ("scripts/scylla_source.py", ["tests/unit/test_scylla_source.py"]),
             ("scripts/release/signing.py", [
                 "scripts/release", "tests/unit/test_release_helpers.py",
+            ]),
+            ("scripts/release/stages.py", [
+                "scripts/release", "tests/unit/test_release_helpers.py",
+            ]),
+            ("docs/_utils/catalog.py", ["tests/unit/test_docs_catalog.py"]),
+            ("docs/_utils/deploy.sh", ["tests/unit/test_docs_deployment.py"]),
+            ("scripts/release/docs_catalog.py", [
+                "scripts/release", "tests/unit/test_docs_catalog.py",
             ]),
         ):
             with self.subTest(helper=helper):

@@ -8,6 +8,7 @@ README.md for recovery.
 """
 
 import argparse
+import ast
 from datetime import date
 from email.parser import BytesParser
 import hashlib
@@ -21,6 +22,7 @@ import sys
 import tarfile
 import time
 from urllib.error import HTTPError
+from urllib.parse import quote
 from urllib.request import urlopen
 import zipfile
 
@@ -217,6 +219,62 @@ def replace_once(text, pattern, replacement):
     return text
 
 
+def require_notes(entries):
+    # Strip section titles/underlines and empty bullets; accept prose as well
+    # as lists. Use this same rule before and after preparing metadata.
+    body = re.sub(r"^([^\n]+)\n[-=~^]+[ \t]*$", "", entries, flags=re.M)
+    body = re.sub(r"^[ \t]*[*+-][ \t]*$", "", body, flags=re.M)
+    require(body.strip(), "Prepared release notes are empty.")
+
+
+def changelog_notes(text, version):
+    """Read the date and notes for one prepared release."""
+    match = re.match(
+        r"Unreleased\n=+\n\s*"
+        + re.escape(version)
+        + r"\n=+\n(\d{4}-\d{2}-\d{2})\n",
+        text,
+    )
+    require(
+        match is not None,
+        "Expected a dated prepared release and empty Unreleased section.",
+    )
+    released = match.group(1)
+    date.fromisoformat(released)
+    entries = re.split(
+        r"^\d+(?:\.\d+){2,3}\n=+\n",
+        text[match.end() :],
+        maxsplit=1,
+        flags=re.M,
+    )[0]
+    require_notes(entries)
+    return released, entries.strip()
+
+
+def prepared_metadata_date(root, version):
+    released, _ = changelog_notes(
+        (root / "CHANGELOG.rst").read_text(), version
+    )
+    values = {}
+    for node in ast.parse((root / "docs/conf.py").read_text()).body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1:
+            target = node.targets[0]
+            if isinstance(target, ast.Name) and target.id == "TAGS":
+                values[target.id] = ast.literal_eval(node.value)
+    tag = version + "-scylla"
+    require(
+        isinstance(values.get("TAGS"), list)
+        and (not values["TAGS"] or values["TAGS"].count(tag) == 1),
+        "Prepared documentation tag/version differs.",
+    )
+    require(
+        f'It should print something like "{version}".'
+        in (root / "docs/installation.rst").read_text(),
+        "Prepared installation version differs.",
+    )
+    return released
+
+
 def prepare_metadata(root, version, released):
     wanted = stable(version)
     date.fromisoformat(released)
@@ -226,15 +284,16 @@ def prepare_metadata(root, version, released):
         r"^__version_info__ = \((\d+), (\d+), (\d+)\)$", text, re.M
     )
     require(
-        len(current) == 1 and wanted > tuple(map(int, current[0])),
-        "Release must increase the package version.",
+        len(current) == 1 and wanted >= tuple(map(int, current[0])),
+        "Release must increase the package version "
+        "or match prepared metadata.",
     )
-    init.write_text(
-        replace_once(
-            text,
-            r"^__version_info__ = .+$",
-            lambda m: "__version_info__ = " + str(wanted),
-        )
+    if wanted == tuple(map(int, current[0])):
+        return prepared_metadata_date(root, version)
+    version_text = replace_once(
+        text,
+        r"^__version_info__ = .+$",
+        lambda m: "__version_info__ = " + str(wanted),
     )
     changelog = root / "CHANGELOG.rst"
     text = changelog.read_text()
@@ -242,16 +301,18 @@ def prepare_metadata(root, version, released):
         text.startswith("Unreleased\n==========\n"),
         "Expected leading Unreleased heading.",
     )
-    boundary = re.search(r"^\d+\.\d+\.\d+\n=+\n", text, re.M)
+    boundary = re.search(r"^\d+(?:\.\d+){2,3}\n=+\n", text, re.M)
     require(
         boundary is not None, "Expected previous stable changelog section."
     )
     entries = text[len("Unreleased\n==========\n") : boundary.start()].strip()
     require(entries, "No Unreleased changelog entries.")
+    require_notes(entries)
     require(
         not re.search(r"^" + re.escape(version) + r"\n=+", text, re.M),
         "Release changelog section already exists.",
     )
+    init.write_text(version_text)
     changelog.write_text(
         "Unreleased\n==========\n\n"
         + version
@@ -267,14 +328,14 @@ def prepare_metadata(root, version, released):
     conf = root / "docs/conf.py"
     text = conf.read_text()
     tag = version + "-scylla"
-    text = replace_once(
-        text,
-        r"^TAGS = \[\n([\s\S]*?)^\]",
-        lambda m: m.group(0)[:-1] + f"    '{tag}',\n]",
-    )
-    text = replace_once(
-        text, r"^LATEST_VERSION = .+$", lambda m: f"LATEST_VERSION = '{tag}'"
-    )
+    # Older maintenance branches still carry a static list. The current
+    # configuration leaves it empty for the build-time catalog policy.
+    if not re.search(r"^TAGS = \[\]$", text, re.M):
+        text = replace_once(
+            text,
+            r"^TAGS = \[\n([\s\S]*?)^\]",
+            lambda m: m.group(0)[:-1] + f"    '{tag}',\n]",
+        )
     conf.write_text(text)
     installation = root / "docs/installation.rst"
     installation.write_text(
@@ -284,14 +345,27 @@ def prepare_metadata(root, version, released):
             lambda m: f'It should print something like "{version}".',
         )
     )
+    return released
+
+
+def launch_ref():
+    require(
+        os.environ.get("GITHUB_REPOSITORY") == REPOSITORY,
+        "Unexpected release repository.",
+    )
+    ref = os.environ.get("GITHUB_REF", "")
+    require(
+        re.fullmatch(r"refs/heads/(master|branch-.+)", ref) is not None,
+        "Launch releases from master or branch-** upstream.",
+    )
+    return ref
 
 
 def validate_candidate(info):
     stable(info["version"])
     require(
-        os.environ.get("GITHUB_REPOSITORY") == REPOSITORY
-        and os.environ.get("GITHUB_REF") == "refs/heads/master",
-        "Unexpected release launch context.",
+        os.environ.get("GITHUB_REPOSITORY") == REPOSITORY,
+        "Unexpected release repository.",
     )
     require(
         not os.environ.get("RELEASE_VERSION")
@@ -330,11 +404,7 @@ def load_candidate(directory):
 
 
 def prepare(directory, version):
-    require(
-        os.environ.get("GITHUB_REF") == "refs/heads/master"
-        and os.environ.get("GITHUB_REPOSITORY") == REPOSITORY,
-        "Launch releases from master upstream.",
-    )
+    ref = launch_ref()
     stable(version)
     blockers()
     directory.mkdir(parents=True, exist_ok=True)
@@ -347,11 +417,14 @@ def prepare(directory, version):
         require(
             not retained,
             "Signed state exists without its candidate; "
-            "manual recovery "
-            "required.",
+            "manual recovery required.",
         )
         baseline = git("rev-parse", "HEAD")
         require(baseline == os.environ["GITHUB_SHA"], "Launch checkout moved.")
+        require(
+            remote_ref(ref) == baseline,
+            "Release branch moved since dispatch; start a new release run.",
+        )
         require(
             not git("status", "--porcelain", "--untracked-files=no"),
             "Launch checkout is dirty.",
@@ -366,17 +439,11 @@ def prepare(directory, version):
             pypi(version) is None,
             "Release version is already published on PyPI.",
         )
-        require(
-            all(
-                stable(version) > stable(value[:-7])
-                for value in git("tag", "--list", "*-scylla").splitlines()
-                if re.fullmatch(r"\d+\.\d+\.\d+-scylla", value)
-            ),
-            "Version must increase existing releases.",
+        check_version_order(
+            version, ref, git("tag", "--list", "*-scylla").splitlines()
         )
-        check_branch({"baseline": baseline})
         released = date.today().isoformat()
-        prepare_metadata(Path.cwd(), version, released)
+        released = prepare_metadata(Path.cwd(), version, released)
         git(
             "add",
             "cassandra/__init__.py",
@@ -432,15 +499,35 @@ def remote_ref(ref):
     return value.split()[0] if value else None
 
 
-def check_branch(info, signed=None):
-    current = remote_ref("refs/heads/master")
+def check_version_order(version, ref, tags):
+    wanted = stable(version)
+    branch_line = re.fullmatch(r"refs/heads/branch-(\d+)\.(\d+)(?:\.x)?", ref)
+    require(not branch_line
+            or wanted[:2] == tuple(map(int, branch_line.groups())),
+            "Release version must match the maintenance branch's major.minor.")
     require(
-        current == info["baseline"]
-        or (signed is not None and current == signed),
-        "master advanced beyond the validated "
-        "baseline; manual recovery required. Do not "
-        "rebase retained "
-        "history.",
+        all(
+            wanted > stable(tag[:-7])
+            for tag in tags
+            if re.fullmatch(r"\d+\.\d+\.\d+-scylla", tag)
+            and tag != version + "-scylla"
+            and (
+                ref == "refs/heads/master"
+                or stable(tag[:-7])[:2] == wanted[:2]
+            )
+        ),
+        "Version must increase existing releases.",
+    )
+
+
+def check_push_target(info):
+    """Check that publication can update the destination without force."""
+    ref = launch_ref()
+    current = remote_ref(ref)
+    require(
+        current in (info["baseline"], info["commit"]),
+        f"Cannot update {ref} from the retained release; "
+        "manual recovery required. Do not rebase retained history.",
     )
 
 
@@ -538,14 +625,17 @@ def collect(builds, destination, version):
     package_hashes(destination, version)
 
 
-def create_signed(candidate_dir, builds, directory):
+def create_signed(candidate_dir, builds, directory, packages=None):
     info = load_candidate(candidate_dir)
     require(not directory.exists(), "Refusing to overwrite signed state.")
     directory.mkdir()
     shutil.copyfile(
         candidate_dir / "candidate.json", directory / "candidate.json"
     )
-    collect(builds, directory / "dist", info["version"])
+    if packages is None:
+        collect(builds, directory / "dist", info["version"])
+    else:
+        shutil.copytree(packages, directory / "dist")
     hashes = package_hashes(directory / "dist", info["version"])
     require(
         not git("tag", "--list", info["tag"]),
@@ -745,14 +835,15 @@ def missing_packages(expected, uploaded):
 
 
 def publisher_ready():
+    branch = launch_ref().removeprefix("refs/heads/")
     require(
         gh("user")["login"] == "scylladb-publisher",
         "Use the scylladb-publisher account credential.",
     )
     team = gh("orgs/scylladb/teams/python-driver-publisher")
     membership = gh(
-        "orgs/scylladb/teams/python-driver-publisher/me"
-        "mberships/scylladb-publisher"
+        "orgs/scylladb/teams/python-driver-publisher/"
+        "memberships/scylladb-publisher"
     )
     require(
         membership["state"] == "active",
@@ -765,11 +856,11 @@ def publisher_ready():
         [member["login"] for member in members] == ["scylladb-publisher"],
         "The publisher bypass team must contain only scylladb-publisher.",
     )
-    rules = api("rules/branches/master")
+    rules = api("rules/branches/" + quote(branch, safe=""))
     pr_rules = [rule for rule in rules if rule["type"] == "pull_request"]
     require(
         pr_rules,
-        "Keep the master pull request requirement for other contributors.",
+        f"Keep the {branch} pull request requirement for other contributors.",
     )
     for rule in pr_rules:
         ruleset = api(f"rulesets/{rule['ruleset_id']}")
@@ -785,7 +876,7 @@ def publisher_ready():
         )
 
 
-def prepublish(directory, pending):
+def authorize_publication(directory):
     state = verify_state(directory)
     blockers()
     publisher_ready()
@@ -793,17 +884,61 @@ def prepublish(directory, pending):
         api("immutable-releases")["enabled"] is True,
         "Enable repository release immutability before publication.",
     )
-    check_branch(state, state["commit"])
+    check_push_target(state)
+    return state
+
+
+def publication_packages(directory):
+    state = verify_state(directory)
+    blockers()
+    check_push_target(state)
     remote_tag = remote_ref("refs/tags/" + state["tag"])
     require(
         remote_tag in (None, state["tag_object"]),
         "Remote release tag conflicts.",
     )
     missing = missing_packages(state["packages"], pypi(state["version"]))
+    if missing:
+        refs = git(
+            "ls-remote", "--tags", "--refs",
+            "https://github.com/" + REPOSITORY + ".git", "*-scylla",
+        )
+        check_version_order(
+            state["version"],
+            launch_ref(),
+            [
+                line.split()[1].removeprefix("refs/tags/")
+                for line in refs.splitlines()
+            ],
+        )
+    return state, missing
+
+
+def stage_publication(directory, pending):
+    state, missing = publication_packages(directory)
     pending.mkdir(exist_ok=False)
     for name in missing:
         shutil.copyfile(directory / "dist" / name, pending / name)
     output(missing=str(bool(missing)).lower(), commit=state["commit"])
+
+
+def verify_pending(state, pending, missing):
+    """Check the actual upload directory against the signed package hashes."""
+    require(pending is not None and pending.is_dir()
+            and not pending.is_symlink(), "Missing upload directory.")
+    entries = list(pending.iterdir())
+    require(set(missing) <= {path.name for path in entries},
+            "Upload directory is missing signed packages.")
+    for path in entries:
+        require(path.is_file() and not path.is_symlink()
+                and path.name in state["packages"]
+                and sha256(path) == state["packages"][path.name],
+                "Upload package differs from signed checkpoint: " + path.name)
+
+
+def prepublish(directory, pending):
+    authorize_publication(directory)
+    stage_publication(directory, pending)
 
 
 def verify_pypi(state):
@@ -824,7 +959,7 @@ def push(state):
         gh("user")["login"] == "scylladb-publisher",
         "Use the scylladb-publisher account credential.",
     )
-    check_branch(state, state["commit"])
+    check_push_target(state)
     require(
         remote_ref("refs/tags/" + state["tag"]) in (None, state["tag_object"]),
         "Remote tag conflicts.",
@@ -837,7 +972,7 @@ def push(state):
         "push",
         "--atomic",
         "https://github.com/" + REPOSITORY + ".git",
-        state["commit"] + ":refs/heads/master",
+        state["commit"] + ":" + launch_ref(),
         "refs/tags/" + state["tag"] + ":refs/tags/" + state["tag"],
     )
     require(
@@ -927,13 +1062,21 @@ def github_release(directory, state):
             ),
             "Draft release assets are incomplete or changed.",
         )
+        latest = api("releases/latest", missing_ok=True)
+        make_latest = latest is None or (
+            re.fullmatch(r"\d+\.\d+\.\d+-scylla", latest["tag_name"])
+            and stable(state["version"]) > stable(latest["tag_name"][:-7])
+        )
         gh(
             "repos/" + REPOSITORY + "/" + endpoint,
             "--method",
             "PATCH",
             "--input",
             "-",
-            payload={"draft": False},
+            payload={
+                "draft": False,
+                "make_latest": "true" if make_latest else "false",
+            },
         )
         existing = api(endpoint)
     require(
@@ -960,12 +1103,16 @@ def github_release(directory, state):
     )
 
 
-def finish(directory):
+def publish(directory):
     state = verify_state(directory)
-    verify_pypi(state)
     blockers()
     push(state)
     github_release(directory, state)
+
+
+def finish(directory):
+    verify_pypi(verify_state(directory))
+    publish(directory)
 
 
 def main():
@@ -979,6 +1126,11 @@ def main():
             "sign",
             "verify",
             "prepublish",
+            "stage-publication",
+            "check-publication",
+            "authorize-publication",
+            "verify-pypi",
+            "publish",
             "finish",
         ],
     )
@@ -1002,6 +1154,7 @@ def main():
         type=Path,
         default=Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "pending",
     )
+    parser.add_argument("--packages", type=Path)
     parser.add_argument("--version", default=os.environ.get("RELEASE_VERSION"))
     parser.add_argument("--require-retained", action="store_true")
     args = parser.parse_args()
@@ -1013,11 +1166,24 @@ def main():
         elif args.operation == "collect":
             collect(args.builds, args.pending, args.version)
         elif args.operation == "sign":
-            create_signed(args.candidate, args.builds, args.state)
+            create_signed(
+                args.candidate, args.builds, args.state, args.packages
+            )
         elif args.operation == "verify":
             verify_state(args.state)
         elif args.operation == "prepublish":
             prepublish(args.state, args.pending)
+        elif args.operation == "check-publication":
+            state, missing = publication_packages(args.state)
+            verify_pending(state, args.pending, missing)
+        elif args.operation == "stage-publication":
+            stage_publication(args.state, args.pending)
+        elif args.operation == "authorize-publication":
+            authorize_publication(args.state)
+        elif args.operation == "verify-pypi":
+            verify_pypi(verify_state(args.state))
+        elif args.operation == "publish":
+            publish(args.state)
         elif args.operation == "finish":
             finish(args.state)
         return 0
