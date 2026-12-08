@@ -225,6 +225,11 @@ class PreflightRequestTests(unittest.TestCase):
 
 
 class MetadataDiffTests(unittest.TestCase):
+    def setUp(self):
+        environment = test_release.isolated_git_environment()
+        environment.__enter__()
+        self.addCleanup(environment.__exit__, None, None, None)
+
     def test_only_literal_values_can_change_in_place(self):
         original = Path.cwd()
         with tempfile.TemporaryDirectory() as temporary:
@@ -767,7 +772,7 @@ class StageTests(unittest.TestCase):
                 self.assertIn(
                     "extensions = [\n    'sphinx.ext.autodoc',\n]\n", text
                 )
-                self.assertEqual(args[-1], "multiversion")
+                self.assertEqual(args[-1], "multiversion-raw")
                 index = docs / "_build/dirhtml/99.0.1-scylla/index.html"
                 index.parent.mkdir(parents=True, exist_ok=True)
                 index.write_text("Built documentation")
@@ -1140,6 +1145,9 @@ class StageTests(unittest.TestCase):
 
 class MergeValidatedReleaseTests(unittest.TestCase):
     def setUp(self):
+        environment = test_release.isolated_git_environment()
+        environment.__enter__()
+        self.addCleanup(environment.__exit__, None, None, None)
         self.diff_check = patch.object(stages, "check_release_diff")
         self.diff_check.start()
         self.addCleanup(self.diff_check.stop)

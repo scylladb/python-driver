@@ -333,7 +333,20 @@ def prepare_metadata(root, version, released):
     tag = version + "-scylla"
     # Older maintenance branches still carry a static list. The current
     # configuration leaves it empty for the build-time catalog policy.
-    if not re.search(r"^TAGS = \[\]$", text, re.M):
+    generated = re.search(r"^TAGS = (\[[^\n]*\])$", text, re.M)
+    if generated:
+        values = ast.literal_eval(generated.group(1))
+        require(
+            isinstance(values, list) and all(
+                isinstance(value, str) and re.fullmatch(
+                    r"[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?-scylla", value
+                ) for value in values
+            ),
+            "Unexpected generated documentation catalog.",
+        )
+        # Build-time discovery must not become committed release metadata.
+        text = text[:generated.start()] + "TAGS = []" + text[generated.end():]
+    else:
         text = replace_once(
             text,
             r"^TAGS = \[\n([\s\S]*?)^\]",
@@ -1037,15 +1050,32 @@ def github_release(directory, state):
         len(remote_assets) == len({item["name"] for item in remote_assets}),
         "Duplicate remote assets.",
     )
+    incomplete = []
     for item in remote_assets:
         require(item["name"] in assets, "Unexpected GitHub release asset.")
-        # Digest is mandatory: never replace or accept an unverified existing
-        # asset.
-        require(
-            item.get("digest") == "sha256:" + sha256(assets[item["name"]]),
-            "GitHub asset hash differs.",
+        if (
+            existing["draft"] and item.get("state") == "starter"
+            and item.get("size") == 0 and item.get("digest") in (None, "")
+        ):
+            require(
+                type(item.get("id")) is int and item["id"] > 0,
+                "Incomplete GitHub asset has no valid ID.",
+            )
+            incomplete.append(item)
+        else:
+            require(
+                item.get("digest") == "sha256:" + sha256(assets[item["name"]]),
+                "GitHub asset hash differs.",
+            )
+    # GitHub can retain an empty starter after an interrupted upload. Validate
+    # the entire draft before removing only these documented placeholders.
+    for item in incomplete:
+        gh(
+            "repos/" + REPOSITORY + f"/releases/assets/{item['id']}",
+            "--method", "DELETE",
         )
-    missing = sorted(set(assets) - {item["name"] for item in remote_assets})
+    completed = {item["name"] for item in remote_assets if item not in incomplete}
+    missing = sorted(set(assets) - completed)
     if existing["draft"]:
         for name in missing:
             command(

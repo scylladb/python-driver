@@ -595,7 +595,7 @@ def build_docs(candidate, destination, rehearsal):
                         + repr(info["tag"]) + "]\n"
                     )
             subprocess.run(
-                ["make", "-C", str(tooling / "docs"), "multiversion"],
+                ["make", "-C", str(tooling / "docs"), "multiversion-raw"],
                 check=True,
                 timeout=3600,
             )

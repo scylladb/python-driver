@@ -60,8 +60,13 @@ epub3:
 	@echo
 	@echo "Build finished. The epub3 file is in $(BUILDDIR)/epub3."
 
-.PHONY: multiversion
+.PHONY: multiversion multiversion-raw
 multiversion:
+	$(UV) run --frozen python _utils/catalog.py
+	$(MAKE) multiversion-raw
+
+# Staged release builds supply their own validated catalog and overrides.
+multiversion-raw:
 	$(UV) run --frozen sphinx-multiversion $(SOURCEDIR) $(BUILDDIR)/dirhtml
 	@echo
 	@echo "Build finished. The HTML pages are in $(BUILDDIR)/dirhtml."
@@ -84,7 +89,6 @@ multiversionpreview: dry-run
 # Test commands
 .PHONY: dry-run
 dry-run:
-	$(UV) run --frozen python _utils/catalog.py
 	$(MAKE) multiversion
 	$(MAKE) redirects
 	test -f $(BUILDDIR)/dirhtml/index.html

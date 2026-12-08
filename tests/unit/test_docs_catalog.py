@@ -92,6 +92,26 @@ class DocsCatalogTests(unittest.TestCase):
                 catalog.prepare_site(self.root, tag)
             self.assertEqual(self.conf.read_bytes(), original)
 
+    def test_dispatched_override_is_replaced_and_removed_on_later_builds(self):
+        for minor in range(1, 11):
+            self.git("tag", f"4.{minor}.0-scylla")
+        self.git("tag", "3.24.7.1-scylla")
+        self.conf.write_text(self.conf.read_text()
+                             + "smv_tag_whitelist = ''\nhtml_theme_options = {}\n")
+        for tag in ("3.29.13-scylla", "3.29.13-scylla", "3.24.7.1-scylla"):
+            catalog.prepare_site(self.root, tag)
+            values = runpy.run_path(str(self.conf))
+            self.assertEqual(values["html_theme_options"]
+                             ["hide_version_dropdown"], [tag])
+            self.assertEqual(self.conf.read_text().count(
+                "# BEGIN dispatched release override"), 1)
+        catalog.prepare_site(self.root)
+        values = runpy.run_path(str(self.conf))
+        self.assertEqual(values["smv_tag_whitelist"], '')
+        self.assertEqual(values["html_theme_options"], {})
+        self.assertNotIn("# BEGIN dispatched release override",
+                         self.conf.read_text())
+
     def test_old_four_part_release_can_be_built_outside_menu(self):
         tag = "3.24.7.1-scylla"
         self.git("tag", tag)
@@ -120,7 +140,13 @@ class DocsCatalogTests(unittest.TestCase):
         direct = subprocess.check_output(
             ["make", "--dry-run", "multiversion"], cwd=self.conf.parent, text=True,
         )
-        self.assertNotIn("_utils/catalog.py", direct)
+        self.assertLess(direct.index("_utils/catalog.py"),
+                        direct.index("sphinx-multiversion"))
+        raw = subprocess.check_output(
+            ["make", "--dry-run", "multiversion-raw"],
+            cwd=self.conf.parent, text=True,
+        )
+        self.assertNotIn("_utils/catalog.py", raw)
 
     def test_maintenance_and_master_builds_discover_all_release_lines(self):
         self.git("branch", "maintenance")

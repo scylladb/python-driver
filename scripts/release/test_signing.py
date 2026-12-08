@@ -30,24 +30,41 @@ def read_pid(path):
 
 def reap_signing_process(process, directory, agent=None):
     try:
-        for home in directory.glob("release-signing-*/keyring"):
-            subprocess.run(
-                ["gpgconf", "--homedir", str(home), "--kill", "gpg-agent"],
-                capture_output=True,
-                timeout=10,
-            )
-        if agent is not None:
-            try:
-                os.kill(agent, signal.SIGKILL)
-            except ProcessLookupError:
-                # Agent shutdown may finish between observing it and killing
-                # it.
-                pass
+        try:
+            for home in directory.glob("release-signing-*/keyring"):
+                subprocess.run(
+                    ["gpgconf", "--homedir", str(home), "--kill", "gpg-agent"],
+                    capture_output=True,
+                    timeout=10,
+                )
+        finally:
+            if agent is not None:
+                try:
+                    os.kill(agent, signal.SIGKILL)
+                except ProcessLookupError:
+                    # Agent shutdown may finish between observing it and killing
+                    # it.
+                    pass
     finally:
         process.communicate(timeout=5)
 
 
 class PIDMarkerTests(unittest.TestCase):
+    def test_agent_fallback_and_reap_run_when_gpgconf_times_out(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            (directory / "release-signing-test/keyring").mkdir(parents=True)
+            process = Mock()
+            with (
+                patch.object(subprocess, "run", side_effect=
+                             subprocess.TimeoutExpired("gpgconf", 10)),
+                patch.object(os, "kill") as kill,
+            ):
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    reap_signing_process(process, directory, agent=12345)
+            kill.assert_called_once_with(12345, signal.SIGKILL)
+            process.communicate.assert_called_once_with(timeout=5)
+
     def test_missing_partial_and_invalid_markers_are_safe(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "pid"

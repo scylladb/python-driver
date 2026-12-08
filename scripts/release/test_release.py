@@ -63,6 +63,17 @@ def archives(directory, version="3.29.14"):
     return wheel, source
 
 
+@contextmanager
+def isolated_git_environment():
+    environment = {
+        key: value for key, value in os.environ.items()
+        if not key.startswith("GIT_")
+    }
+    environment.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    with patch.dict(os.environ, environment, clear=True):
+        yield
+
+
 class MetadataTests(unittest.TestCase):
     def test_generated_catalog_does_not_need_release_tag_edits(self):
         with self.source() as root:
@@ -82,6 +93,20 @@ class MetadataTests(unittest.TestCase):
                 "2026-11-05",
             )
             self.assertEqual(conf.read_bytes(), before)
+
+    def test_populated_build_catalog_is_removed_from_release_metadata(self):
+        with self.source() as root:
+            conf = root / "docs/conf.py"
+            conf.write_text(
+                "TAGS = ['3.29.13-scylla', '3.30.0-scylla']\n"
+                "smv_latest_version = TAGS[-1] if TAGS else ''\n"
+            )
+            release.prepare_metadata(root, "3.29.14", "2026-11-05")
+            self.assertEqual(conf.read_text(),
+                             "TAGS = []\n"
+                             "smv_latest_version = TAGS[-1] if TAGS else ''\n")
+            self.assertEqual(release.prepared_metadata_date(root, "3.29.14"),
+                             "2026-11-05")
 
     @contextmanager
     def source(self):

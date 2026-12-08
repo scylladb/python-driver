@@ -2,16 +2,21 @@
 
 from contextlib import contextmanager
 from pathlib import Path
+import os
 import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
 
 import release
+import test_release
 
 
 class PublicationTests(unittest.TestCase):
     def setUp(self):
+        environment = test_release.isolated_git_environment()
+        environment.__enter__()
+        self.addCleanup(environment.__exit__, None, None, None)
         launch = patch.object(
             release, "launch_ref", return_value="refs/heads/master"
         )
@@ -21,7 +26,7 @@ class PublicationTests(unittest.TestCase):
     @contextmanager
     def github(
         self, published=False, immutable=True, partial=False,
-        latest="3.29.13-scylla",
+        latest="3.29.13-scylla", tag_lookup=True,
     ):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
@@ -55,14 +60,29 @@ class PublicationTests(unittest.TestCase):
             def api(endpoint, **kwargs):
                 events.append(("api", endpoint))
                 if endpoint == "releases/tags/" + state["tag"]:
-                    return existing.copy()
+                    return existing.copy() if tag_lookup else None
                 if endpoint == "releases/1":
                     return existing.copy()
                 if endpoint == "releases/latest":
                     return {"tag_name": latest} if latest else None
                 raise AssertionError(endpoint)
 
+            def pages(endpoint):
+                if endpoint == "releases":
+                    events.append(("list", endpoint))
+                    return iter([existing.copy()])
+                self.assertEqual(endpoint, "releases/1/assets")
+                return iter(uploaded)
+
             def gh(*args, **kwargs):
+                if "DELETE" in args:
+                    self.assertEqual(args, (
+                        "repos/" + release.REPOSITORY + "/releases/assets/123",
+                        "--method", "DELETE",
+                    ))
+                    events.append(("delete", 123))
+                    uploaded[:] = [a for a in uploaded if a.get("id") != 123]
+                    return None
                 events.append(("gh", kwargs["payload"]))
                 self.assertEqual(kwargs["payload"]["draft"], False)
                 existing["draft"] = False
@@ -84,7 +104,7 @@ class PublicationTests(unittest.TestCase):
                 patch.object(
                     release,
                     "pages",
-                    side_effect=lambda endpoint: iter(uploaded),
+                    side_effect=pages,
                 ),
                 patch.object(release, "command", side_effect=command),
             ):
@@ -108,6 +128,44 @@ class PublicationTests(unittest.TestCase):
             self.assertEqual(
                 [event[0] for event in events][-2:], ["gh", "api"]
             )
+
+    def test_draft_list_fallback_recovers_interrupted_asset_upload(self):
+        with self.github(partial=True, tag_lookup=False) as fixture:
+            directory, state, existing, uploaded, events = fixture
+            original = uploaded[0].copy()
+            uploaded.append({"id": 123, "name": "package.whl.asc",
+                             "state": "starter", "size": 0, "digest": None})
+            release.github_release(directory, state)
+            self.assertEqual(uploaded[0], original)
+            self.assertIn(("list", "releases"), events)
+            self.assertEqual(events.count(("delete", 123)), 1)
+            self.assertEqual(sum(kind == "upload" for kind, _ in events), 4)
+            self.assertFalse(existing["draft"])
+
+    def test_only_empty_starters_in_valid_drafts_can_be_removed(self):
+        for changes, published, conflict in (
+            ({"state": "uploaded"}, False, False),
+            ({"size": 1}, False, False),
+            ({"digest": "sha256:changed"}, False, False),
+            ({"id": None}, False, False),
+            ({"name": "unexpected"}, False, False),
+            ({}, True, False),
+            ({}, False, True),
+        ):
+            with self.subTest(changes=changes, published=published,
+                              conflict=conflict), self.github(
+                                  published=published, partial=True
+                              ) as fixture:
+                directory, state, existing, uploaded, events = fixture
+                uploaded.append({"id": 123, "name": "package.whl.asc",
+                                 "state": "starter", "size": 0,
+                                 "digest": None, **changes})
+                if conflict:
+                    uploaded.append({"name": "SHA256SUMS",
+                                     "digest": "sha256:changed"})
+                with self.assertRaises(release.Invalid):
+                    release.github_release(directory, state)
+                self.assertTrue(all(kind == "api" for kind, _ in events))
 
     def test_published_immutable_release_is_verification_only(self):
         with self.github(published=True) as (
@@ -576,3 +634,43 @@ class PublicationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GitEnvironmentTests(unittest.TestCase):
+    def test_fixtures_leave_hostile_caller_repository_unchanged(self):
+        import test_stages
+        with (
+            test_release.isolated_git_environment(),
+            tempfile.TemporaryDirectory() as temporary,
+        ):
+            caller = Path(temporary)
+
+            def git(*args):
+                return subprocess.check_output(
+                    ["git", *args], cwd=caller, text=True,
+                )
+
+            git("init", "--quiet")
+            git("-c", "user.name=Caller", "-c", "user.email=caller@example.invalid",
+                "-c", "commit.gpgsign=false", "commit", "--allow-empty",
+                "--quiet", "-m", "Caller")
+            git("remote", "add", "origin", "https://example.invalid/caller")
+            baseline = (git("rev-parse", "HEAD"), git("show-ref"),
+                        (caller / ".git/config").read_bytes())
+            suite = unittest.TestSuite([
+                PublicationTests(
+                    "test_deleted_or_changed_branch_cannot_be_recreated_by_push"),
+                test_stages.MetadataDiffTests(
+                    "test_only_literal_values_can_change_in_place"),
+                test_stages.MergeValidatedReleaseTests(
+                    "test_landing_and_retry_accept_descendants_but_reject_divergence"),
+            ])
+            with patch.dict(os.environ, GIT_DIR=str(caller / ".git"),
+                            GIT_WORK_TREE=str(caller),
+                            GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="user.name",
+                            GIT_CONFIG_VALUE_0="Hostile"):
+                result = unittest.TestResult()
+                suite.run(result)
+            self.assertTrue(result.wasSuccessful(), result.errors + result.failures)
+            self.assertEqual(baseline, (git("rev-parse", "HEAD"), git("show-ref"),
+                                       (caller / ".git/config").read_bytes()))
