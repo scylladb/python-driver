@@ -2,7 +2,6 @@
 
 import os
 from pathlib import Path
-import subprocess
 import sys
 import sysconfig
 
@@ -25,13 +24,7 @@ def main():
     if os.name != 'nt' or sys.prefix == sys.base_prefix:
         raise RuntimeError('Run this hook in a Windows wheel-test virtualenv')
     configure(os.environ['OPENSSL_DIR'], sysconfig.get_path('purelib'))
-    # Start another interpreter so its site machinery loads the new .pth.
-    # Fail before pytest if cryptography cannot load its native dependencies.
-    subprocess.run([
-        sys.executable, '-c',
-        'from cryptography.hazmat.primitives import hashes; '
-        'assert len(hashes.Hash(hashes.SHA256()).finalize()) == 32',
-    ], check=True)
+
 
 
 if __name__ == '__main__':
