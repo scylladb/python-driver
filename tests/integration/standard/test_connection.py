@@ -210,7 +210,7 @@ class ConnectionTests(object):
         automated testing edge-case.
         """
         conn = None
-        e = None
+        last_error = None
         for i in range(5):
             try:
                 contact_point = CASSANDRA_IP
@@ -221,13 +221,14 @@ class ConnectionTests(object):
                     allow_beta_protocol_version=TestCluster.DEFAULT_ALLOW_BETA
                 )
                 break
-            except (OperationTimedOut, NoHostAvailable, ConnectionShutdown) as e:
+            except (OperationTimedOut, NoHostAvailable, ConnectionShutdown) as exc:
+                last_error = exc
                 continue
 
         if conn:
             return conn
         else:
-            raise e
+            raise last_error
 
     def test_single_connection(self):
         """
