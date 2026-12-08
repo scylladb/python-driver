@@ -259,7 +259,6 @@ class PublicationTests(unittest.TestCase):
             with (
                 patch.object(release, "verify_state", return_value=state),
                 patch.object(release, "blockers"),
-                patch.object(release, "publisher_ready") as publisher,
                 patch.object(release, "check_push_target",
                              return_value="baseline"),
                 patch.object(release, "api") as api,
@@ -269,7 +268,6 @@ class PublicationTests(unittest.TestCase):
                 patch.object(release, "output") as output,
             ):
                 release.stage_publication(directory, pending)
-                publisher.assert_not_called()
                 api.assert_not_called()
             self.assertEqual([p.name for p in pending.iterdir()], ["a.whl"])
             self.assertEqual((pending / "a.whl").read_bytes(), b"original")
@@ -304,7 +302,6 @@ class PublicationTests(unittest.TestCase):
                     release, "verify_state", return_value={"commit": "signed"}
                 ),
                 patch.object(release, "blockers"),
-                patch.object(release, "publisher_ready"),
                 patch.object(release, "api", return_value={"enabled": True}),
                 patch.object(
                     release,
@@ -346,7 +343,6 @@ class PublicationTests(unittest.TestCase):
                 with (
                     patch.object(release, "verify_state", return_value=state),
                     patch.object(release, "blockers"),
-                    patch.object(release, "publisher_ready"),
                     patch.object(release, "check_push_target",
                                  return_value="baseline"),
                     patch.object(
@@ -485,29 +481,6 @@ class PublicationTests(unittest.TestCase):
                 self.assertEqual(observed(ref), None if deleted else advanced)
                 self.assertIsNone(observed("refs/tags/" + tag))
 
-    def test_administrator_bypass_and_pr_rule_are_required(self):
-        for actors, protected, accepted in (
-            ([release.ADMIN_BYPASS], True, True),
-            ([], True, False),
-            ([dict(release.ADMIN_BYPASS, bypass_mode="pull_request")], True, False),
-            ([dict(release.ADMIN_BYPASS, actor_id=2)], True, False),
-            ([release.ADMIN_BYPASS], False, False),
-        ):
-            with (
-                self.subTest(actors=actors, protected=protected),
-                patch.object(release, "gh", return_value={"permissions": {"admin": True}}) as gh,
-                patch.object(release, "api", side_effect=[
-                    [{"type": "pull_request", "ruleset_id": 123}] if protected else [],
-                    {"bypass_actors": actors},
-                ]),
-            ):
-                if accepted:
-                    release.publisher_ready()
-                else:
-                    with self.assertRaises(release.Invalid):
-                        release.publisher_ready()
-                gh.assert_called_once_with("repos/" + release.REPOSITORY)
-
     def test_maintenance_push_does_not_update_master(self):
         ref = "refs/heads/branch-3.29.x"
         state = {
@@ -534,63 +507,40 @@ class PublicationTests(unittest.TestCase):
             self.assertEqual(git.call_args.args[-2], "signed:" + ref)
             self.assertNotIn("signed:refs/heads/master", git.call_args.args)
 
-    def test_maintenance_publication_checks_its_own_protection(self):
-        for branch, endpoint in (
-            ("branch-3.29.x", "branch-3.29.x"),
-            ("branch-next/stable", "branch-next%2Fstable"),
-        ):
-            with (
-                self.subTest(branch=branch),
-                patch.object(
-                    release, "launch_ref", return_value="refs/heads/" + branch
-                ),
-                patch.object(
-                    release,
-                    "gh",
-                    return_value={"permissions": {"admin": True}},
-                ),
-                patch.object(
-                    release,
-                    "api",
-                    side_effect=[
-                        [{"type": "pull_request", "ruleset_id": 123}],
-                        {"bypass_actors": []},
-                    ],
-                ) as api,
-            ):
-                with self.assertRaisesRegex(
-                    release.Invalid, "administrator Always bypass"
-                ):
-                    release.publisher_ready()
-                self.assertEqual(
-                    api.call_args_list[0].args[0],
-                    "rules/branches/" + endpoint + "?per_page=100&page=1"
-                )
-
-    def test_every_page_of_branch_rules_requires_publisher_bypass(self):
-        first = [{"type": "pull_request", "ruleset_id": 123}]
-        first += [{"type": "required_signatures"}] * 99
+    def test_publication_authorization_needs_no_admin_access(self):
+        state = {"commit": "signed"}
         with (
-            patch.object(release, "gh", return_value={"permissions": {"admin": True}}),
-            patch.object(release, "api", side_effect=[
-                first, [{"type": "pull_request", "ruleset_id": 456}],
-                {"bypass_actors": [release.ADMIN_BYPASS]},
-                {"bypass_actors": []},
-            ]) as api,
+            patch.object(release, "verify_state", return_value=state) as verify,
+            patch.object(release, "blockers") as blockers,
+            patch.object(release, "check_push_target") as target,
+            patch.object(release, "gh", return_value={
+                "permissions": {"admin": False}}) as gh,
+            patch.object(release, "api", side_effect=PermissionError) as api,
         ):
-            with self.assertRaisesRegex(release.Invalid, "administrator Always bypass"):
-                release.publisher_ready()
-            self.assertTrue(api.call_args_list[1].args[0].endswith("page=2"))
-            self.assertEqual(api.call_args_list[-1].args[0], "rulesets/456")
+            self.assertEqual(
+                release.authorize_publication(Path("/unused")), state)
+            verify.assert_called_once_with(Path("/unused"))
+            blockers.assert_called_once_with()
+            target.assert_called_once_with(state)
+            gh.assert_not_called()
+            api.assert_not_called()
 
-    def test_non_administrator_cannot_push(self):
+    def test_non_administrator_can_push_when_git_authorizes_it(self):
+        state = {"commit": "signed", "tag": "3.29.14-scylla",
+                 "tag_object": "signed-tag"}
         with (
-            patch.object(release, "gh", return_value={"permissions": {"admin": False}}),
+            patch.object(release, "gh", return_value={
+                "permissions": {"admin": False}}) as gh,
+            patch.object(release, "check_push_target", return_value="baseline"),
+            patch.object(release, "remote_ref", return_value="signed-tag"),
             patch.object(release, "git") as git,
         ):
-            with self.assertRaises(release.Invalid):
-                release.push({})
-            git.assert_not_called()
+            release.push(state)
+            gh.assert_not_called()
+            self.assertIn("push", git.call_args.args)
+            self.assertIn("--atomic", git.call_args.args)
+            self.assertIn("--force-with-lease=refs/heads/master:baseline",
+                          git.call_args.args)
 
 
 if __name__ == "__main__":
