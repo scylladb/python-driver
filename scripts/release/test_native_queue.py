@@ -1,4 +1,7 @@
-"""Exercise native queue provenance, landing and immutable retry boundaries."""
+"""
+Exercise native queue provenance, landing and immutable retry
+boundaries.
+"""
 
 from contextlib import contextmanager
 import os
@@ -126,7 +129,8 @@ class NativeSourceTests(unittest.TestCase):
                     with self.assertRaises(release.Invalid):
                         native_queue.verify_source(validated, workflow)
                     stages.write(validated / "queue.json", queue)
-            # A matching manifest cannot substitute another bundle revision.
+            # A matching manifest cannot substitute another bundle
+            # revision.
             stages.git("update-ref", release.CANDIDATE_REF, queue["base_sha"])
             (validated / "source.bundle").unlink()
             stages.git(
@@ -186,7 +190,8 @@ class LandingTests(unittest.TestCase):
 
     def test_rebased_landing_accepts_same_tree_and_later_branch_progress(self):
         with candidate() as (_, validated, queue, workflow):
-            # GitHub may land a different SHA from its synthetic group commit.
+            # GitHub may land a different SHA from its synthetic group
+            # commit.
             landed = stages.run(
                 "git",
                 "-c",

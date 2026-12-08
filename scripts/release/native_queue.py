@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Bind native merge-queue validation to publication of its landed tree."""
+"""
+Bind native merge-queue validation to publication of its landed tree.
+"""
 
 import argparse
 import os
@@ -25,7 +27,9 @@ def source_version(ref):
 
 
 def prepare(destination):
-    """Export GitHub's actual queue head; never synthesize or push a merge."""
+    """
+    Export GitHub's actual queue head; never synthesize or push a merge.
+    """
     repo = stages.repository(False)
     require(
         os.environ["GITHUB_EVENT_NAME"] == "merge_group",
@@ -110,7 +114,9 @@ def prepare(destination):
 
 
 def producer():
-    """Resolve only the producer named in GitHub's workflow_run webhook."""
+    """
+    Resolve only the producer named in GitHub's workflow_run webhook.
+    """
     repo = stages.repository(False)
     require(
         os.environ["GITHUB_EVENT_NAME"] == "workflow_run",
@@ -148,7 +154,8 @@ def download(destination):
         if item["name"] == "release-validated"
     ]
     if not found:
-        # Ordinary code PRs have a successful queue gate without a release.
+        # Ordinary code PRs have a successful queue gate without a
+        # release.
         output(release="false")
         return
     require(
@@ -213,7 +220,9 @@ def verify_source(directory, workflow):
 
 
 def landed_commit(queue):
-    """Accept an exact tested tree on the target's first-parent history."""
+    """
+    Accept an exact tested tree on the target's first-parent history.
+    """
     git("fetch", "origin", queue["target_ref"])
     tip = git("rev-parse", "FETCH_HEAD")
     git("merge-base", "--is-ancestor", queue["base_sha"], tip)
@@ -266,8 +275,10 @@ def restore(destination):
     ]
     require(len(found) <= 1, "Signed checkpoint is ambiguous.")
     if not found:
-        # A failed build or handoff can be retried before signing ever started.
-        # If signing did start, losing its immutable upload needs inspection.
+        # A failed build or handoff can be retried before signing ever
+        # started.
+        # If signing did start, losing its immutable upload needs
+        # inspection.
         for attempt in range(
             1, int(os.environ.get("GITHUB_RUN_ATTEMPT", "1"))
         ):
@@ -325,7 +336,8 @@ def restore(destination):
 def sign(directory, destination):
     _, workflow = producer()
     landing = read(directory / "landing.json")
-    # Landing is recorded after validation, outside the producer's inventory.
+    # Landing is recorded after validation, outside the producer's
+    # inventory.
     with tempfile.TemporaryDirectory(prefix="native-release-sign-") as temp:
         validated = Path(temp) / "validated"
         shutil.copytree(directory, validated)
@@ -353,8 +365,10 @@ def sign(directory, destination):
         queue.update(
             merged_commit=commit, publisher_run=os.environ["GITHUB_RUN_ID"]
         )
-        # GitHub owns the branch merge. The signed tag points to a publisher
-        # commit with the same tree and the landed merge as its only parent.
+        # GitHub owns the branch merge. The signed tag points to a
+        # publisher
+        # commit with the same tree and the landed merge as its only
+        # parent.
         stages.sign_checkpoint(
             validated, destination, False, queue, validation, [commit]
         )
