@@ -140,9 +140,9 @@ class StagedWorkflowTests(unittest.TestCase):
             steps = re.split(r"\n      - ", sign)[1:]
             protected = [step for step in steps if any(name in step for name in (
                 "uses: actions/download-artifact", "name: Sign landed queue tree",
-                "id: signed",
+                "id: signed", "name: Check landed queue signing prerequisites",
             ))]
-            self.assertEqual(len(protected), 3)
+            self.assertEqual(len(protected), 4)
             for step in protected:
                 condition = re.search(r"\n        if: (.+)", step).group(1)
                 for restored in ("true", "false"):
@@ -150,6 +150,12 @@ class StagedWorkflowTests(unittest.TestCase):
                         "needs.checkpoint.outputs.restored": "false",
                         "steps.restore.outputs.restored": restored,
                     }), restored == "false")
+            checks = sign.split(
+                "- name: Check landed queue signing prerequisites", 1)[1]
+            self.assertLess(checks.index("native_queue.py prepare-signing"),
+                            checks.index("- name: Sign landed queue tree"))
+            self.assertNotIn("secrets.", checks.split(
+                "- name: Sign landed queue tree", 1)[0])
 
     def test_production_pypi_staging_authenticates_github_blocker_check(self):
         workflow = WORKFLOW.with_name("release-publish.yml")

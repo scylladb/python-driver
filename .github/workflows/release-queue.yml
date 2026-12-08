@@ -20,6 +20,10 @@ jobs:
     if: github.event_name == 'merge_group' && github.repository == 'scylladb/python-driver'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
     outputs:
       release: ${{ steps.candidate.outputs.release }}
       version: ${{ steps.candidate.outputs.version }}
