@@ -8,6 +8,13 @@ import argparse
 from fnmatch import fnmatchcase
 import re
 
+
+def concrete_branch(name):
+    return bool(re.fullmatch(r"master|branch-[a-zA-Z0-9._/-]+", name)) and all(
+        part not in ("", ".", "..") and not part.endswith(".lock")
+        for part in name.split("/")
+    ) and ".." not in name and not name.endswith(".")
+
 import release
 
 
@@ -65,7 +72,7 @@ def check(branches):
     for policy in policies:
         if policy["type"] == "branch":
             name = policy["name"]
-            concrete = re.fullmatch(r"master|branch-[a-zA-Z0-9._-]+", name)
+            concrete = concrete_branch(name)
             expect(
                 concrete,
                 f"Remove untrusted or wildcard release branch policy {name}.",
@@ -92,7 +99,7 @@ def check(branches):
             name in secrets, f"Configure {name} in the release environment."
         )
     expect(
-        release.api("immutable-releases")["enabled"],
+        (release.api("immutable-releases", missing_ok=True) or {}).get("enabled") is True,
         "Enable immutable GitHub releases.",
     )
 
@@ -148,46 +155,50 @@ def check(branches):
         "Protect release-publish-* tags against updates and deletions without bypass.",
     )
 
-    actions = list(release.pages("actions/policies", "policies"))
     bookkeeping = {
-        ".github/workflows/label-release-notes.yml",
-        ".github/workflows/call_jira_sync.yml",
+        ".github/workflows/label-release-notes.yml": {
+            "pull_request_target", "workflow_dispatch",
+        },
+        ".github/workflows/call_jira_sync.yml": {"pull_request_target"},
     }
     allowed = set()
-    for summary in actions:
-        if (
-            summary["source_type"] != "Repository"
-            or summary["enforcement"] != "active"
-        ):
+    for summary in release.pages("actions/policies", "policies"):
+        if summary["enforcement"] != "active":
             continue
-        policy = release.api(f"actions/policies/{summary['id']}")
+        try:
+            if summary["source_type"] == "Repository":
+                policy = release.api(f"actions/policies/{summary['id']}")
+            else:
+                policy = release.gh(summary["_links"]["self"]["href"])
+        except (release.Invalid, KeyError):
+            errors.append(f"Cannot inspect inherited Actions policy {summary['id']}.")
+            continue
         scope = policy.get("conditions", {}).get("workflow_path", {})
         includes = scope.get("include", [])
-        enables_target = any(
-            rule["type"] == "restrict_action_events"
-            and "pull_request_target" in rule["parameters"]["allowed_events"]
-            for rule in policy["rules"]
-        )
-        narrow = bool(includes) and set(includes) <= bookkeeping
-        if enables_target:
-            expect(
-                narrow,
-                "Scope pull_request_target policies to the two bookkeeping workflows.",
-            )
-            if narrow:
-                allowed.update(
-                    path
-                    for path in includes
-                    if not any(
-                        fnmatchcase(path, pattern)
-                        for pattern in scope.get("exclude", [])
-                    )
+        excludes = scope.get("exclude", [])
+        rules = [rule for rule in policy["rules"]
+                 if rule["type"] == "restrict_action_events"]
+        if not rules:
+            continue
+        for rule in rules:
+            events = set(rule["parameters"]["allowed_events"])
+            narrow = bool(includes) and set(includes) <= bookkeeping.keys()
+            if "pull_request_target" in events:
+                expect(narrow, "Scope pull_request_target policies to the two bookkeeping workflows.")
+            for path, required in bookkeeping.items():
+                matches = not includes or any(
+                    pattern == "~ALL" or fnmatchcase(path, pattern)
+                    for pattern in includes
                 )
+                if not matches or any(fnmatchcase(path, pattern) for pattern in excludes):
+                    continue
+                expect(required <= events,
+                       f"Actions policy {summary['id']} blocks required events for {path}.")
+                if narrow and required <= events:
+                    allowed.add(path)
     for path in sorted(bookkeeping):
-        expect(
-            path in allowed,
-            f"Allow pull_request_target explicitly for {path} in Actions policies.",
-        )
+        expect(path in allowed,
+               f"Allow pull_request_target and required manual events explicitly for {path} in Actions policies.")
     return errors
 
 
@@ -201,7 +212,7 @@ def main():
     )
     args = parser.parse_args()
     if any(
-        re.fullmatch(r"master|branch-.+", branch) is None
+        not concrete_branch(branch)
         for branch in args.branch
     ):
         parser.error("Use master or a branch-* maintenance branch.")

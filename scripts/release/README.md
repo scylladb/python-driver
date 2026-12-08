@@ -133,8 +133,19 @@ trusted default-branch workflows and never check out PR code. An administrator
 can apply the policy scoped to those two workflows:
 
 ```sh
-gh api --method POST repos/scylladb/python-driver/actions/policies \
-  --input scripts/release/bookkeeping-policy.json
+policy_ids=$(gh api --paginate repos/scylladb/python-driver/actions/policies \
+  --jq '.policies[] | select(.name == "Trusted pull request bookkeeping") | .id')
+case "$policy_ids" in
+  '')
+    gh api --method POST repos/scylladb/python-driver/actions/policies \
+      --input scripts/release/bookkeeping-policy.json ;;
+  *[!0-9]*)
+    echo "Multiple matching policies; reconcile them before continuing." >&2
+    exit 1 ;;
+  *)
+    gh api --method PUT "repos/scylladb/python-driver/actions/policies/$policy_ids" \
+      --input scripts/release/bookkeeping-policy.json ;;
+esac
 ```
 
 Update an existing matching policy instead of creating duplicates. Keep the
