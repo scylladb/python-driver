@@ -80,8 +80,7 @@ uses the same workflow filename and environment as publication. PR CI dispatches
 it and retains its run identity in `release-preflight-request`; a separate
 `publisher-ready` job waits for completion. The queue repeats this process.
 Caller reruns reuse the same request for the same source, base and version.
-It checks repository immutability,
-existing tag/version, version order, blockers, publisher bypass, protected signing
+It checks the existing tag/version, version order, blockers, protected signing
 subkey and passphrase, and an authenticated Git push dry run. In production it
 also exchanges GitHub OIDC credentials for a short-lived PyPI credential, then
 immediately discards it without uploading. This follows PyPI's documented
@@ -122,6 +121,13 @@ and before enabling release automation:
 ```sh
 python3 scripts/release/check_settings.py --branch master --branch branch-3.29.x
 ```
+
+If a non-admin publisher has an additional Team or GitHub App creation bypass,
+pass its numeric actor ID explicitly to the audit, for example
+`--publisher-actor Team:123` or `--publisher-actor Integration:456`.
+Repeat the option for each trusted actor. This option only audits existing
+settings; it does not grant access or require a dedicated team. Administrator
+bypass remains required, and update/deletion bypass remains forbidden.
 
 Run this administrator audit separately from publication. Publisher preflight
 checks signing, a Git push dry run and PyPI OIDC without reading repository
