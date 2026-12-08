@@ -123,6 +123,13 @@ class SettingsTests(unittest.TestCase):
         )
         return errors
 
+    def test_each_publication_ref_creation_rule_requires_admin_bypass(self):
+        self.lists["rulesets?includes_parents=true"].append(
+            {"id": 6, "target": "tag", "enforcement": "active"})
+        self.values["rulesets/6"] = deepcopy(self.values["rulesets/2"])
+        self.values["rulesets/6"]["bypass_actors"] = []
+        self.assertIn("every matching ruleset", "\n".join(self.audit()))
+
     def test_literal_slash_branch_is_supported(self):
         self.lists["environments/release/deployment-branch-policies"].append(
             {"type": "branch", "name": "branch-next/stable"})
