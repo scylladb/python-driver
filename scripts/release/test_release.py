@@ -645,7 +645,7 @@ class SignedStateTests(test_signing.SigningFixture):
             with self.assertRaisesRegex(release.Invalid, "incomplete"):
                 release.verify_state(state_dir)
             signature.write_bytes(original_signature)
-            package = next((state_dir / "dist").iterdir())
+            package = next((state_dir / "dist").glob("*.whl"))
             package.write_bytes(b"altered")
             with self.assertRaises(
                 (release.Invalid, zipfile.BadZipFile, tarfile.ReadError)
