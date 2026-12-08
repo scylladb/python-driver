@@ -12,10 +12,7 @@ import release
 
 
 def concrete_branch(name):
-    return bool(re.fullmatch(r"master|branch-[a-zA-Z0-9._/-]+", name)) and all(
-        part not in ("", ".", "..") and not part.endswith(".lock")
-        for part in name.split("/")
-    ) and ".." not in name and not name.endswith(".")
+    return bool(re.fullmatch(r"master|branch-\d+\.\d+\.x", name))
 
 
 def publisher_actor(value):
@@ -120,9 +117,12 @@ def check(branches, publisher_actors=()):
             expect(parameters.get("max_entries_to_build") == 1
                    and parameters.get("max_entries_to_merge") == 1,
                    f"Validate and merge one queue entry at a time on {branch}.")
+            expect(parameters.get("check_response_timeout_minutes", 0) >= 240,
+                   f"Allow at least 240 minutes for queue checks on {branch}.")
         expect(any(
             rule["type"] == "required_status_checks" and any(
                 check["context"] == "Release queue validation"
+                and check.get("integration_id") == 15368
                 for check in rule["parameters"]["required_status_checks"]
             ) for rule in rules
         ), f"Require Release queue validation on {branch}.")
@@ -166,8 +166,9 @@ def check(branches, publisher_actors=()):
         ),
         "Restrict release-publish-* tag creation to administrators and explicitly configured publishers in every matching ruleset.",
     )
+    legacy_refs = release.api("git/matching-refs/tags/release-publish-")
     expect(
-        not tag_rulesets or any(
+        not legacy_refs and not tag_rulesets or any(
             {"update", "deletion"}
             <= {rule["type"] for rule in ruleset["rules"]}
             and not ruleset["bypass_actors"]
@@ -243,7 +244,7 @@ def main():
         not concrete_branch(branch)
         for branch in args.branch
     ):
-        parser.error("Use master or a branch-* maintenance branch.")
+        parser.error("Use master or branch-MAJOR.MINOR.x.")
     errors = check(args.branch, args.publisher_actor)
     for error in errors:
         print(error)

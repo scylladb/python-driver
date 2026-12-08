@@ -15,6 +15,7 @@ class SettingsTests(unittest.TestCase):
             dict(release.ADMIN_BYPASS)
         ]
         self.values = {
+            "git/matching-refs/tags/release-publish-": [],
             "environments/release": {
                 "deployment_branch_policy": {
                     "protected_branches": False,
@@ -85,18 +86,20 @@ class SettingsTests(unittest.TestCase):
                 {"type": "pull_request", "ruleset_id": 1},
                 {"type": "merge_queue", "parameters": {
                     "max_entries_to_build": 1, "max_entries_to_merge": 1,
+                    "check_response_timeout_minutes": 360,
                 }},
                 {"type": "required_status_checks", "parameters": {
-                    "required_status_checks": [{"context": "Release queue validation"}],
+                    "required_status_checks": [{"context": "Release queue validation", "integration_id": 15368}],
                 }}
             ],
             "rules/branches/branch-3.29.x": [
                 {"type": "pull_request", "ruleset_id": 1},
                 {"type": "merge_queue", "parameters": {
                     "max_entries_to_build": 1, "max_entries_to_merge": 1,
+                    "check_response_timeout_minutes": 360,
                 }},
                 {"type": "required_status_checks", "parameters": {
-                    "required_status_checks": [{"context": "Release queue validation"}],
+                    "required_status_checks": [{"context": "Release queue validation", "integration_id": 15368}],
                 }}
             ],
             "rulesets?includes_parents=true": [
@@ -165,11 +168,27 @@ class SettingsTests(unittest.TestCase):
                 with self.assertRaises(argparse.ArgumentTypeError):
                     check_settings.publisher_actor(value)
 
-    def test_literal_slash_branch_is_supported(self):
+    def test_unsupported_native_queue_branch_is_rejected(self):
         self.lists["environments/release/deployment-branch-policies"].append(
             {"type": "branch", "name": "branch-next/stable"})
         self.lists["rules/branches/branch-next%2Fstable"] = self.lists["rules/branches/master"]
-        self.assertEqual(self.audit(), [])
+        self.assertIn("untrusted or wildcard", "\n".join(self.audit()))
+
+    def test_queue_timeout_covers_validation_and_required_app_is_exact(self):
+        rule = self.lists["rules/branches/master"][1]
+        rule["parameters"]["check_response_timeout_minutes"] = 180
+        self.assertIn("240 minutes", "\n".join(self.audit()))
+        rule["parameters"]["check_response_timeout_minutes"] = 360
+        check = self.lists["rules/branches/master"][2]
+        check["parameters"]["required_status_checks"][0]["integration_id"] = 42
+        self.assertIn("Require Release queue", "\n".join(self.audit()))
+
+    def test_existing_legacy_tags_cannot_lose_their_protection(self):
+        self.lists["rulesets?includes_parents=true"] = []
+        self.values["git/matching-refs/tags/release-publish-"] = [
+            {"ref": "refs/tags/release-publish-existing"}
+        ]
+        self.assertIn("against updates and deletions", "\n".join(self.audit()))
 
     def test_missing_immutability_is_reported_with_other_missing_settings(self):
         self.values["immutable-releases"] = None

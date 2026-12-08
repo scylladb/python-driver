@@ -11,11 +11,24 @@ There is no manual publication dispatch in the permanent release pipeline.
    may change only regular files `cassandra/__init__.py`, `CHANGELOG.rst`,
    `docs/conf.py` and `docs/installation.rst`. Python changes must be literal
    version metadata, and document changes must match the preparation tool.
+   For example, after landing the release notes, prepare the next patch with:
+
+   ```sh
+   uv run python - 3.29.15 2026-12-09 <<'PY'
+   from pathlib import Path
+   import sys
+   sys.path.insert(0, 'scripts/release')
+   import release
+   release.prepare_metadata(Path.cwd(), sys.argv[1], sys.argv[2])
+   PY
+   ```
 2. **Release PR** checks metadata, all wheel platforms, the external integration
    matrix, docs and publisher credential preflight before queue entry.
 3. **Release queue** handles `merge_group: checks_requested`. A package version
    change identifies a release candidate. It validates the metadata-only diff
-   against the merge group's base, exports GitHub's actual head in a bundle,
+   against the merge group's base and requires successful **Release PR
+   validation** on its exact source PR head. The source PR must produce the
+   same merge tree as the single queue entry. It exports GitHub's actual head,
    and builds the five wheel platforms, source distribution, four Scylla targets
    with protocols 3 and 4, documentation and release helper tests. Validation
    runs without release credentials. Its `release-validated` artifact retains
@@ -31,6 +44,8 @@ There is no manual publication dispatch in the permanent release pipeline.
    including artifact verification, Git operations and retry delays. This supports GitHub's
    rebase merge changing the commit SHA. Removed or unlanded queue entries do
    not publish. Publication never moves a source branch or writes queue refs.
+   If the tree has not landed before polling ends, the handoff fails visibly.
+   Rerun its failed jobs in the original run if the tree lands later.
 5. After landing, the publisher creates a signed release commit with the same
    tested tree and the landed commit as its only parent. This additional commit
    is reachable through the signed `VERSION-scylla` tag; it does not move the
@@ -53,7 +68,10 @@ release. The publication lock serializes releases across maintained branches.
 
 For each maintained branch, enable GitHub's native merge queue with one build
 entry and one merge entry at a time, rebase merges, and require the GitHub Actions
-check **Release queue validation**. Deploy these workflows before requiring the
+check **Release queue validation** (app ID `15368`). Set the check response
+timeout to 360 minutes; the audit requires at least 240 minutes to cover the
+candidate job, 180-minute integration matrix and final validation. Deploy the
+workflows before requiring the
 check. Keep the existing pull-request protection and all repository admins'
 Always bypass. Administrators can bypass merging rules; publication still needs
 successful native queue validation and an exact landed-tree match.
@@ -83,8 +101,20 @@ An administrator can separately audit configuration without changing settings:
 python3 scripts/release/check_settings.py --branch master --branch branch-3.29.x
 ```
 
+Keep the scoped **Trusted pull request bookkeeping** Actions policy from
+`scripts/release/bookkeeping-policy.json`. It allows only the release-note
+labeler and Jira sync workflows to use their required events. Create it once,
+or update the existing matching policy ID; do not create duplicate policies:
+
+```sh
+gh api --method POST repos/scylladb/python-driver/actions/policies \
+  --input scripts/release/bookkeeping-policy.json
+# For an existing policy, use --method PUT and append /POLICY_ID instead.
+```
+
 The optional credential preflight is dispatchable in `release-publish.yml` with
-`preflight-only: true`; it cannot enter publication. PR validation dispatches
+`preflight-only: true`, `rehearsal: false` and the prepared `version`; it cannot
+enter publication. PR validation dispatches
 trusted base code and retains its request ID. Preflight checks signing, an
 authenticated Git push dry run and PyPI's OIDC exchange, then discards the PyPI
 credential without uploading files.
@@ -99,12 +129,21 @@ filenames must have exactly the retained hashes; only missing files are uploaded
 A matching tag is reused, GitHub draft assets resume, and docs remain gated on
 verified PyPI and immutable GitHub publication.
 
+The signing job runs retryable landing, blocker and version checks in a
+separate step before the signing boundary. A failed prerequisite can be retried
+after its cause is fixed; a started signing step without a checkpoint still
+requires inspection.
+
 The signed checkpoint is never overwritten. Retrying the signing path restores
 that checkpoint and verifies its signatures, producer, publisher and landed
 history instead of signing again. If signing started but its immutable checkpoint
 was not retained, or the checkpoint expired, stop and inspect the original
 signing attempt and remote publication state. Do not regenerate signatures,
 overwrite PyPI files, move a tag, or force push a release branch.
+
+Use a separate clean clone for each checkpoint verification. Verification
+fetches its signed history into a local `release-signed` ref; different releases
+need not descend from that ref.
 
 ```sh
 gh run download PUBLISHER_RUN_ID --repo scylladb/python-driver \
@@ -124,7 +163,8 @@ The manual `release.yml` and `publish-manually.yml` workflows are removed after
 keep the permanent `release-publish.yml` registration.
 
 Legacy manual checkpoints use artifact `release-state` and
-`release.py verify --state DIRECTORY`, with `GITHUB_SHA` and `GITHUB_RUN_ID` set
+`release.py verify --state DIRECTORY`, with
+`GITHUB_REPOSITORY=scylladb/python-driver`, `GITHUB_SHA` and `GITHUB_RUN_ID` set
 to the baseline and run ID recorded in that checkpoint. Retry their original
 run with its retained artifacts; do not feed legacy checkpoints to the native
 queue publisher. Legacy publication may advance the source branch; inspect its recorded baseline
