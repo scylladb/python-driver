@@ -15,12 +15,110 @@
 
 import gc
 import platform
+from types import SimpleNamespace
 import weakref
 from unittest.mock import Mock
 
 import pytest
 
 from cassandra.connection import Timer
+from tests.unit.io import utils
+
+
+class Clock:
+    now = 100
+
+    def time(self):
+        return self.now
+
+    monotonic = time
+
+    def get_clock_info(self, name):
+        return SimpleNamespace(resolution=0)
+
+
+def test_timer_validation_accepts_delayed_scheduling(monkeypatch):
+    clock = Clock()
+    monkeypatch.setattr(utils, 'time', clock)
+
+    def create_timer(timeout, callback):
+        # Model a descheduled reactor without sleeping or CPU load.
+        clock.now += timeout + .75
+        callback()
+        return Mock()
+
+    utils.submit_and_wait_for_completion(None, create_timer, 0, 3, 1, 10)
+
+
+def test_timer_validation_accepts_coarse_wall_clock(monkeypatch):
+    class CoarseClock(Clock):
+        now = 100.014
+
+        def time(self):
+            # Older Windows wall clocks advance in 1/64-second steps.
+            return int(self.now * 64) / 64
+
+        def get_clock_info(self, name):
+            assert name == 'time'
+            return SimpleNamespace(resolution=1 / 64)
+
+    clock = CoarseClock()
+    monkeypatch.setattr(utils, 'time', clock)
+    monkeypatch.setattr('cassandra.connection.time', clock)
+
+    def create_timer(timeout, callback):
+        timer = Timer(timeout, callback)
+        clock.now = timer.end
+        assert timer.finish(clock.time())
+        return timer
+
+    utils.submit_and_wait_for_completion(None, create_timer, 1, 2, 1, 1)
+
+
+def test_timer_validation_rejects_early_callbacks():
+    def create_timer(timeout, callback):
+        callback()
+        return Mock()
+
+    with pytest.raises(AssertionError):
+        utils.submit_and_wait_for_completion(None, create_timer, 1, 2, 1, 1)
+
+
+def test_timer_validation_rejects_callback_after_batch_deadline(monkeypatch):
+    clock = Clock()
+    monkeypatch.setattr(utils, 'time', clock)
+
+    def create_timer(timeout, callback):
+        clock.now += 10
+        callback()
+        return Mock()
+
+    with pytest.raises(AssertionError, match='after batch deadline'):
+        utils.submit_and_wait_for_completion(None, create_timer, 0, 1, 1, 1)
+
+
+def test_timer_validation_rejects_duplicate_callbacks():
+    def create_timer(timeout, callback):
+        callback()
+        callback()
+        return Mock()
+
+    with pytest.raises(AssertionError, match='more than once'):
+        utils.submit_and_wait_for_completion(None, create_timer, 0, 1, 1, 1)
+
+
+def test_timer_validation_bounds_missing_callback_wait(monkeypatch):
+    clock = Clock()
+    monkeypatch.setattr(utils, 'time', clock)
+    timer = Mock()
+
+    def create_timer(timeout, callback):
+        clock.now += 10
+        return timer
+
+    with pytest.raises(pytest.fail.Exception, match='1 callbacks pending'):
+        utils.submit_and_wait_for_completion(None, create_timer, 0, 1, 1, 1)
+    timer.cancel.assert_called_once_with()
 
 
 @pytest.mark.skipif(
