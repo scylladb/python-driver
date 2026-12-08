@@ -1,13 +1,21 @@
 """Exercise test-interpreter DLL setup without requiring Windows."""
 
+import importlib.util
 import os
+from pathlib import Path
 import site
 import sys
 from unittest.mock import Mock
 
 import pytest
 
-from scripts.windows_openssl import configure
+# Wheel tests run outside the source tree: load only this build helper without
+# putting the repository's cassandra package ahead of the installed wheel.
+source = Path(__file__).resolve().parents[2] / 'scripts/windows_openssl.py'
+spec = importlib.util.spec_from_file_location('wheel_windows_openssl', source)
+windows_openssl = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(windows_openssl)
+configure = windows_openssl.configure
 
 
 def test_site_startup_registers_dlls_and_retains_handle(tmp_path, monkeypatch):
@@ -38,3 +46,11 @@ def test_missing_dll_directory_fails_before_writing(tmp_path):
     with pytest.raises(FileNotFoundError):
         configure(tmp_path / 'missing', tmp_path)
     assert not (tmp_path / '_scylla_wheel_openssl.pth').exists()
+
+
+def test_cryptography_loads_after_test_dependencies_are_installed():
+    # This deliberately fails if cryptography cannot import; TLS test modules
+    # must not silently skip all coverage because native DLL loading is broken.
+    from cryptography.hazmat.primitives import hashes
+
+    assert len(hashes.Hash(hashes.SHA256()).finalize()) == 32
