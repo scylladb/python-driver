@@ -212,6 +212,8 @@ jobs:
       - name: Configure OpenSSL for Windows test dependencies
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          WHEEL_FULL_TESTS: ${{ !inputs.smoke_tests && !inputs.ignore_tests }}
         run: |
           # PyPy builds cryptography from source. Use the MSVC libraries
           # installed with OpenSSL on the Windows runner image.
@@ -224,6 +226,10 @@ jobs:
           "OPENSSL_LIB_DIR=$libraries" >> $env:GITHUB_ENV
           "OPENSSL_STATIC=0" >> $env:GITHUB_ENV
           "$openssl\bin" >> $env:GITHUB_PATH
+          if ($env:WHEEL_FULL_TESTS -eq 'true') {
+            $hook = 'python "{project}/scripts/windows_openssl.py"'
+            "CIBW_BEFORE_TEST_WINDOWS=$hook" >> $env:GITHUB_ENV
+          }
 
       - name: Install libev and lz4 for MacOS
         if: runner.os == 'MacOs'
