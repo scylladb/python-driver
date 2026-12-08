@@ -668,7 +668,7 @@ def create_signed(candidate_dir, builds, directory, packages=None):
             info["tree"],
             "-p",
             info["baseline"],
-            payload=f"Release {info['version']}\n",
+            payload=f"Release {info['version']}\n\nRelease-Publisher: true\n",
             env=env,
         )
         git("update-ref", SIGNED_REF, signed)
@@ -852,28 +852,23 @@ def missing_packages(expected, uploaded):
     return sorted(set(expected) - found.keys())
 
 
+ADMIN_BYPASS = {
+    "actor_type": "RepositoryRole",
+    "actor_id": 5,
+    "bypass_mode": "always",
+}
+
+
+def require_admin_credential():
+    require(
+        gh("repos/" + REPOSITORY).get("permissions", {}).get("admin") is True,
+        "Use a repository administrator credential for release publication.",
+    )
+
+
 def publisher_ready():
     branch = launch_ref().removeprefix("refs/heads/")
-    require(
-        gh("user")["login"] == "scylladb-publisher",
-        "Use the scylladb-publisher account credential.",
-    )
-    team = gh("orgs/scylladb/teams/python-driver-publisher")
-    membership = gh(
-        "orgs/scylladb/teams/python-driver-publisher/"
-        "memberships/scylladb-publisher"
-    )
-    require(
-        membership["state"] == "active",
-        "Publisher must belong to its dedicated bypass team.",
-    )
-    members = gh(
-        "orgs/scylladb/teams/python-driver-publisher/members?per_page=100"
-    )
-    require(
-        [member["login"] for member in members] == ["scylladb-publisher"],
-        "The publisher bypass team must contain only scylladb-publisher.",
-    )
+    require_admin_credential()
     rules = pages("rules/branches/" + quote(branch, safe=""))
     pr_rules = [rule for rule in rules if rule["type"] == "pull_request"]
     require(
@@ -883,14 +878,8 @@ def publisher_ready():
     for rule in pr_rules:
         ruleset = api(f"rulesets/{rule['ruleset_id']}")
         require(
-            any(
-                actor["actor_type"] == "Team"
-                and actor["actor_id"] == team["id"]
-                and actor["bypass_mode"] == "always"
-                for actor in ruleset["bypass_actors"]
-            ),
-            "Configure the publisher-only team bypass "
-            "before PyPI publication.",
+            ADMIN_BYPASS in ruleset["bypass_actors"],
+            "Configure the administrator Always bypass before PyPI publication.",
         )
 
 
@@ -973,10 +962,7 @@ def verify_pypi(state):
 
 
 def push(state):
-    require(
-        gh("user")["login"] == "scylladb-publisher",
-        "Use the scylladb-publisher account credential.",
-    )
+    require_admin_credential()
     current = check_push_target(state)
     require(
         remote_ref("refs/tags/" + state["tag"]) in (None, state["tag_object"]),

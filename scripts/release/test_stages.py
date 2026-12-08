@@ -53,6 +53,7 @@ class ReleaseMessageTests(unittest.TestCase):
             )
         self.assertIn("Fix connection recovery (#123).", message)
         self.assertNotIn("Old notes", message)
+        self.assertTrue(message.endswith("\n\nRelease-Publisher: true\n"))
 
     def test_notes_stop_before_older_three_or_four_part_releases(self):
         notes = (
@@ -691,7 +692,7 @@ class StageTests(unittest.TestCase):
                 "maintainer/python-driver/pull/1\n"
                 "Target branch: master\n\n"
                 "Release notes\n=============\n\n"
-                "Bug Fixes\n---------\n* Fixed an issue.",
+                "Bug Fixes\n---------\n* Fixed an issue.\n\nRelease-Publisher: true",
             )
             before = stages.files(signed)
             store = root / "fake-pypi"
