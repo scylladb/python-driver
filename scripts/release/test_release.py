@@ -5,6 +5,7 @@ publication.
 
 from contextlib import contextmanager
 from io import BytesIO
+import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -88,6 +89,33 @@ class MetadataTests(unittest.TestCase):
             root = Path(temp)
             metadata_fixture(root)
             yield root
+
+    def test_invalid_layout_leaves_all_metadata_unchanged(self):
+        for name, invalid in (
+            ("docs/conf.py", "OTHER_TAGS = []\n"),
+            ("docs/installation.rst", "Missing version example.\n"),
+        ):
+            with self.subTest(name=name), self.source() as root:
+                path = root / name
+                original = path.read_bytes()
+                path.write_text(invalid)
+                before = {p: p.read_bytes() for p in root.rglob("*")
+                          if p.is_file()}
+                with self.assertRaises(release.Invalid):
+                    release.prepare_metadata(root, "3.29.14", "2026-11-05")
+                self.assertEqual(before, {p: p.read_bytes() for p in before})
+                path.write_bytes(original)
+                release.prepare_metadata(root, "3.29.14", "2026-11-05")
+                self.assertEqual(release.prepared_metadata_date(root, "3.29.14"),
+                                 "2026-11-05")
+
+    def test_sha256_streams_large_files_on_supported_pythons(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "artifact"
+            data = b"release artifact" * 100000
+            path.write_bytes(data)
+            self.assertEqual(release.sha256(
+                path), hashlib.sha256(data).hexdigest())
 
     def test_release_metadata(self):
         with self.source() as root:

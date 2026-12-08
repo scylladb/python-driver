@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -201,7 +202,8 @@ class PublicationTests(unittest.TestCase):
                 patch.object(release, "verify_state", return_value=state),
                 patch.object(release, "blockers"),
                 patch.object(release, "publisher_ready") as publisher,
-                patch.object(release, "check_push_target"),
+                patch.object(release, "check_push_target",
+                             return_value="baseline"),
                 patch.object(release, "api") as api,
                 patch.object(release, "remote_ref", return_value=None),
                 patch.object(release, "git", return_value=""),
@@ -287,7 +289,8 @@ class PublicationTests(unittest.TestCase):
                     patch.object(release, "verify_state", return_value=state),
                     patch.object(release, "blockers"),
                     patch.object(release, "publisher_ready"),
-                    patch.object(release, "check_push_target"),
+                    patch.object(release, "check_push_target",
+                                 return_value="baseline"),
                     patch.object(
                         release, "api", return_value={"enabled": True}
                     ),
@@ -346,7 +349,8 @@ class PublicationTests(unittest.TestCase):
             patch.object(
                 release, "gh", return_value={"login": "scylladb-publisher"}
             ),
-            patch.object(release, "check_push_target"),
+            patch.object(release, "check_push_target",
+                         return_value="baseline"),
             patch.object(
                 release, "remote_ref", side_effect=["signed-tag", "signed-tag"]
             ),
@@ -356,6 +360,8 @@ class PublicationTests(unittest.TestCase):
             args = git.call_args.args
             self.assertIn("--atomic", args)
             self.assertNotIn("--force", args)
+            self.assertIn(
+                "--force-with-lease=refs/heads/master:baseline", args)
             self.assertEqual(
                 args[-2:],
                 (
@@ -363,6 +369,64 @@ class PublicationTests(unittest.TestCase):
                     "refs/tags/3.29.14-scylla:refs/tags/3.29.14-scylla",
                 ),
             )
+
+    def test_deleted_or_changed_branch_cannot_be_recreated_by_push(self):
+        for deleted in (True, False):
+            with (
+                self.subTest(deleted=deleted),
+                tempfile.TemporaryDirectory() as temporary,
+            ):
+                root = Path(temporary)
+
+                def git(*args):
+                    return subprocess.check_output(
+                        ["git", *args], cwd=root, text=True, stderr=subprocess.PIPE,
+                    ).strip()
+                git("init", "--quiet")
+                git("init", "--bare", "--quiet", str(root / "remote"))
+
+                def commit(message):
+                    git(
+                        "-c", "user.name=Test",
+                        "-c", "user.email=test@example.invalid",
+                        "-c", "commit.gpgsign=false", "commit", "--quiet",
+                        "--allow-empty", "-m", message,
+                    )
+                    return git("rev-parse", "HEAD")
+                baseline = commit("Baseline")
+                signed = commit("Signed release")
+                tag = "3.29.14-scylla"
+                git("-c", "tag.gpgsign=false", "tag", tag)
+                advanced = commit("Concurrent change")
+                remote = str(root / "remote")
+                ref = "refs/heads/master"
+                git("push", remote, baseline + ":" + ref)
+
+                def observed(name):
+                    value = git("ls-remote", remote, name).split()
+                    return value[0] if value else None
+
+                def racing_push(*args):
+                    # Change the remote only after production's probe succeeds.
+                    if deleted:
+                        git("--git-dir=" + remote, "update-ref", "-d", ref)
+                    else:
+                        git("push", remote, advanced + ":" + ref)
+                    args = tuple(remote if arg.startswith("https://github.com/")
+                                 else arg for arg in args)
+                    return git(*args)
+                state = {"baseline": baseline, "commit": signed, "tag": tag,
+                         "tag_object": signed}
+                with (
+                    patch.object(release, "gh", return_value={
+                                 "login": "scylladb-publisher"}),
+                    patch.object(release, "remote_ref", side_effect=observed),
+                    patch.object(release, "git", side_effect=racing_push),
+                ):
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        release.push(state)
+                self.assertEqual(observed(ref), None if deleted else advanced)
+                self.assertIsNone(observed("refs/tags/" + tag))
 
     def test_publisher_bypass_is_specific_and_pr_rule_is_preserved(self):
         for members, actors, accepted in [
@@ -429,13 +493,16 @@ class PublicationTests(unittest.TestCase):
                 release, "gh", return_value={"login": "scylladb-publisher"}
             ),
             patch.object(release, "launch_ref", return_value=ref),
-            patch.object(release, "check_push_target") as check,
+            patch.object(release, "check_push_target",
+                         return_value="baseline") as check,
             patch.object(release, "remote_ref", return_value="signed-tag"),
             patch.object(release, "git") as git,
         ):
             release.push(state)
             check.assert_called_once_with(state)
             self.assertIn("--atomic", git.call_args.args)
+            self.assertIn("--force-with-lease=" + ref + ":baseline",
+                          git.call_args.args)
             self.assertEqual(git.call_args.args[-2], "signed:" + ref)
             self.assertNotIn("signed:refs/heads/master", git.call_args.args)
 
@@ -473,8 +540,29 @@ class PublicationTests(unittest.TestCase):
                 ):
                     release.publisher_ready()
                 self.assertEqual(
-                    api.call_args_list[0].args[0], "rules/branches/" + endpoint
+                    api.call_args_list[0].args[0],
+                    "rules/branches/" + endpoint + "?per_page=100&page=1"
                 )
+
+    def test_every_page_of_branch_rules_requires_publisher_bypass(self):
+        first = [{"type": "pull_request", "ruleset_id": 123}]
+        first += [{"type": "required_signatures"}] * 99
+        with (
+            patch.object(release, "gh", side_effect=[
+                {"login": "scylladb-publisher"}, {"id": 99},
+                {"state": "active"}, [{"login": "scylladb-publisher"}],
+            ]),
+            patch.object(release, "api", side_effect=[
+                first, [{"type": "pull_request", "ruleset_id": 456}],
+                {"bypass_actors": [{"actor_type": "Team", "actor_id": 99,
+                                    "bypass_mode": "always"}]},
+                {"bypass_actors": []},
+            ]) as api,
+        ):
+            with self.assertRaisesRegex(release.Invalid, "publisher-only team bypass"):
+                release.publisher_ready()
+            self.assertTrue(api.call_args_list[1].args[0].endswith("page=2"))
+            self.assertEqual(api.call_args_list[-1].args[0], "rulesets/456")
 
     def test_wrong_publisher_account_cannot_push(self):
         with (

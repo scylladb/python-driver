@@ -157,7 +157,10 @@ def write_json(path, value):
 
 def sha256(path):
     with Path(path).open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
+        digest = hashlib.sha256()
+        for chunk in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(chunk)
+        return digest.hexdigest()
 
 
 def output(**values):
@@ -312,8 +315,8 @@ def prepare_metadata(root, version, released):
         not re.search(r"^" + re.escape(version) + r"\n=+", text, re.M),
         "Release changelog section already exists.",
     )
-    init.write_text(version_text)
-    changelog.write_text(
+    changes = {init: version_text}
+    changes[changelog] = (
         "Unreleased\n==========\n\n"
         + version
         + "\n"
@@ -336,15 +339,16 @@ def prepare_metadata(root, version, released):
             r"^TAGS = \[\n([\s\S]*?)^\]",
             lambda m: m.group(0)[:-1] + f"    '{tag}',\n]",
         )
-    conf.write_text(text)
+    changes[conf] = text
     installation = root / "docs/installation.rst"
-    installation.write_text(
-        replace_once(
-            installation.read_text(),
-            r'It should print something like "[^"]+"\.',
-            lambda m: f'It should print something like "{version}".',
-        )
+    changes[installation] = replace_once(
+        installation.read_text(),
+        r'It should print something like "[^"]+"\.',
+        lambda m: f'It should print something like "{version}".',
     )
+    # Validate every replacement before changing any of the release files.
+    for path, content in changes.items():
+        path.write_text(content)
     return released
 
 
@@ -529,6 +533,7 @@ def check_push_target(info):
         f"Cannot update {ref} from the retained release; "
         "manual recovery required. Do not rebase retained history.",
     )
+    return current
 
 
 def package_hashes(directory, version, signed=False):
@@ -856,7 +861,7 @@ def publisher_ready():
         [member["login"] for member in members] == ["scylladb-publisher"],
         "The publisher bypass team must contain only scylladb-publisher.",
     )
-    rules = api("rules/branches/" + quote(branch, safe=""))
+    rules = pages("rules/branches/" + quote(branch, safe=""))
     pr_rules = [rule for rule in rules if rule["type"] == "pull_request"]
     require(
         pr_rules,
@@ -959,7 +964,7 @@ def push(state):
         gh("user")["login"] == "scylladb-publisher",
         "Use the scylladb-publisher account credential.",
     )
-    check_push_target(state)
+    current = check_push_target(state)
     require(
         remote_ref("refs/tags/" + state["tag"]) in (None, state["tag_object"]),
         "Remote tag conflicts.",
@@ -971,6 +976,7 @@ def push(state):
         "credential.helper=!gh auth git-credential",
         "push",
         "--atomic",
+        "--force-with-lease=" + launch_ref() + ":" + current,
         "https://github.com/" + REPOSITORY + ".git",
         state["commit"] + ":" + launch_ref(),
         "refs/tags/" + state["tag"] + ":refs/tags/" + state["tag"],

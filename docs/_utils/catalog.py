@@ -21,7 +21,9 @@ prepare = catalog.prepare
 def prepare_site(root, release_tag=None):
     """Build a dispatched legacy release even outside the menu window."""
     if release_tag:
-        if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+-scylla", release_tag):
+        if not re.fullmatch(
+            r"[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?-scylla", release_tag
+        ):
             raise ValueError("Invalid release documentation tag.")
         subprocess.run(
             ["git", "rev-parse", "--verify", "refs/tags/" + release_tag],
