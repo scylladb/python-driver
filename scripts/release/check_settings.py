@@ -18,7 +18,18 @@ def concrete_branch(name):
     ) and ".." not in name and not name.endswith(".")
 
 
-def check(branches):
+def publisher_actor(value):
+    match = re.fullmatch(r"(Team|Integration):([1-9][0-9]*)", value)
+    if not match:
+        raise argparse.ArgumentTypeError("Use Team:ID or Integration:ID with a positive numeric ID.")
+    return {
+        "actor_type": match[1],
+        "actor_id": int(match[2]),
+        "bypass_mode": "always",
+    }
+
+
+def check(branches, publisher_actors=()):
     errors = []
 
     def expect(condition, message):
@@ -142,11 +153,12 @@ def check(branches):
                     "actor_id": None,
                     "bypass_mode": "always",
                 }
+                or actor in publisher_actors
                 for actor in ruleset["bypass_actors"]
             )
             for ruleset in creation_rulesets
         ),
-        "Restrict release-publish-* tag creation to administrators in every matching ruleset.",
+        "Restrict release-publish-* tag creation to administrators and explicitly configured publishers in every matching ruleset.",
     )
     expect(
         any(
@@ -213,13 +225,20 @@ def main():
         required=True,
         help="Maintained release branch; repeat for each branch",
     )
+    parser.add_argument(
+        "--publisher-actor",
+        action="append",
+        type=publisher_actor,
+        default=[],
+        help="Additional trusted creation bypass, Team:ID or Integration:ID; repeat as needed",
+    )
     args = parser.parse_args()
     if any(
         not concrete_branch(branch)
         for branch in args.branch
     ):
         parser.error("Use master or a branch-* maintenance branch.")
-    errors = check(args.branch)
+    errors = check(args.branch, args.publisher_actor)
     for error in errors:
         print(error)
     if errors:

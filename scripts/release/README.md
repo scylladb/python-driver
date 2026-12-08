@@ -80,8 +80,7 @@ uses the same workflow filename and environment as publication. PR CI dispatches
 it and retains its run identity in `release-preflight-request`; a separate
 `publisher-ready` job waits for completion. The queue repeats this process.
 Caller reruns reuse the same request for the same source, base and version.
-It checks repository immutability,
-existing tag/version, version order, blockers, publisher bypass, protected signing
+It checks the existing tag/version, version order, blockers, protected signing
 subkey and passphrase, and an authenticated Git push dry run. In production it
 also exchanges GitHub OIDC credentials for a short-lived PyPI credential, then
 immediately discards it without uploading. This follows PyPI's documented
@@ -103,9 +102,12 @@ rulesets matching `refs/tags/release-publish-*`:
 - Restrict updates and deletions, with no bypass actors, including the publisher.
 
 The queue's `publication-ref` job uses `PUBLISHER_TOKEN` to create
-the ref after verifying its signed checkpoint. Non-administrators and workflow
-tokens must be unable to create a matching tag, including one pointing at modified
-workflow code. Use a repository administrator credential as `PUBLISHER_TOKEN`. Keep it only in the protected `release`
+the ref after verifying its signed checkpoint. Only actors explicitly authorized
+by the creation ruleset may create a matching tag, including one pointing at
+modified workflow code. `PUBLISHER_TOKEN` needs
+Contents write, Issues read and Pull requests read, plus the relevant branch/tag
+bypass permissions. An administrator account is not required by the publisher.
+Keep the credential only in the protected `release`
 environment, and protect every allowed release branch before granting it that
 environment. This prevents untrusted tag revisions from accessing release
 secrets or the PyPI trusted publisher; helper checks alone do not establish that
@@ -119,6 +121,18 @@ and before enabling release automation:
 ```sh
 python3 scripts/release/check_settings.py --branch master --branch branch-3.29.x
 ```
+
+If a non-admin publisher has an additional Team or GitHub App creation bypass,
+pass its numeric actor ID explicitly to the audit, for example
+`--publisher-actor Team:123` or `--publisher-actor Integration:456`.
+Repeat the option for each trusted actor. This option only audits existing
+settings; it does not grant access or require a dedicated team. Administrator
+bypass remains required, and update/deletion bypass remains forbidden.
+
+Run this administrator audit separately from publication. Publisher preflight
+checks signing, a Git push dry run and PyPI OIDC without reading repository
+administration settings. Publication verifies the actual GitHub release's
+immutable flag before deploying docs.
 
 This read-only check covers environment branch and tag policies, signing-secret
 names, branch protection, administrator bypass, publication-ref protection,
@@ -205,7 +219,7 @@ Fork PyPI authorization is simulated; GitHub releases and tags are real fork
 objects. Enable and verify release immutability with an administrator credential
 before testing the fork; its normal `GITHUB_TOKEN` cannot read that admin-only
 setting. Fork publication verifies the actual release's immutable flag.
-Production preflight requires its publisher credential to read that setting.
+Production uses the same separation between the settings audit and publication.
 
 Set `inject-upload-failure=true` to fail the first publication attempt after one
 fake PyPI file is stored. Rerun the failed publication jobs. The next attempt
@@ -329,8 +343,8 @@ may be needed.
 ## Publication
 
 The top-level `release.yml` job uses PyPI OIDC with attestations enabled. Before
-upload, it verifies the administrator Always bypass, repository immutability,
-release blockers, the remote baseline/tag and existing PyPI file hashes. It stages
+upload, it verifies signatures, release blockers, the remote baseline/tag and
+existing PyPI file hashes. It stages
 only missing packages for upload, then checks that PyPI exposes exactly the
 expected filenames and SHA-256 hashes. It pushes the retained signed commit and
 tag atomically using the protected publisher credential, without force.
@@ -406,7 +420,7 @@ Configured during this implementation:
 - Environment secrets `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE`, and `PUBLISHER_TOKEN`.
   The existing `~/.repos-gpg/scylladb/python-driver/signing-private.asc` and
   passphrase were supplied through stdin; only `publisher.asc` is committed.
-  The publisher credential must belong to a repository administrator.
+  The publisher credential needs write access and the applicable ruleset bypass.
 - Python public certificate registered on `scylladb-publisher`.
 - Repository release immutability enabled for future releases.
 
@@ -417,9 +431,9 @@ Required before the first real release:
    (`master` uses ruleset `3470144`) and the publication-ref creation ruleset.
    Keep pull request requirements and all other branch rules. Keep the separate
    publication-ref update/deletion ruleset without bypass actors. Set
-   `PUBLISHER_TOKEN` to an administrator credential with the repository permissions
-   needed for release operations, including Administration read. No dedicated
-   publisher team or organization-management token scope is required.
+   `PUBLISHER_TOKEN` to a credential with Contents write, Issues read, Pull
+   requests read and authorization through the relevant branch/tag rules. No
+   dedicated publisher team or organization-management token scope is required.
 2. A PyPI project owner must register a GitHub trusted publisher for project
    **scylla-driver**, owner **scylladb**, repository **python-driver**, workflow
    **release-publish.yml**, environment **release**. See
