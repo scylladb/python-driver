@@ -171,13 +171,18 @@ jobs:
         with:
           name: release-landed
           path: ${{ runner.temp }}/validated
+      - name: Check landed queue signing prerequisites
+        if: steps.restore.outputs.restored != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release/native_queue.py prepare-signing --input "$RUNNER_TEMP/validated" --output "$RUNNER_TEMP/signing-input"
       - name: Sign landed queue tree
         if: steps.restore.outputs.restored != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           RELEASE_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
-        run: python3 scripts/release/native_queue.py sign --input "$RUNNER_TEMP/validated" --output "$RUNNER_TEMP/signed"
+        run: python3 scripts/release/native_queue.py sign --input "$RUNNER_TEMP/signing-input" --output "$RUNNER_TEMP/signed"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         id: signed
         if: steps.restore.outputs.restored != 'true'

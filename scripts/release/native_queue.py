@@ -26,6 +26,49 @@ def source_version(ref):
         return stages.version(root)
 
 
+def release_pr(group, repo):
+    """Bind the single queued release to its tested pull request head."""
+    prefix = "refs/heads/gh-readonly-queue/" + group["base_ref"][11:]
+    match = re.fullmatch(
+        re.escape(prefix) + r"/pr-([1-9][0-9]*)(?:-[0-9a-f]+)?",
+        group["head_ref"],
+    )
+    require(match, "Cannot identify the single queued release PR.")
+    number = int(match[1])
+    pr = api(f"repos/{repo}/pulls/{number}")
+    require(
+        pr["state"] == "open"
+        and pr["base"]["ref"] == group["base_ref"][11:]
+        and pr["head"]["repo"]["full_name"] == repo,
+        "Release queue PR identity changed.",
+    )
+    head = pr["head"]["sha"]
+    git("fetch", "origin", f"refs/pull/{number}/head")
+    require(git("rev-parse", "FETCH_HEAD") == head, "Release PR head changed.")
+    require(
+        git("merge-tree", "--write-tree", group["base_sha"], head)
+        == git("rev-parse", group["head_sha"] + "^{tree}"),
+        "Merge group differs from the single release PR.",
+    )
+    checks = api(
+        f"repos/{repo}/commits/{head}/check-runs?per_page=100&filter=latest"
+    )
+    require(
+        checks["total_count"] <= 100,
+        "Release PR check inventory is truncated.",
+    )
+    require(
+        any(
+            check["name"] == "Release PR validation"
+            and check["conclusion"] == "success"
+            and check["app"]["slug"] == "github-actions"
+            for check in checks["check_runs"]
+        ),
+        "Release PR validation must pass on this exact PR head.",
+    )
+    return number, head
+
+
 def prepare(destination):
     """
     Export GitHub's actual queue head; never synthesize or push a merge.
@@ -70,6 +113,7 @@ def prepare(destination):
         not git("ls-remote", "--tags", "origin", "refs/tags/" + tag),
         "Release tag already exists.",
     )
+    pr_number, pr_head = release_pr(group, repo)
     tree = git("rev-parse", head + "^{tree}")
     destination.mkdir(parents=True, exist_ok=False)
     write(
@@ -101,6 +145,8 @@ def prepare(destination):
             "rehearsal": False,
             "producer_run": os.environ["GITHUB_RUN_ID"],
             "producer_sha": head,
+            "pr": pr_number,
+            "head": pr_head,
             "base_sha": baseline,
             "target_ref": target,
             "candidate": head,
@@ -255,8 +301,10 @@ def wait_landed(directory, attempts=120):
             return
         if attempt + 1 < attempts:
             time.sleep(10)
-    print("Validated merge group did not land; publication skipped.")
-    output(landed="false")
+    raise release.Invalid(
+        "Validated merge group did not land; publication skipped. "
+        "If it lands later, rerun this failed handoff in the original run."
+    )
 
 
 def restore(destination):
@@ -333,13 +381,14 @@ def restore(destination):
     output(restored="true", artifact=found[0]["id"])
 
 
-def sign(directory, destination):
+def prepare_signing(directory, destination):
     _, workflow = producer()
     landing = read(directory / "landing.json")
     # Landing is recorded after validation, outside the producer's
     # inventory.
-    with tempfile.TemporaryDirectory(prefix="native-release-sign-") as temp:
-        validated = Path(temp) / "validated"
+    destination.mkdir(parents=True, exist_ok=False)
+    try:
+        validated = destination / "validated"
         shutil.copytree(directory, validated)
         (validated / "landing.json").unlink()
         queue, validation = verify_source(validated, workflow)
@@ -369,16 +418,55 @@ def sign(directory, destination):
         # publisher
         # commit with the same tree and the landed merge as its only
         # parent.
-        stages.sign_checkpoint(
-            validated, destination, False, queue, validation, [commit]
-        )
+        write(destination / "signing.json", queue)
+    except BaseException:
+        shutil.rmtree(destination)
+        raise
+
+
+def sign(directory, destination):
+    """Cross the signing boundary only after retryable checks succeeded."""
+    validated = directory / "validated"
+    queue, validation = stages.verify_validation(validated)
+    plan = read(directory / "signing.json")
+    require(
+        plan
+        == {
+            **queue,
+            "merged_commit": plan["merged_commit"],
+            "publisher_run": os.environ["GITHUB_RUN_ID"],
+        }
+        and queue["repository"] == stages.repository(False)
+        and queue.get("native_queue") is True
+        and re.fullmatch(r"[0-9a-f]{40}", plan["merged_commit"]),
+        "Signing input differs from the verified landing plan.",
+    )
+    require(
+        git("rev-parse", plan["merged_commit"] + "^{tree}") == queue["tree"],
+        "Signing parent differs from the validated tree.",
+    )
+    stages.sign_checkpoint(
+        validated,
+        destination,
+        False,
+        plan,
+        validation,
+        [plan["merged_commit"]],
+    )
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "action",
-        choices=["prepare", "download", "wait-landed", "restore", "sign"],
+        choices=[
+            "prepare",
+            "download",
+            "wait-landed",
+            "restore",
+            "prepare-signing",
+            "sign",
+        ],
     )
     parser.add_argument("--input", type=Path)
     parser.add_argument("--output", type=Path)
@@ -393,6 +481,8 @@ def main():
         restore(args.output)
     elif args.action == "sign":
         sign(args.input, args.output)
+    elif args.action == "prepare-signing":
+        prepare_signing(args.input, args.output)
 
 
 if __name__ == "__main__":

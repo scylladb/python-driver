@@ -42,6 +42,7 @@ def candidate():
         stages.git("init", "--bare", str(remote))
         stages.git("remote", "add", "origin", str(remote))
         stages.git("push", "origin", queue["base_sha"] + ":refs/heads/master")
+        stages.git("push", "origin", old["head"] + ":refs/pull/42/head")
         stages.git("fetch", "origin")
         stages.git("checkout", "--detach", queue["candidate"])
         workflow = {
@@ -63,22 +64,80 @@ def candidate():
                     "head_sha": queue["candidate"],
                     "base_sha": queue["base_sha"],
                     "base_ref": queue["target_ref"],
+                    "head_ref": "refs/heads/gh-readonly-queue/master/pr-42-"
+                    + old["head"],
                 },
                 "workflow_run": workflow,
             },
         )
-        with patch.dict(
-            os.environ,
-            GITHUB_REPOSITORY=stages.UPSTREAM,
-            GITHUB_SHA=queue["candidate"],
-            GITHUB_RUN_ID="123",
-            GITHUB_EVENT_NAME="merge_group",
-            GITHUB_EVENT_PATH=str(event),
+
+        def pr_api(endpoint):
+            if endpoint.endswith("/pulls/42"):
+                return {
+                    "state": "open",
+                    "base": {"ref": "master"},
+                    "head": {
+                        "sha": old["head"],
+                        "repo": {"full_name": stages.UPSTREAM},
+                    },
+                }
+            if "/check-runs?" in endpoint:
+                return {
+                    "total_count": 1,
+                    "check_runs": [
+                        {
+                            "name": "Release PR validation",
+                            "conclusion": "success",
+                            "app": {"slug": "github-actions"},
+                        }
+                    ],
+                }
+            raise AssertionError(endpoint)
+
+        with (
+            patch.dict(
+                os.environ,
+                GITHUB_REPOSITORY=stages.UPSTREAM,
+                GITHUB_SHA=queue["candidate"],
+                GITHUB_RUN_ID="123",
+                GITHUB_EVENT_NAME="merge_group",
+                GITHUB_EVENT_PATH=str(event),
+            ),
+            patch.object(native_queue, "api", side_effect=pr_api),
         ):
             yield root, validated, queue, workflow
 
 
 class NativeSourceTests(unittest.TestCase):
+    def test_release_requires_preflight_on_its_exact_pr_head(self):
+        with candidate() as (root, _, queue, _):
+            group = stages.read(Path(os.environ["GITHUB_EVENT_PATH"]))[
+                "merge_group"
+            ]
+            original = native_queue.api.side_effect
+            for conclusion, app in (
+                ("failure", "github-actions"),
+                ("success", "other-app"),
+            ):
+
+                def api(endpoint):
+                    value = original(endpoint)
+                    if "check-runs?" in endpoint:
+                        value["check_runs"][0].update(
+                            conclusion=conclusion, app={"slug": app}
+                        )
+                    return value
+
+                with (
+                    self.subTest(conclusion=conclusion, app=app),
+                    patch.object(native_queue, "api", side_effect=api),
+                    self.assertRaisesRegex(release.Invalid, "exact PR head"),
+                ):
+                    native_queue.release_pr(group, stages.UPSTREAM)
+            group["head_sha"] = queue["base_sha"]
+            with self.assertRaisesRegex(release.Invalid, "single release PR"):
+                native_queue.release_pr(group, stages.UPSTREAM)
+
     def test_preparation_exports_group_head_without_remote_mutation(
         self,
     ):
@@ -173,7 +232,7 @@ class NativeSourceTests(unittest.TestCase):
 
 
 class LandingTests(unittest.TestCase):
-    def test_unmerged_candidate_is_not_published(self):
+    def test_unmerged_candidate_fails_and_late_landing_can_retry(self):
         with (
             candidate() as (_, validated, queue, workflow),
             patch.object(
@@ -184,9 +243,15 @@ class LandingTests(unittest.TestCase):
             patch.object(native_queue, "output") as output,
         ):
             self.assertIsNone(native_queue.landed_commit(queue))
-            native_queue.wait_landed(validated, attempts=1)
-            output.assert_called_once_with(landed="false")
+            with self.assertRaisesRegex(release.Invalid, "rerun this failed"):
+                native_queue.wait_landed(validated, attempts=1)
+            output.assert_not_called()
             self.assertFalse((validated / "landing.json").exists())
+            stages.git(
+                "push", "origin", queue["candidate"] + ":refs/heads/master"
+            )
+            native_queue.wait_landed(validated, attempts=1)
+            output.assert_called_once_with(landed="true")
 
     def test_rebased_landing_accepts_same_tree_and_later_branch_progress(self):
         with candidate() as (_, validated, queue, workflow):
@@ -287,10 +352,17 @@ class NativeRecoveryTests(unittest.TestCase):
                         {
                             "steps": [
                                 {
+                                    "name": "Check landed queue signing prerequisites",
+                                    "status": "completed",
+                                    "conclusion": "failure"
+                                    if result == "skipped"
+                                    else "success",
+                                },
+                                {
                                     "name": "Sign landed queue tree",
                                     "status": "completed",
                                     "conclusion": result,
-                                }
+                                },
                             ]
                         }
                     ],
@@ -362,7 +434,23 @@ class NativeSigningTests(test_signing.SigningFixture):
             )
             native_queue.wait_landed(validated, attempts=1)
             signed = root / "signed"
-            native_queue.sign(validated, signed)
+            inputs = root / "signing-input"
+            with patch.object(
+                release, "blockers", side_effect=release.Invalid("blocker")
+            ):
+                with self.assertRaisesRegex(release.Invalid, "blocker"):
+                    native_queue.prepare_signing(validated, inputs)
+            self.assertFalse(inputs.exists())
+            self.assertFalse(signed.exists())
+            native_queue.prepare_signing(validated, inputs)
+            # Retrying a closed blocker reaches signing with no API checks
+            # inside the credential-bearing step.
+            with patch.object(
+                native_queue,
+                "producer",
+                side_effect=AssertionError("network in signer"),
+            ):
+                native_queue.sign(inputs, signed)
             state = stages.verify_checkpoint(signed, False)
             self.assertEqual(
                 stages.git("show", "-s", "--format=%P", state["commit"]),
