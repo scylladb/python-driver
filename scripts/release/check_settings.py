@@ -96,31 +96,6 @@ def check(branches):
         "Enable immutable GitHub releases.",
     )
 
-    team = release.gh(
-        "orgs/scylladb/teams/python-driver-publisher", missing_ok=True
-    )
-    expect(
-        team is not None, "Create the dedicated python-driver-publisher team."
-    )
-    if team:
-        members = release.gh(
-            "orgs/scylladb/teams/python-driver-publisher/members?per_page=100"
-        )
-        expect(
-            [member["login"] for member in members] == ["scylladb-publisher"],
-            "Keep only scylladb-publisher in the publisher team.",
-        )
-    bypass = (
-        [
-            {
-                "actor_id": team["id"],
-                "actor_type": "Team",
-                "bypass_mode": "always",
-            }
-        ]
-        if team
-        else []
-    )
     for branch in sorted(allowed_branches):
         rules = list(
             release.pages("rules/branches/" + release.quote(branch, safe=""))
@@ -130,8 +105,8 @@ def check(branches):
         for rule in pr_rules:
             ruleset = release.api(f"rulesets/{rule['ruleset_id']}")
             expect(
-                team and bypass[0] in ruleset["bypass_actors"],
-                f"Grant the publisher team an Always bypass on {branch}.",
+                release.ADMIN_BYPASS in ruleset["bypass_actors"],
+                f"Grant all repository admins an Always bypass on {branch}.",
             )
 
     tag_rulesets = []
@@ -149,11 +124,19 @@ def check(branches):
     expect(
         any(
             any(rule["type"] == "creation" for rule in ruleset["rules"])
-            and team
-            and ruleset["bypass_actors"] == bypass
+            and release.ADMIN_BYPASS in ruleset["bypass_actors"]
+            and all(
+                actor == release.ADMIN_BYPASS
+                or actor == {
+                    "actor_type": "OrganizationAdmin",
+                    "actor_id": None,
+                    "bypass_mode": "always",
+                }
+                for actor in ruleset["bypass_actors"]
+            )
             for ruleset in tag_rulesets
         ),
-        "Restrict release-publish-* tag creation to the publisher team.",
+        "Restrict release-publish-* tag creation to administrators.",
     )
     expect(
         any(
