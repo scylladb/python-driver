@@ -103,7 +103,8 @@ def release_message(queue):
         f"Release PR: https://github.com/"
         f"{queue['repository']}/pull/{queue['pr']}\n"
         f"Target branch: {branch}\n\n"
-        f"Release notes\n=============\n\n{notes}\n"
+        f"Release notes\n=============\n\n{notes}\n\n"
+        "Release-Publisher: true\n"
     )
 
 
