@@ -113,6 +113,33 @@ secrets or the PyPI trusted publisher; helper checks alone do not establish that
 boundary. The publisher also requires a successful queue and the
 original artifact ID, and its workflow SHA must equal the signed release SHA.
 Configure these policies before enabling the staged flow in production.
+
+Verify the live setup with an administrator credential after changing settings
+and before enabling release automation:
+
+```sh
+python3 scripts/release/check_settings.py --branch master --branch branch-3.29.x
+```
+
+This read-only check covers environment branch and tag policies, signing-secret
+names, branch protection, publisher-team bypass, publication-ref protection,
+immutable releases and the Actions event policy for PR bookkeeping. It reports
+all missing prerequisites together. Keep branch protection in place before
+allowing a maintenance branch to use the release environment. Passing unit tests
+or merging release code does not configure these repository settings.
+
+GitHub blocks `pull_request_target` in public repositories unless an Actions
+event policy explicitly allows it. The release-note labeler and Jira sync use
+trusted default-branch workflows and never check out PR code. An administrator
+can apply the policy scoped to those two workflows:
+
+```sh
+gh api --method POST repos/scylladb/python-driver/actions/policies \
+  --input scripts/release/bookkeeping-policy.json
+```
+
+Update an existing matching policy instead of creating duplicates. Keep the
+workflow scope narrow; do not allow this event for arbitrary PR workflows.
 All maintained release branches need these workflow/helper files and
 `docs/_utils/deploy.sh`; master supplies the shared documentation build tooling.
 The version deployment script runs from the release commit. Builds can target
