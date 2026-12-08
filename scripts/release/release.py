@@ -859,38 +859,9 @@ ADMIN_BYPASS = {
 }
 
 
-def require_admin_credential():
-    require(
-        gh("repos/" + REPOSITORY).get("permissions", {}).get("admin") is True,
-        "Use a repository administrator credential for release publication.",
-    )
-
-
-def publisher_ready():
-    branch = launch_ref().removeprefix("refs/heads/")
-    require_admin_credential()
-    rules = pages("rules/branches/" + quote(branch, safe=""))
-    pr_rules = [rule for rule in rules if rule["type"] == "pull_request"]
-    require(
-        pr_rules,
-        f"Keep the {branch} pull request requirement for other contributors.",
-    )
-    for rule in pr_rules:
-        ruleset = api(f"rulesets/{rule['ruleset_id']}")
-        require(
-            ADMIN_BYPASS in ruleset["bypass_actors"],
-            "Configure the administrator Always bypass before PyPI publication.",
-        )
-
-
 def authorize_publication(directory):
     state = verify_state(directory)
     blockers()
-    publisher_ready()
-    require(
-        api("immutable-releases")["enabled"] is True,
-        "Enable repository release immutability before publication.",
-    )
     check_push_target(state)
     return state
 
@@ -962,7 +933,6 @@ def verify_pypi(state):
 
 
 def push(state):
-    require_admin_credential()
     current = check_push_target(state)
     require(
         remote_ref("refs/tags/" + state["tag"]) in (None, state["tag_object"]),

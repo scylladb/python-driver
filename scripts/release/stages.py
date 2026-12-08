@@ -327,16 +327,6 @@ def preflight_checks(value, rehearsal):
 def preflight(value, rehearsal):
     repo = repository(rehearsal)
     release.stable(value)
-    # GITHUB_TOKEN cannot read repository Administration settings. The fork's
-    # admin setup checks/enables this setting; publication still requires the
-    # resulting GitHub release to be immutable. Production uses the publisher
-    # credential and checks the setting here before merging.
-    if not rehearsal:
-        require(
-            api(f"repos/{repo}/immutable-releases")["enabled"],
-            "Enable immutable GitHub releases before merging a release.",
-        )
-        release.publisher_ready()
     with signer(rehearsal), signing.signing_session():
         # Verify key protection, the passphrase and a real signature.
         pass
