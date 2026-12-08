@@ -466,6 +466,11 @@ class PreparedStatement(object):
     _result_metadata_and_id = (None, None)
     column_encryption_policy = None
     routing_key_indexes = None
+    # The partition key bind indices the server sent in the PREPARED metadata.
+    # Unlike routing_key_indexes, which the driver may guess from the names of
+    # the bind markers, or the user may set, these are the ones the server
+    # computes the token from.
+    _pk_indexes = None
     _routing_key_index_set = None
     serial_consistency_level = None  # TODO never used?
     _is_lwt = False
@@ -565,9 +570,13 @@ class PreparedStatement(object):
                     except KeyError:  # we're missing a partition key component in the prepared
                         pass          # statement; just leave routing_key_indexes as None
 
-        return PreparedStatement(column_metadata, query_id, routing_key_indexes,
-                                 query, prepared_keyspace, protocol_version, result_metadata,
-                                 result_metadata_id, is_lwt, column_encryption_policy)
+        prepared_statement = PreparedStatement(column_metadata, query_id, routing_key_indexes,
+                                               query, prepared_keyspace, protocol_version, result_metadata,
+                                               result_metadata_id, is_lwt, column_encryption_policy)
+        # A copy: routing_key_indexes may be the same list, and changing it in
+        # place mustn't change these.
+        prepared_statement._pk_indexes = list(pk_indexes) if pk_indexes else None
+        return prepared_statement
 
     def bind(self, values):
         """
@@ -625,6 +634,8 @@ class BoundStatement(Statement):
         self.custom_payload = prepared_statement.custom_payload
         self.is_idempotent = prepared_statement.is_idempotent
         self.values = []
+        self._routing_key_cache = None
+        self._routing_key_cache_indexes = None
 
         meta = prepared_statement.column_metadata
         if meta:
@@ -702,14 +713,13 @@ class BoundStatement(Statement):
                 "Too few arguments provided to bind() (got %d, required %d for routing key)" %
                 (value_len, len(self.prepared_statement.routing_key_indexes)))
 
-        self.raw_values = values
-        self.values = []
+        serialized_values = []
         for value, col_spec in zip(values, col_meta):
             if value is None:
-                self.values.append(None)
+                serialized_values.append(None)
             elif value is UNSET_VALUE:
                 if proto_version >= 4:
-                    self._append_unset_value()
+                    self._append_unset_value(serialized_values)
                 else:
                     raise ValueError("Attempt to bind UNSET_VALUE while using unsuitable protocol version (%d < 4)" % proto_version)
             else:
@@ -720,7 +730,7 @@ class BoundStatement(Statement):
                     col_bytes = col_type.serialize(value, proto_version)
                     if uses_ce:
                         col_bytes = ce_policy.encrypt(col_desc, col_bytes)
-                    self.values.append(col_bytes)
+                    serialized_values.append(col_bytes)
                 except (TypeError, struct.error) as exc:
                     actual_type = type(value)
                     message = ('Received an argument of invalid type for column "%s". '
@@ -728,19 +738,26 @@ class BoundStatement(Statement):
                     raise TypeError(message)
 
         if proto_version >= 4:
-            diff = col_meta_len - len(self.values)
+            diff = col_meta_len - len(serialized_values)
             if diff:
                 for _ in range(diff):
-                    self._append_unset_value()
+                    self._append_unset_value(serialized_values)
 
+        # Replace the values and their cached key only after a successful
+        # bind, so serialization failures preserve the previous bound state.
+        self.raw_values = values
+        self.values = serialized_values
+        self._routing_key_cache = None
         return self
 
-    def _append_unset_value(self):
-        next_index = len(self.values)
+    def _append_unset_value(self, serialized_values=None):
+        if serialized_values is None:
+            serialized_values = self.values
+        next_index = len(serialized_values)
         if self.prepared_statement.is_routing_key_index(next_index):
             col_meta = self.prepared_statement.column_metadata[next_index]
             raise ValueError("Cannot bind UNSET_VALUE as a part of the routing key '%s'" % col_meta.name)
-        self.values.append(UNSET_VALUE)
+        serialized_values.append(UNSET_VALUE)
 
     @property
     def routing_key(self):
@@ -750,13 +767,18 @@ class BoundStatement(Statement):
         if self._routing_key is not None:
             return self._routing_key
 
-        routing_indexes = self.prepared_statement.routing_key_indexes
-        if len(routing_indexes) == 1:
-            self._routing_key = self.values[routing_indexes[0]]
-        else:
-            self._routing_key = b"".join(self._key_parts_packed(self.values[i] for i in routing_indexes))
+        routing_indexes = tuple(self.prepared_statement.routing_key_indexes)
+        if (self._routing_key_cache is not None
+                and self._routing_key_cache_indexes == routing_indexes):
+            return self._routing_key_cache
 
-        return self._routing_key
+        if len(routing_indexes) == 1:
+            self._routing_key_cache = self.values[routing_indexes[0]]
+        else:
+            self._routing_key_cache = b"".join(self._key_parts_packed(self.values[i] for i in routing_indexes))
+        self._routing_key_cache_indexes = routing_indexes
+
+        return self._routing_key_cache
 
     def is_lwt(self):
         return self.prepared_statement.is_lwt()
@@ -807,6 +829,13 @@ BatchType.UNLOGGED = BatchType("UNLOGGED", 1)
 BatchType.COUNTER = BatchType("COUNTER", 2)
 
 
+# The statement a batch takes its routing attributes from, together with the
+# keyspace, the table and the routing key it gave the batch (see
+# BatchStatement._get_routing_statement). The routing key is the one the server
+# computes the token of the statement from.
+_RoutingStatement = namedtuple('_RoutingStatement', ['index', 'keyspace', 'table', 'routing_key'])
+
+
 class BatchStatement(Statement):
     """
     A protocol-level batch of operations which are applied atomically
@@ -830,6 +859,7 @@ class BatchStatement(Statement):
     _statements_and_parameters = None
     _session = None
     _is_lwt = False
+    _routing_statement = None
 
     def __init__(self, batch_type=BatchType.LOGGED, retry_policy=None,
                  consistency_level=None, serial_consistency_level=None,
@@ -893,7 +923,9 @@ class BatchStatement(Statement):
         """
         del self._statements_and_parameters[:]
         self.keyspace = None
+        self.table = None
         self.routing_key = None
+        self._routing_statement = None
         if self.custom_payload:
             self.custom_payload.clear()
 
@@ -957,6 +989,73 @@ class BatchStatement(Statement):
             if statement.keyspace and statement.routing_key:
                 self.routing_key = statement.routing_key
                 self.keyspace = statement.keyspace
+                if statement.table is not None:
+                    self.table = statement.table
+                if self._routed_by_server_routing_key(statement):
+                    # It's appended right after this, so its index is the
+                    # current length.
+                    self._routing_statement = _RoutingStatement(
+                        len(self._statements_and_parameters),
+                        self.keyspace, self.table, self.routing_key)
+
+    @staticmethod
+    def _routed_by_server_routing_key(statement):
+        """
+        Whether the routing key of `statement` is the one the server computes
+        its token from.
+
+        The server only computes it from the partition key bind indices it sent
+        in the PREPARED metadata, and ignores the routing hint of a BATCH whose
+        routing statement has none. :attr:`~.Statement.routing_key` may come
+        from elsewhere: from indices the driver guessed from the names of the
+        bind markers, or from indices or a routing key the user set. Such a
+        statement isn't named, since the tablet_version_block would be chosen
+        for a partition the server doesn't check it against.
+
+        The statement must also retain the keyspace and table from its prepared
+        metadata, so returned tablet information is cached under the table the
+        server executed.
+        """
+        if not isinstance(statement, BoundStatement) or statement._routing_key is not None:
+            return False
+        prepared = statement.prepared_statement
+        indexes = prepared._pk_indexes
+        if not indexes or prepared.routing_key_indexes != indexes:
+            return False
+
+        # Source attributes may already have been overridden before addition.
+        meta = prepared.column_metadata
+        if (not meta or statement.keyspace != meta[0].keyspace_name
+                or statement.table != meta[0].table_name):
+            return False
+
+        # Changing serialized values without bind() leaves the cached key
+        # intact. Compare with the partition key the server will compute.
+        if len(indexes) == 1:
+            server_key = statement.values[indexes[0]]
+        else:
+            server_key = b"".join(statement._key_parts_packed(
+                statement.values[i] for i in indexes))
+        return statement.routing_key == server_key
+
+    def _get_routing_statement(self):
+        """
+        Return the statement this batch is routed by, for the routing hint of
+        ``TABLETS_ROUTING_V2``, as a ``_RoutingStatement``, or :const:`None`.
+
+        The routing attributes of a batch are public, so they may have changed
+        since the statement gave them to the batch. The statement only counts
+        while the batch targets its table, since the routing information the
+        server returns is filed under it, and while the batch is routed by its
+        routing key, since the tablet_version_block is chosen for the partition
+        of the routing key and the server checks it against the partition the
+        statement writes.
+        """
+        rs = self._routing_statement
+        if (rs is not None and rs.keyspace == self.keyspace and rs.table == self.table
+                and rs.routing_key == self.routing_key):
+            return rs
+        return None
 
     def _update_custom_payload(self, statement):
         if statement.custom_payload:

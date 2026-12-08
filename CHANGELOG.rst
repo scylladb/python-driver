@@ -1,8 +1,28 @@
 Unreleased
 ==========
 
+3.29.14
+========
+2026-12-02
+
+Features
+--------
+* Extend ``TABLETS_ROUTING_V2`` to ``BATCH`` requests. When a ``BatchStatement``
+  is routed by a prepared statement, that statement can be named in the V2
+  request if its routing key is computed from the partition key bind indices
+  supplied by the server and its keyspace and table match its prepared metadata.
+  The batch must retain that statement's keyspace, table and routing key.
+  Any routing information returned for that statement's tablet is cached
+  under its table (SCYLLADB-4807).
+
 Bug Fixes
 ---------
+* Avoid deadlocks when setting the keyspace on a new or replacement pool
+  connection. Blocking ``USE`` requests now run outside the pool work lock,
+  allowing the reactor to process responses and connection failures
+  (SCYLLADB-6067).
+* Preserve every digit and the scale of finite ``Decimal`` parameters in simple
+  statements and cqlengine queries, including values outside the float range.
 * Tablet updates no longer mutate a table's tablet list in place, so a
   concurrent lookup cannot fail with ``IndexError``, miss its tablet, or route
   to the wrong one (#1086).
@@ -13,7 +33,53 @@ Bug Fixes
   could leave millions of objects behind, and the full collection that freed
   them could pause the whole process for many seconds and make requests in
   flight fail with ``OperationTimedOut`` (#1296).
+* Refresh prepared statement bind metadata after ``UNPREPARED`` recovery,
+  including prepared statements in batches, while preserving the serialized
+  values of the in-flight request. Reject a changed query ID before refreshing
+  metadata or replaying a prepared execution or batch (#1275).
+* Consult the configured retry policy after a failed request push instead of
+  silently advancing to another host. Preserve the policy's host, consistency
+  and delay decisions after releasing the failed connection's request ID
+  (#1168).
+* Avoid waiting out the pool borrow timeout when every connection is closed,
+  and remove a call to a nonexistent connection-selection method (#1058).
+* Avoid reporting socket errors caused by a concurrent libev connection close.
+  Connection setup now raises ``ConnectionShutdown`` if the connection closes
+  before setup completes, instead of returning a dead connection (#614).
+* Guard native libev callbacks against running after Python interpreter
+  finalization to prevent crashes at process exit.
+* Keep the effective outgoing consistency for default-policy read-no-data and
+  batch-log timeout retries, even when the server reports a different
+  consistency in its timeout response (#1302, #1304).
+* ``BatchStatement`` now takes ``table`` from the statement it is routed by, as
+  it already did for ``keyspace`` and ``routing_key``. A batch on a tablet table
+  can now be sent to the replicas and the shard of its tablet, when the driver
+  knows them, instead of being routed by the token ring.
+* Recompute cached routing keys after rebinding a prepared statement, while
+  preserving explicit routing-key overrides. Failed binds now preserve the
+  previous bound values and routing key.
+* Recompute cached routing keys when ``routing_key_indexes`` changes, including
+  in-place changes, so replica selection and tablet hints use the current key.
 
+Behavior Changes
+----------------
+* The default ``RetryPolicy`` now retries uncertain server, overload, connection
+  and failed-push errors only for statements marked ``is_idempotent=True``.
+  Batch-log write timeout retries also require this flag and remain limited to
+  one retry. Statements are unmarked by default; mark them only when repeating
+  the operation is safe. This prevents an automatic retry from executing a
+  non-idempotent operation twice (#1302, #1304).
+* Bootstrapping rejections and internal ``PREPARE`` requests retain their
+  request-error retries. Client request deadlines remain terminal. Custom retry
+  policies can explicitly choose different behavior; subclasses that delegate
+  to the default handlers inherit the new safety checks. The overridden
+  timeout handlers in ``DowngradingConsistencyRetryPolicy`` and the overridden
+  handlers in ``ExponentialBackoffRetryPolicy`` retain their legacy behavior.
+* ``TABLETS_ROUTING_V2`` is now negotiated under the wire name
+  ``TABLETS_ROUTING_V2_EXPERIMENTAL_V2``, matching the revision of the
+  experimental extension in ScyllaDB that adds a routing hint to ``BATCH``
+  requests. Nodes that only advertise the original
+  ``TABLETS_ROUTING_V2_EXPERIMENTAL`` fall back to ``TABLETS_ROUTING_V1``.
 
 3.29.13
 ========
