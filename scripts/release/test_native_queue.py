@@ -352,7 +352,8 @@ class NativeRecoveryTests(unittest.TestCase):
                         {
                             "steps": [
                                 {
-                                    "name": "Check landed queue signing prerequisites",
+                                    "name": "Check landed queue signing "
+                                    "prerequisites",
                                     "status": "completed",
                                     "conclusion": "failure"
                                     if result == "skipped"
