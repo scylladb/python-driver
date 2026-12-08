@@ -1,6 +1,7 @@
 """Exercise staged handoff, real signing and resumable fake publishers."""
 
 import ast
+from io import BytesIO
 from contextlib import contextmanager
 from pathlib import Path
 import os
@@ -292,7 +293,6 @@ class CredentialBoundaryTests(unittest.TestCase):
             patch.object(stages, "api") as api,
             patch.object(release, "blockers"),
             patch.object(release, "pypi", return_value=None),
-            patch.object(release, "publisher_ready") as publisher,
             patch.object(stages, "signer") as signer,
             patch.object(stages, "urlopen") as oidc,
         ):
@@ -301,9 +301,47 @@ class CredentialBoundaryTests(unittest.TestCase):
                              "repos/" + stages.UPSTREAM +
                              "/releases/generate-notes")
             self.assertEqual(api.call_count, 1)
-            publisher.assert_not_called()
             signer.assert_not_called()
             oidc.assert_not_called()
+
+    def test_production_preflight_needs_no_admin_access(self):
+        with (
+            patch.dict(os.environ, GITHUB_REPOSITORY=stages.UPSTREAM,
+                       GITHUB_REF="refs/heads/branch-3.29.x",
+                       ACTIONS_ID_TOKEN_REQUEST_URL="https://example.invalid?x=1",
+                       ACTIONS_ID_TOKEN_REQUEST_TOKEN="request-token"),
+            patch.object(stages, "api", side_effect=PermissionError) as api,
+            patch.object(stages, "signer") as signer,
+            patch.object(stages.signing, "signing_session") as signing,
+            patch.object(release, "git") as push,
+            patch.object(stages, "urlopen", side_effect=[
+                BytesIO(b'{"value":"oidc-token"}'),
+                BytesIO(b'{"token":"short-lived-pypi-token"}'),
+            ]) as network,
+        ):
+            stages.preflight("99.0.1", False)
+            api.assert_not_called()
+            signer.assert_called_once_with(False)
+            signing.assert_called_once_with()
+            self.assertIn("--dry-run", push.call_args.args)
+            self.assertIn("HEAD:refs/heads/branch-3.29.x", push.call_args.args)
+            self.assertEqual(network.call_count, 2)
+            self.assertEqual(network.call_args.args[0].full_url,
+                             "https://pypi.org/_/oidc/mint-token")
+
+    def test_production_preflight_still_rejects_denied_git_push(self):
+        with (
+            patch.dict(os.environ, GITHUB_REPOSITORY=stages.UPSTREAM,
+                       GITHUB_REF="refs/heads/master"),
+            patch.object(stages, "signer"),
+            patch.object(stages.signing, "signing_session"),
+            patch.object(release, "git",
+                         side_effect=release.Invalid("Push denied")),
+            patch.object(stages, "urlopen") as network,
+        ):
+            with self.assertRaisesRegex(release.Invalid, "Push denied"):
+                stages.preflight("99.0.1", False)
+            network.assert_not_called()
 
     def test_upload_retry_rechecks_existing_hashes_without_staging(self):
         state = {
@@ -1123,14 +1161,6 @@ class StageTests(unittest.TestCase):
                 stages.preflight("99.0.1", True)
                 network.assert_not_called()
                 self.assertIn("--dry-run", push.call_args.args)
-
-    def test_preflight_rejects_missing_immutability_before_credentials(self):
-        with patch.dict(os.environ, GITHUB_REPOSITORY=stages.UPSTREAM):
-            with (patch.object(stages, "api", return_value={"enabled": False}),
-                  patch.object(stages, "signer") as credentials):
-                with self.assertRaisesRegex(release.Invalid, "immutable"):
-                    stages.preflight("99.0.1", False)
-                credentials.assert_not_called()
 
     def test_production_requires_all_platform_artifacts(self):
         with self.candidate() as (root, validated):
