@@ -32,7 +32,6 @@ import time
 import traceback
 import platform
 from threading import Event
-from subprocess import call
 from itertools import groupby
 import shutil
 import pytest
@@ -525,13 +524,12 @@ def use_cluster(cluster_name, nodes, ipformat=None, start=True, workloads=None, 
     except Exception:
         log.exception("Failed to start CCM cluster; removing cluster.")
 
-        if os.name == "nt":
-            if CCM_CLUSTER:
-                for node in CCM_CLUSTER.nodes.items():
-                    os.system("taskkill /F /PID " + str(node.pid))
-        else:
-            call(["pkill", "-9", "-f", ".ccm"])
-        remove_cluster()
+        # CCM removes only this cluster's nodes, including a partial startup.
+        # A command-line pattern such as '.ccm' also matches the CI wrapper.
+        try:
+            remove_cluster()
+        except Exception:
+            log.exception("Failed to remove CCM cluster after startup failure.")
         raise
     return CCM_CLUSTER
 
