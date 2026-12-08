@@ -134,7 +134,7 @@ results = session.execute("SELECT * FROM wide_table")
 
 With `default_fetch_size = None`, the driver won’t request a specific page size, allowing ScyllaDB to fill pages up to its 1MB limit. This results in larger arrays when using `NumpyProtocolHandler`.
 
-For more details on paging, see [Paging Large Queries](https://python-driver.docs.scylladb.com/stable/query-paging.md#query-paging).
+For more details on paging, see [Paging Large Queries](https://python-driver.docs.scylladb.com/3.29.13-scylla/query-paging.md#query-paging).
 
 ## Tablet Awareness
 
@@ -405,7 +405,7 @@ is absent until it has. The first report a cluster sends is usually the latter,
 since the control connection reports before any host has come up.
 
 **\`\`query.defaults\`\` is a cluster-level snapshot.** It is built when the control
-connection is established, before any [`Session`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session) exists. Under execution
+connection is established, before any [`Session`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session) exists. Under execution
 profiles the default profile is what it describes. In legacy configuration mode
 the consistency, the serial consistency and the request timeout come from the
 `Session` instead – `Session.default_consistency_level`,

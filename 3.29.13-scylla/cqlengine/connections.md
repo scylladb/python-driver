@@ -4,7 +4,7 @@ Connections aim to ease the use of multiple sessions with cqlengine. Connections
 
 ## Register a new connection
 
-To use cqlengine, you need at least a default connection. If you initialize cqlengine’s connections with with [`connection.setup`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cqlengine/connection.md#cassandra.cqlengine.connection.setup), a connection will be created automatically. If you want to use another cluster/session, you need to register a new cqlengine connection. You register a connection with [`register_connection()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cqlengine/connection.md#cassandra.cqlengine.connection.register_connection):
+To use cqlengine, you need at least a default connection. If you initialize cqlengine’s connections with with [`connection.setup`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cqlengine/connection.md#cassandra.cqlengine.connection.setup), a connection will be created automatically. If you want to use another cluster/session, you need to register a new cqlengine connection. You register a connection with [`register_connection()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cqlengine/connection.md#cassandra.cqlengine.connection.register_connection):
 
 ```python
 from cassandra.cqlengine import connection
@@ -13,7 +13,7 @@ connection.setup(['127.0.0.1')
 connection.register_connection('cluster2', ['127.0.0.2'])
 ```
 
-[`register_connection()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cqlengine/connection.md#cassandra.cqlengine.connection.register_connection) can take a list of hosts, as shown above, in which case it will create a connection with a new session. It can also take a session argument if you’ve already created a session:
+[`register_connection()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cqlengine/connection.md#cassandra.cqlengine.connection.register_connection) can take a list of hosts, as shown above, in which case it will create a connection with a new session. It can also take a session argument if you’ve already created a session:
 
 ```python
 from cassandra.cqlengine import connection
@@ -33,7 +33,7 @@ from cassandra.cqlengine import connection
 connection.register_connection('cluster2', ['127.0.0.2'] default=True)
 ```
 
-or on the fly using [`set_default_connection()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cqlengine/connection.md#cassandra.cqlengine.connection.set_default_connection)
+or on the fly using [`set_default_connection()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cqlengine/connection.md#cassandra.cqlengine.connection.set_default_connection)
 
 ```python
 connection.set_default_connection('cluster2')
@@ -41,7 +41,7 @@ connection.set_default_connection('cluster2')
 
 ## Unregister a connection
 
-You can unregister a connection using [`unregister_connection()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cqlengine/connection.md#cassandra.cqlengine.connection.unregister_connection):
+You can unregister a connection using [`unregister_connection()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cqlengine/connection.md#cassandra.cqlengine.connection.unregister_connection):
 
 ```python
 connection.unregister_connection('cluster2')
@@ -92,7 +92,7 @@ print(len(Automobile.objects.all()))  # executed on the connection 'cluster2'
 
 ### QuerySet and model instance
 
-You can use the [`using()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cqlengine/query.md#cassandra.cqlengine.query.ModelQuerySet.using) method to select a connection (or keyspace):
+You can use the [`using()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cqlengine/query.md#cassandra.cqlengine.query.ModelQuerySet.using) method to select a connection (or keyspace):
 
 ```python
 Automobile.objects.using(connection='cluster1').create(manufacturer='honda', year=2010, model='civic')

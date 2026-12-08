@@ -73,8 +73,8 @@ Defines native protocol versions supported by this driver.
 #### V3 *= 3*
 
 v3, supported in Cassandra 2.1–>3.x+;
-added support for protocol-level client-side timestamps (see [`Session.use_client_timestamp`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session.use_client_timestamp)),
-serial consistency levels for [`BatchStatement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.BatchStatement), and an improved connection pool.
+added support for protocol-level client-side timestamps (see [`Session.use_client_timestamp`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session.use_client_timestamp)),
+serial consistency levels for [`BatchStatement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.BatchStatement), and an improved connection pool.
 
 #### V4 *= 4*
 
@@ -223,7 +223,7 @@ option.
 
 #### write_type *= None*
 
-The type of write operation, enum on [`WriteType`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.WriteType)
+The type of write operation, enum on [`WriteType`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/policies.md#cassandra.policies.WriteType)
 
 ### *exception* cassandra.CoordinationFailure
 
@@ -271,7 +271,7 @@ This indicates that the replicas sent a failure message to the coordinator.
 
 #### write_type *= None*
 
-The type of write operation, enum on [`WriteType`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.WriteType)
+The type of write operation, enum on [`WriteType`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/policies.md#cassandra.policies.WriteType)
 
 ### *exception* cassandra.FunctionFailure
 
@@ -332,11 +332,11 @@ the driver.
 
 #### errors *= None*
 
-A dict of errors keyed by the [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) against which they occurred.
+A dict of errors keyed by the [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) against which they occurred.
 
 #### last_host *= None*
 
-The last [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) this operation was attempted against.
+The last [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) this operation was attempted against.
 
 #### timeout *= None*
 

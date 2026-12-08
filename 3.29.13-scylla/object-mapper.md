@@ -27,28 +27,28 @@ warnings.filterwarnings("ignore", category=DeprecationWarning,
 
 ## Contents
 
-[Upgrade Guide](https://python-driver.docs.scylladb.com/stable/cqlengine/upgrade-guide.md)
+[Upgrade Guide](https://python-driver.docs.scylladb.com/3.29.13-scylla/cqlengine/upgrade-guide.md)
 : For migrating projects from legacy cqlengine, to the integrated product
 
-[Models](https://python-driver.docs.scylladb.com/stable/cqlengine/models.md)
+[Models](https://python-driver.docs.scylladb.com/3.29.13-scylla/cqlengine/models.md)
 : Examples defining models, and mapping them to tables
 
-[Making Queries](https://python-driver.docs.scylladb.com/stable/cqlengine/queryset.md)
+[Making Queries](https://python-driver.docs.scylladb.com/3.29.13-scylla/cqlengine/queryset.md)
 : Overview of query sets and filtering
 
-[Batch Queries](https://python-driver.docs.scylladb.com/stable/cqlengine/batches.md)
+[Batch Queries](https://python-driver.docs.scylladb.com/3.29.13-scylla/cqlengine/batches.md)
 : Working with batch mutations
 
-[Connections](https://python-driver.docs.scylladb.com/stable/cqlengine/connections.md)
+[Connections](https://python-driver.docs.scylladb.com/3.29.13-scylla/cqlengine/connections.md)
 : Working with multiple sessions
 
-[API Documentation](https://python-driver.docs.scylladb.com/stable/api/index.md#om-api)
+[API Documentation](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/index.md#om-api)
 : Index of API documentation
 
-[Third party integrations](https://python-driver.docs.scylladb.com/stable/cqlengine/third-party.md)
+[Third party integrations](https://python-driver.docs.scylladb.com/3.29.13-scylla/cqlengine/third-party.md)
 : High-level examples in Celery and uWSGI
 
-[Frequently Asked Questions](https://python-driver.docs.scylladb.com/stable/cqlengine/faq.md)
+[Frequently Asked Questions](https://python-driver.docs.scylladb.com/3.29.13-scylla/cqlengine/faq.md)
 
 <a id="getting-started"></a>
 

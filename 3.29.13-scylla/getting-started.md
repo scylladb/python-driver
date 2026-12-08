@@ -1,19 +1,19 @@
 # Getting Started
 
-First, make sure you have the driver properly [installed](https://python-driver.docs.scylladb.com/stable/installation.md).
+First, make sure you have the driver properly [installed](https://python-driver.docs.scylladb.com/3.29.13-scylla/installation.md).
 
 ## Connecting to a Cluster
 
 Before we can start executing any queries against a Scylla cluster we need to setup
-an instance of [`Cluster`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster). As the name suggests, you will typically have one
-instance of [`Cluster`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster) for each Scylla cluster you want to interact
+an instance of [`Cluster`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster). As the name suggests, you will typically have one
+instance of [`Cluster`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster) for each Scylla cluster you want to interact
 with.
 
-First, make sure you have the Scylla driver properly [installed](https://python-driver.docs.scylladb.com/stable/installation.md).
+First, make sure you have the Scylla driver properly [installed](https://python-driver.docs.scylladb.com/3.29.13-scylla/installation.md).
 
 ### Connecting to Scylla
 
-The simplest way to create a [`Cluster`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster) is like this:
+The simplest way to create a [`Cluster`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster) is like this:
 
 ```python
 from cassandra.cluster import Cluster
@@ -31,15 +31,15 @@ from cassandra.cluster import Cluster
 cluster = Cluster(['192.168.0.1', '192.168.0.2'])
 ```
 
-The set of IP addresses we pass to the [`Cluster`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster) is simply
+The set of IP addresses we pass to the [`Cluster`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster) is simply
 an initial set of contact points.  After the driver connects to one
 of these nodes it will *automatically discover* the rest of the
 nodes in the cluster and connect to them, so you don’t need to list
 every node in your cluster.
 
 The application must still be able to reach every discovered node that its
-load-balancing policy may use. See [Direct Connectivity (VPC Peering)](https://python-driver.docs.scylladb.com/stable/connectivity/direct-connectivity.md) for
-direct and VPC-peered networks, or [Client Routes (Private Networking)](https://python-driver.docs.scylladb.com/stable/connectivity/client-routes.md) when nodes
+load-balancing policy may use. See [Direct Connectivity (VPC Peering)](https://python-driver.docs.scylladb.com/3.29.13-scylla/connectivity/direct-connectivity.md) for
+direct and VPC-peered networks, or [Client Routes (Private Networking)](https://python-driver.docs.scylladb.com/3.29.13-scylla/connectivity/client-routes.md) when nodes
 are exposed through per-node proxies.
 
 If you need to use a non-standard port, use SSL, or customize the driver’s
@@ -50,9 +50,9 @@ from cassandra.cluster import Cluster
 cluster = Cluster(['192.168.0.1', '192.168.0.2'], port=..., ssl_context=...)
 ```
 
-Instantiating a [`Cluster`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster) does not actually connect us to any nodes.
+Instantiating a [`Cluster`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster) does not actually connect us to any nodes.
 To establish connections and begin executing queries we need a
-[`Session`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session), which is created by calling [`Cluster.connect()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster.connect):
+[`Session`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session), which is created by calling [`Cluster.connect()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster.connect):
 
 ```python
 cluster = Cluster()
@@ -61,15 +61,15 @@ session = cluster.connect()
 
 ## Session Keyspace
 
-The [`connect()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster.connect) method takes an optional `keyspace` argument
-which sets the default keyspace for all queries made through that [`Session`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session):
+The [`connect()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster.connect) method takes an optional `keyspace` argument
+which sets the default keyspace for all queries made through that [`Session`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session):
 
 ```python
 cluster = Cluster()
 session = cluster.connect('mykeyspace')
 ```
 
-You can always change a Session’s keyspace using [`set_keyspace()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session.set_keyspace) or
+You can always change a Session’s keyspace using [`set_keyspace()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session.set_keyspace) or
 by executing a `USE <keyspace>` query:
 
 ```python
@@ -116,8 +116,8 @@ Also, parameters passed to `Session.execute` or attached to `Statement`s are sti
 
 ## Executing Queries
 
-Now that we have a [`Session`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session) we can begin to execute queries. The simplest
-way to execute a query is to use [`execute()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session.execute):
+Now that we have a [`Session`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session) we can begin to execute queries. The simplest
+way to execute a query is to use [`execute()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session.execute):
 
 ```python
 rows = session.execute('SELECT name, age, email FROM users')
@@ -154,7 +154,7 @@ for row in rows:
 ```
 
 If you prefer another result format, such as a `dict` per row, you
-can change the [`row_factory`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session.row_factory) attribute.
+can change the [`row_factory`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session.row_factory) attribute.
 
 As mentioned in our [Drivers Best Practices Guide](https://docs.datastax.com/en/devapp/doc/devapp/driversBestPractices.html#driversBestPractices__usePreparedStatements),
 it is highly recommended to use [Prepared statements](#prepared-statement) for your
@@ -170,7 +170,7 @@ send the values of parameters to bind.  This lowers network traffic
 and CPU utilization within Scylla because Scylla does not have to
 re-parse the query each time.
 
-To prepare a query, use [`Session.prepare()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session.prepare):
+To prepare a query, use [`Session.prepare()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session.prepare):
 
 ```python
 user_lookup_stmt = session.prepare("SELECT * FROM users WHERE user_id=?")
@@ -181,8 +181,8 @@ for user_id in user_ids_to_query:
     users.append(user)
 ```
 
-[`prepare()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session.prepare) returns a [`PreparedStatement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.PreparedStatement) instance
-which can be used in place of [`SimpleStatement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.SimpleStatement) instances or literal
+[`prepare()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session.prepare) returns a [`PreparedStatement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.PreparedStatement) instance
+which can be used in place of [`SimpleStatement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.SimpleStatement) instances or literal
 string queries.  It is automatically prepared against all nodes, and the driver
 handles re-preparing against new nodes and restarted nodes when necessary.
 
@@ -286,12 +286,12 @@ following way:
 ## Asynchronous Queries
 
 The driver supports asynchronous query execution through
-[`execute_async()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session.execute_async).  Instead of waiting for the query to
+[`execute_async()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session.execute_async).  Instead of waiting for the query to
 complete and returning rows directly, this method almost immediately
-returns a [`ResponseFuture`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.ResponseFuture) object.  There are two ways of
+returns a [`ResponseFuture`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.ResponseFuture) object.  There are two ways of
 getting the final result from this object.
 
-The first is by calling [`result()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.ResponseFuture.result) on it. If
+The first is by calling [`result()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.ResponseFuture.result) on it. If
 the query has not yet completed, this will block until it has and
 then return the result or raise an Exception if an error occurred.
 For example:
@@ -327,11 +327,11 @@ for future in futures:
     print(rows[0].name)
 ```
 
-Alternatively, instead of calling [`result()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.ResponseFuture.result),
+Alternatively, instead of calling [`result()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.ResponseFuture.result),
 you can attach callback and errback functions through the
-[`add_callback()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.ResponseFuture.add_callback),
-[`add_errback()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.ResponseFuture.add_errback), and
-[`add_callbacks()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.ResponseFuture.add_callbacks), methods.  If you have used
+[`add_callback()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.ResponseFuture.add_callback),
+[`add_errback()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.ResponseFuture.add_errback), and
+[`add_callbacks()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.ResponseFuture.add_callbacks), methods.  If you have used
 Twisted Python before, this is designed to be a lightweight version of
 that:
 
@@ -363,11 +363,11 @@ The consistency level used for a query determines how many of the
 replicas of the data you are interacting with need to respond for
 the query to be considered a success.
 
-By default, [`ConsistencyLevel.LOCAL_ONE`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel.LOCAL_ONE) will be used for all queries.
-You can specify a different default by setting the [`ExecutionProfile.consistency_level`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.ExecutionProfile.consistency_level)
-for the execution profile with key [`EXEC_PROFILE_DEFAULT`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.EXEC_PROFILE_DEFAULT).
+By default, [`ConsistencyLevel.LOCAL_ONE`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel.LOCAL_ONE) will be used for all queries.
+You can specify a different default by setting the [`ExecutionProfile.consistency_level`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.ExecutionProfile.consistency_level)
+for the execution profile with key [`EXEC_PROFILE_DEFAULT`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.EXEC_PROFILE_DEFAULT).
 To specify a different consistency level per request, wrap queries
-in a [`SimpleStatement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.SimpleStatement):
+in a [`SimpleStatement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.SimpleStatement):
 
 ```python
 from cassandra import ConsistencyLevel
@@ -399,8 +399,8 @@ user1 = session.execute(user_lookup_stmt, [user_id1])[0]
 user2 = session.execute(user_lookup_stmt, [user_id2])[0]
 ```
 
-The second option is to create a [`BoundStatement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.BoundStatement) from the
-[`PreparedStatement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.PreparedStatement) and binding parameters and set a consistency
+The second option is to create a [`BoundStatement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.BoundStatement) from the
+[`PreparedStatement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.PreparedStatement) and binding parameters and set a consistency
 level on that:
 
 ```python
@@ -418,7 +418,7 @@ technique, see [Speculative Execution with DataStax Drivers](https://docs.datast
 
 To enable speculative execution:
 
-* Configure a [`SpeculativeExecutionPolicy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.SpeculativeExecutionPolicy) with the ExecutionProfile
+* Configure a [`SpeculativeExecutionPolicy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/policies.md#cassandra.policies.SpeculativeExecutionPolicy) with the ExecutionProfile
 * Mark your query as idempotent, which mean it can be applied multiple
   times without changing the result of the initial application.
   See [Query Idempotence](https://docs.datastax.com/en/devapp/doc/devapp/driversQueryIdempotence.html) for more details.

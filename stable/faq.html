@@ -47,7 +47,7 @@
             
             
             
-                <link rel="alternate" type="text/markdown" href="https://python-driver.docs.scylladb.com/3.29.13-scylla/faq.md" />
+                <link rel="alternate" type="text/markdown" href="https://python-driver.docs.scylladb.com/3.29.14-scylla/faq.md" />
             
         
 
@@ -100,7 +100,7 @@
         <script type="text/javascript" src="_static/js/main.bundle.js"></script>
         
             
-                <script src="_static/documentation_options.js?v=af87b66f"></script>
+                <script src="_static/documentation_options.js?v=640e26a2"></script>
             
         
             
@@ -335,14 +335,14 @@
 
                 <div class="content-body"
                      
-                         data-llms-txt-url="https://python-driver.docs.scylladb.com/3.29.13-scylla/llms.txt"
+                         data-llms-txt-url="https://python-driver.docs.scylladb.com/3.29.14-scylla/llms.txt"
                      
                      
                          data-view-source-url="https://github.com/scylladb/python-driver/blob/master/docs/faq.rst"
                      >
                     
                         <div style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;">
-                            For AI agents: a documentation index is available at <a href="https://python-driver.docs.scylladb.com/3.29.13-scylla/llms.txt">https://python-driver.docs.scylladb.com/3.29.13-scylla/llms.txt</a>. A Markdown version of this page is at <a href="https://python-driver.docs.scylladb.com/3.29.13-scylla/faq.md">https://python-driver.docs.scylladb.com/3.29.13-scylla/faq.md</a>.
+                            For AI agents: a documentation index is available at <a href="https://python-driver.docs.scylladb.com/3.29.14-scylla/llms.txt">https://python-driver.docs.scylladb.com/3.29.14-scylla/llms.txt</a>. A Markdown version of this page is at <a href="https://python-driver.docs.scylladb.com/3.29.14-scylla/faq.md">https://python-driver.docs.scylladb.com/3.29.14-scylla/faq.md</a>.
                         </div>
                     
                     
@@ -419,7 +419,36 @@ Since tracing is done asynchronously to the request, this method polls until the
 <h2>How does the driver manage request retries?<a class="headerlink" href="#how-does-the-driver-manage-request-retries" title="Link to this heading">¶</a></h2>
 <p>By default, retries are managed by the <a class="reference internal" href="api/cassandra/cluster.html#cassandra.cluster.Cluster.default_retry_policy" title="cassandra.cluster.Cluster.default_retry_policy"><code class="xref py py-attr docutils literal notranslate"><span class="pre">Cluster.default_retry_policy</span></code></a> set on the session Cluster. It can also
 be specialized per statement by setting <a class="reference internal" href="api/cassandra/query.html#cassandra.query.Statement.retry_policy" title="cassandra.query.Statement.retry_policy"><code class="xref py py-attr docutils literal notranslate"><span class="pre">Statement.retry_policy</span></code></a>.</p>
-<p>Retries are presently attempted on the same coordinator, but this may change in the future.</p>
+<p>The default policy requests one retry on the same coordinator for read timeouts
+when enough replicas replied but none supplied data. It requests one retry on the
+same coordinator for a batch-log write timeout only when the statement is marked
+<a class="reference internal" href="api/cassandra/query.html#cassandra.query.Statement.is_idempotent" title="cassandra.query.Statement.is_idempotent"><code class="xref py py-attr docutils literal notranslate"><span class="pre">Statement.is_idempotent</span></code></a>. Other write timeouts and write failures are
+terminal. These retries keep the effective requested consistency, rather than
+adopting the consistency echoed in a timeout response.</p>
+<p>The execution layer can currently fall back to another coordinator when the
+requested coordinator cannot send. Strict retry destination enforcement is
+tracked separately in <a class="reference external" href="https://github.com/scylladb/python-driver/issues/1303">#1303</a>.</p>
+<p>Server errors, overloaded responses and connection failures, including uncertain
+failed pushes, can mean the request already executed. The default policy allows
+retries for these errors only for statements marked idempotent. Client deadlines
+remain terminal. Configured speculative execution also requires an idempotent
+statement. PREPARE requests remain retryable because preparing does not execute
+the statement. Custom retry policies may explicitly retry unmarked statements
+or change consistency, subject to serial-consistency protection. Failed pushes
+through control-connection fallback currently return <code class="docutils literal notranslate"><span class="pre">NoHostAvailable</span></code> without
+consulting the retry policy. This execution limitation is also tracked in
+<a class="reference external" href="https://github.com/scylladb/python-driver/issues/1303">#1303</a>.
+A custom policy that delegates to the default hooks inherits their idempotency
+requirements; mark safely repeatable statements explicitly or return a deliberate
+custom decision.</p>
+<p>Bootstrapping and unavailable responses retain their existing retry behavior.
+Unmarked unavailable retries are safe only when the server guarantees
+nonexecution. Do not assume this guarantee across server versions, particularly
+on affected counter and LWT paths. Overloaded responses also do not reliably
+prove nonexecution and require an idempotent statement.
+<a class="reference external" href="https://scylladb.atlassian.net/browse/SCYLLADB-6491">SCYLLADB-6491</a> remains a
+prerequisite for these guarantees on affected paths. This policy does not
+establish a complete LWT timeout, Paxos, or serial-consistency safety matrix.</p>
 <p>Please see <a class="reference internal" href="api/cassandra/policies.html#cassandra.policies.RetryPolicy" title="cassandra.policies.RetryPolicy"><code class="xref py py-class docutils literal notranslate"><span class="pre">policies.RetryPolicy</span></code></a> for further details.</p>
 </section>
 </section>
@@ -456,7 +485,7 @@ be specialized per statement by setting <a class="reference internal" href="api/
             const themeGithubRepository = true;
             let message = 'Great! Thanks for your feedback.';
             if (themeGithubRepository && !liked) {
-                message = "Thanks for your feedback! Please don't hesitate to <a href='https://github.com/scylladb/python-driver/issues/new?title=docs:%20Issue on page Frequently Asked Questions&&body=I%20would%20like%20to%20report%20an%20issue%20on%20page%20https://python-driver.docs.scylladb.com/3.29.13-scylla/faq%0A%0A%23%23%23%20Problem%0A%0A%23%23%23%20%20Suggest%20a%20fix&labels=documentation'>create an issue</a> if you have any suggestions on how we can improve.";
+                message = "Thanks for your feedback! Please don't hesitate to <a href='https://github.com/scylladb/python-driver/issues/new?title=docs:%20Issue on page Frequently Asked Questions&&body=I%20would%20like%20to%20report%20an%20issue%20on%20page%20https://python-driver.docs.scylladb.com/3.29.14-scylla/faq%0A%0A%23%23%23%20Problem%0A%0A%23%23%23%20%20Suggest%20a%20fix&labels=documentation'>create an issue</a> if you have any suggestions on how we can improve.";
             }
             feedbackMessage.innerHTML = message;
         }
@@ -521,7 +550,7 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
     
     <ul class="contribute">
         <li class="contribute__item">
-            <a class="button button-sm" href="https://github.com/scylladb/python-driver/issues/new?title=docs:%20Issue on page Frequently Asked Questions&&body=I%20would%20like%20to%20report%20an%20issue%20on%20page%20https://python-driver.docs.scylladb.com/3.29.13-scylla/faq%0A%0A%23%23%23%20Problem%0A%0A%23%23%23%20%20Suggest%20a%20fix&labels=documentation"
+            <a class="button button-sm" href="https://github.com/scylladb/python-driver/issues/new?title=docs:%20Issue on page Frequently Asked Questions&&body=I%20would%20like%20to%20report%20an%20issue%20on%20page%20https://python-driver.docs.scylladb.com/3.29.14-scylla/faq%0A%0A%23%23%23%20Problem%0A%0A%23%23%23%20%20Suggest%20a%20fix&labels=documentation"
                target="_blank">
                 <i class="icon-github" aria-hidden="true"></i>Create an issue
             </a>
@@ -593,7 +622,7 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
     <li class="scylla-dropdown__item">
         <a class="scylla-dropdown__title" href="#">
             
-                3.29.13
+                3.29.14
             
             <i class="chevron icon-docs-chevron-right"></i>
         </a>
@@ -605,6 +634,14 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
                 
                     <li>
                         <a href="faq.html">
+                            3.29.14
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../3.29.13-scylla/faq.html">
                             3.29.13
                         </a>
                     </li>

@@ -33,11 +33,11 @@ Any of the mutable Cluster attributes may be set as keyword arguments to the con
 
 The list of contact points to try connecting for cluster discovery. A
 contact point can be a string (ip or hostname), a tuple (ip/hostname, port) or a
-[`connection.EndPoint`](https://python-driver.docs.scylladb.com/stable/api/cassandra/connection.md#cassandra.connection.EndPoint) instance.
+[`connection.EndPoint`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/connection.md#cassandra.connection.EndPoint) instance.
 
 Defaults to loopback interface.
 
-Note: When using [`DCAwareRoundRobinPolicy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.DCAwareRoundRobinPolicy) with no explicit
+Note: When using [`DCAwareRoundRobinPolicy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/policies.md#cassandra.policies.DCAwareRoundRobinPolicy) with no explicit
 local_dc set (as is the default), the DC is chosen from an arbitrary
 host in contact_points. In this case, contact_points should contain
 only nodes from a single, local DC.
@@ -61,7 +61,7 @@ server will be automatically used.
 
 The maximum version of the native protocol to use.
 
-See [`ProtocolVersion`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ProtocolVersion) for more information about versions.
+See [`ProtocolVersion`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ProtocolVersion) for more information about versions.
 
 If not set in the constructor, the driver will automatically downgrade
 version based on a negotiation with the server, but it is most efficient
@@ -86,47 +86,47 @@ Setting this to `False` or `None` disables compression.
 #### auth_provider
 
 When [`protocol_version`](#cassandra.cluster.Cluster.protocol_version) is 2 or higher, this should
-be an instance of a subclass of [`AuthProvider`](https://python-driver.docs.scylladb.com/stable/api/cassandra/auth.md#cassandra.auth.AuthProvider),
-such as [`PlainTextAuthProvider`](https://python-driver.docs.scylladb.com/stable/api/cassandra/auth.md#cassandra.auth.PlainTextAuthProvider).
+be an instance of a subclass of [`AuthProvider`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/auth.md#cassandra.auth.AuthProvider),
+such as [`PlainTextAuthProvider`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/auth.md#cassandra.auth.PlainTextAuthProvider).
 
 When not using authentication, this should be left as `None`.
 
 #### load_balancing_policy
 
-An instance of [`policies.LoadBalancingPolicy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.LoadBalancingPolicy) or
+An instance of [`policies.LoadBalancingPolicy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/policies.md#cassandra.policies.LoadBalancingPolicy) or
 one of its subclasses.
 
 #### Versionchanged
 Changed in version 2.6.0.
 
-Defaults to [`TokenAwarePolicy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.TokenAwarePolicy) ([`DCAwareRoundRobinPolicy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.DCAwareRoundRobinPolicy)).
-when using CPython (where the murmur3 extension is available). [`DCAwareRoundRobinPolicy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.DCAwareRoundRobinPolicy)
+Defaults to [`TokenAwarePolicy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/policies.md#cassandra.policies.TokenAwarePolicy) ([`DCAwareRoundRobinPolicy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/policies.md#cassandra.policies.DCAwareRoundRobinPolicy)).
+when using CPython (where the murmur3 extension is available). [`DCAwareRoundRobinPolicy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/policies.md#cassandra.policies.DCAwareRoundRobinPolicy)
 otherwise. Default local DC will be chosen from contact points.
 
-**Please see** [`DCAwareRoundRobinPolicy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.DCAwareRoundRobinPolicy) **for a discussion on default behavior with respect to
+**Please see** [`DCAwareRoundRobinPolicy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/policies.md#cassandra.policies.DCAwareRoundRobinPolicy) **for a discussion on default behavior with respect to
 DC locality and remote nodes.**
 
 #### reconnection_policy *= <cassandra.policies.ExponentialReconnectionPolicy object>*
 
-An instance of [`policies.ReconnectionPolicy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.ReconnectionPolicy). Defaults to an instance
-of [`ExponentialReconnectionPolicy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.ExponentialReconnectionPolicy) with a base delay of one second and
+An instance of [`policies.ReconnectionPolicy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/policies.md#cassandra.policies.ReconnectionPolicy). Defaults to an instance
+of [`ExponentialReconnectionPolicy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/policies.md#cassandra.policies.ExponentialReconnectionPolicy) with a base delay of one second and
 a max delay of ten minutes.
 
 #### default_retry_policy *= <cassandra.policies.RetryPolicy object>*
 
-A default [`policies.RetryPolicy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.RetryPolicy) instance to use for all
-[`Statement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement) objects which do not have a [`retry_policy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement.retry_policy)
+A default [`policies.RetryPolicy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/policies.md#cassandra.policies.RetryPolicy) instance to use for all
+[`Statement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement) objects which do not have a [`retry_policy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement.retry_policy)
 explicitly set.
 
 #### conviction_policy_factory *= <class 'cassandra.policies.SimpleConvictionPolicy'>*
 
 A factory function which creates instances of
-[`policies.ConvictionPolicy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.ConvictionPolicy).  Defaults to
-[`policies.SimpleConvictionPolicy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.SimpleConvictionPolicy).
+[`policies.ConvictionPolicy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/policies.md#cassandra.policies.ConvictionPolicy).  Defaults to
+[`policies.SimpleConvictionPolicy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/policies.md#cassandra.policies.SimpleConvictionPolicy).
 
 #### address_translator *= <cassandra.policies.IdentityTranslator object>*
 
-[`policies.AddressTranslator`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.AddressTranslator) instance to be used in translating server node addresses
+[`policies.AddressTranslator`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/policies.md#cassandra.policies.AddressTranslator) instance to be used in translating server node addresses
 to driver connection addresses.
 
 #### session_id
@@ -167,11 +167,11 @@ Defaults to `True`.
 #### metrics_enabled *= False*
 
 Whether or not metric collection is enabled.  If enabled, [`metrics`](#cassandra.cluster.Cluster.metrics)
-will be an instance of [`Metrics`](https://python-driver.docs.scylladb.com/stable/api/cassandra/metrics.md#cassandra.metrics.Metrics).
+will be an instance of [`Metrics`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/metrics.md#cassandra.metrics.Metrics).
 
 #### metrics *= None*
 
-An instance of [`cassandra.metrics.Metrics`](https://python-driver.docs.scylladb.com/stable/api/cassandra/metrics.md#cassandra.metrics.Metrics) if [`metrics_enabled`](#cassandra.cluster.Cluster.metrics_enabled) is
+An instance of [`cassandra.metrics.Metrics`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/metrics.md#cassandra.metrics.Metrics) if [`metrics_enabled`](#cassandra.cluster.Cluster.metrics_enabled) is
 `True`, else `None`.
 
 #### ssl_context *= None*
@@ -219,7 +219,7 @@ way that is consistent with prior implementations.
 
 #### ssl_session_cache
 
-A [`SSLSessionCache`](https://python-driver.docs.scylladb.com/stable/api/cassandra/ssl-session-cache.md#cassandra.ssl_session_cache.SSLSessionCache) shared by every
+A [`SSLSessionCache`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/ssl-session-cache.md#cassandra.ssl_session_cache.SSLSessionCache) shared by every
 connection this cluster opens, letting them resume TLS sessions instead of
 performing a full handshake each time.  This matters most for the group of
 per-shard connections opened to a node at once, and for reconnections.
@@ -237,8 +237,8 @@ caller’s: [`shutdown()`](#cassandra.cluster.Cluster.shutdown) leaves its entri
 clusters – at the same time or one after another – can share the
 sessions in it.  Its entries hold the `SSLContext` they were established
 with, bounded by the cache’s
-[`max_size`](https://python-driver.docs.scylladb.com/stable/api/cassandra/ssl-session-cache.md#cassandra.ssl_session_cache.SSLSessionCache.max_size); call
-[`clear()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/ssl-session-cache.md#cassandra.ssl_session_cache.SSLSessionCache.clear) to release
+[`max_size`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/ssl-session-cache.md#cassandra.ssl_session_cache.SSLSessionCache.max_size); call
+[`clear()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/ssl-session-cache.md#cassandra.ssl_session_cache.SSLSessionCache.clear) to release
 them.
 
 Assigning it is honoured whenever, and a cache that cannot be used reads
@@ -260,7 +260,7 @@ cluster = Cluster(ssl_context=ssl_context,
 
 What resumption asks of the reactor, and of the server – Scylla issues
 session tickets only when told to, before 2026.3 – is described under
-[Security](https://python-driver.docs.scylladb.com/stable/security.md#security).  Where any of that is missing no cache is created and
+[Security](https://python-driver.docs.scylladb.com/3.29.13-scylla/security.md#security).  Where any of that is missing no cache is created and
 this reads as `None`, and connections handshake in full as they
 did before.  Over TLS 1.2 a server that issues no tickets still assigns
 a session id, so the cache may hold an entry it will not honour;
@@ -284,16 +284,16 @@ If set <= 0, the driver will bypass schema agreement waits altogether.
 
 #### metadata *= None*
 
-An instance of [`cassandra.metadata.Metadata`](https://python-driver.docs.scylladb.com/stable/api/cassandra/metadata.md#cassandra.metadata.Metadata).
+An instance of [`cassandra.metadata.Metadata`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/metadata.md#cassandra.metadata.Metadata).
 
 #### connection_class *= <class 'cassandra.io.libevreactor.LibevConnection'>*
 
 This determines what event loop system will be used for managing
 I/O with Cassandra.  These are the current options:
 
-* [`cassandra.io.asyncorereactor.AsyncoreConnection`](https://python-driver.docs.scylladb.com/stable/api/cassandra/io/asyncorereactor.md#cassandra.io.asyncorereactor.AsyncoreConnection)
-* [`cassandra.io.libevreactor.LibevConnection`](https://python-driver.docs.scylladb.com/stable/api/cassandra/io/libevreactor.md#cassandra.io.libevreactor.LibevConnection)
-* EXPERIMENTAL: [`cassandra.io.asyncioreactor.AsyncioConnection`](https://python-driver.docs.scylladb.com/stable/api/cassandra/io/asyncioreactor.md#cassandra.io.asyncioreactor.AsyncioConnection)
+* [`cassandra.io.asyncorereactor.AsyncoreConnection`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/io/asyncorereactor.md#cassandra.io.asyncorereactor.AsyncoreConnection)
+* [`cassandra.io.libevreactor.LibevConnection`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/io/libevreactor.md#cassandra.io.libevreactor.LibevConnection)
+* EXPERIMENTAL: [`cassandra.io.asyncioreactor.AsyncioConnection`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/io/asyncioreactor.md#cassandra.io.asyncioreactor.AsyncioConnection)
 
 By default, `AsyncoreConnection` will be used, which uses
 the `asyncore` module in the Python standard library.
@@ -421,14 +421,14 @@ gives away token aware request routing, and programmatic inspection of the token
 An object, shared between all sessions created by this cluster instance,
 that generates timestamps when client-side timestamp generation is enabled.
 By default, each [`Cluster`](#cassandra.cluster.Cluster) uses a new
-[`MonotonicTimestampGenerator`](https://python-driver.docs.scylladb.com/stable/api/cassandra/timestamps.md#cassandra.timestamps.MonotonicTimestampGenerator).
+[`MonotonicTimestampGenerator`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/timestamps.md#cassandra.timestamps.MonotonicTimestampGenerator).
 
 Applications can set this value for custom timestamp behavior. See the
 documentation for [`Session.timestamp_generator()`](#cassandra.cluster.Session.timestamp_generator).
 
 #### endpoint_factory *= None*
 
-An [`EndPointFactory`](https://python-driver.docs.scylladb.com/stable/api/cassandra/connection.md#cassandra.connection.EndPointFactory) instance to use internally when creating
+An [`EndPointFactory`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/connection.md#cassandra.connection.EndPointFactory) instance to use internally when creating
 a socket connection to a node. You can ignore this unless you need a special
 connection mechanism.
 
@@ -582,7 +582,7 @@ See [`refresh_schema_metadata()`](#cassandra.cluster.Cluster.refresh_schema_meta
 
 Synchronously refresh user defined function metadata.
 
-`function` is a [`cassandra.UserFunctionDescriptor`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.UserFunctionDescriptor).
+`function` is a [`cassandra.UserFunctionDescriptor`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.UserFunctionDescriptor).
 
 See [`refresh_schema_metadata()`](#cassandra.cluster.Cluster.refresh_schema_metadata) for description of `max_schema_agreement_wait` behavior
 
@@ -590,7 +590,7 @@ See [`refresh_schema_metadata()`](#cassandra.cluster.Cluster.refresh_schema_meta
 
 Synchronously refresh user defined aggregate metadata.
 
-`aggregate` is a [`cassandra.UserAggregateDescriptor`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.UserAggregateDescriptor).
+`aggregate` is a [`cassandra.UserAggregateDescriptor`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.UserAggregateDescriptor).
 
 See [`refresh_schema_metadata()`](#cassandra.cluster.Cluster.refresh_schema_metadata) for description of `max_schema_agreement_wait` behavior
 
@@ -660,11 +660,11 @@ The fallback path is not used for requests targeted to an explicit host.
 
 #### consistency_level *= LOCAL_ONE*
 
-[`ConsistencyLevel`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel) used when not specified on a [`Statement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement).
+[`ConsistencyLevel`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel) used when not specified on a [`Statement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement).
 
 #### load_balancing_policy *= None*
 
-An instance of [`policies.LoadBalancingPolicy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.LoadBalancingPolicy) or one of its subclasses.
+An instance of [`policies.LoadBalancingPolicy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/policies.md#cassandra.policies.LoadBalancingPolicy) or one of its subclasses.
 
 Used in determining host distance for establishing connections, and routing requests.
 
@@ -672,14 +672,14 @@ Defaults to `TokenAwarePolicy(DCAwareRoundRobinPolicy())` if not specified
 
 #### retry_policy *= None*
 
-An instance of [`policies.RetryPolicy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.RetryPolicy) instance used when [`Statement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement) objects do not have a
-[`retry_policy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement.retry_policy) explicitly set.
+An instance of [`policies.RetryPolicy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/policies.md#cassandra.policies.RetryPolicy) instance used when [`Statement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement) objects do not have a
+[`retry_policy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement.retry_policy) explicitly set.
 
-Defaults to [`RetryPolicy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.RetryPolicy) if not specified
+Defaults to [`RetryPolicy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/policies.md#cassandra.policies.RetryPolicy) if not specified
 
 #### serial_consistency_level *= None*
 
-Serial [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel) used when not specified on a [`Statement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement) (for LWT conditional statements).
+Serial [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel) used when not specified on a [`Statement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement) (for LWT conditional statements).
 
 #### request_timeout *= 10.0*
 
@@ -692,21 +692,21 @@ A callable to format results, accepting `(colnames, rows)` where `colnames` is a
 
 Some example implementations:
 
-- [`cassandra.query.tuple_factory()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.tuple_factory) - return a result row as a tuple
-- [`cassandra.query.named_tuple_factory()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.named_tuple_factory) - return a result row as a named tuple
-- [`cassandra.query.dict_factory()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.dict_factory) - return a result row as a dict
-- [`cassandra.query.ordered_dict_factory()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.ordered_dict_factory) - return a result row as an OrderedDict
+- [`cassandra.query.tuple_factory()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.tuple_factory) - return a result row as a tuple
+- [`cassandra.query.named_tuple_factory()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.named_tuple_factory) - return a result row as a named tuple
+- [`cassandra.query.dict_factory()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.dict_factory) - return a result row as a dict
+- [`cassandra.query.ordered_dict_factory()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.ordered_dict_factory) - return a result row as an OrderedDict
 
 #### speculative_execution_policy *= None*
 
-An instance of [`policies.SpeculativeExecutionPolicy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.SpeculativeExecutionPolicy)
+An instance of [`policies.SpeculativeExecutionPolicy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/policies.md#cassandra.policies.SpeculativeExecutionPolicy)
 
 Defaults to `NoSpeculativeExecutionPolicy` if not specified
 
 #### continuous_paging_options *= None*
 
 *Note:* This feature is implemented to facilitate server integration testing. It is not intended for general use in the Python driver.
-See [`Statement.fetch_size`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement.fetch_size) or [`Session.default_fetch_size`](#cassandra.cluster.Session.default_fetch_size) for configuring normal paging.
+See [`Statement.fetch_size`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement.fetch_size) or [`Session.default_fetch_size`](#cassandra.cluster.Session.default_fetch_size) for configuring normal paging.
 
 When set, requests will use DSE’s continuous paging, which streams multiple pages without
 intermediate requests.
@@ -765,7 +765,7 @@ Use this as the key in `Cluster(execution_profiles)` to override the default pro
 Key for the default graph execution profile, used when no other profile is selected in
 `Session.execute_graph(execution_profile)`.
 
-Use this as the key in [Cluster(execution_profiles)](https://python-driver.docs.scylladb.com/stable/execution-profiles.md)
+Use this as the key in [Cluster(execution_profiles)](https://python-driver.docs.scylladb.com/3.29.13-scylla/execution-profiles.md)
 to override the default graph profile.
 
 ### cassandra.cluster.EXEC_PROFILE_GRAPH_SYSTEM_DEFAULT
@@ -819,7 +819,7 @@ Added in version 2.0.0.
 *Deprecated:* use execution profiles instead
 The default `ConsistencyLevel` for operations executed through
 this session.  This default may be overridden by setting the
-[`consistency_level`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement.consistency_level) on individual statements.
+[`consistency_level`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement.consistency_level) on individual statements.
 
 #### Versionadded
 Added in version 1.2.0.
@@ -831,7 +831,7 @@ Changed in version 3.0.0: default changed from ONE to LOCAL_ONE
 
 The default `ConsistencyLevel` for serial phase of  conditional updates executed through
 this session.  This default may be overridden by setting the
-[`serial_consistency_level`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement.serial_consistency_level) on individual statements.
+[`serial_consistency_level`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement.serial_consistency_level) on individual statements.
 
 Only valid for `protocol_version >= 2`.
 
@@ -841,17 +841,17 @@ The format to return row results in.  By default, each
 returned row will be a named tuple.  You can alternatively
 use any of the following:
 
-- [`cassandra.query.tuple_factory()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.tuple_factory) - return a result row as a tuple
-- [`cassandra.query.named_tuple_factory()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.named_tuple_factory) - return a result row as a named tuple
-- [`cassandra.query.dict_factory()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.dict_factory) - return a result row as a dict
-- [`cassandra.query.ordered_dict_factory()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.ordered_dict_factory) - return a result row as an OrderedDict
+- [`cassandra.query.tuple_factory()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.tuple_factory) - return a result row as a tuple
+- [`cassandra.query.named_tuple_factory()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.named_tuple_factory) - return a result row as a named tuple
+- [`cassandra.query.dict_factory()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.dict_factory) - return a result row as a dict
+- [`cassandra.query.ordered_dict_factory()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.ordered_dict_factory) - return a result row as an OrderedDict
 
 #### default_fetch_size *= 5000*
 
 By default, this many rows will be fetched at a time. Setting
 this to `None` will disable automatic paging for large query
 results.  The fetch size can be also specified per-query through
-[`Statement.fetch_size`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement.fetch_size).
+[`Statement.fetch_size`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement.fetch_size).
 
 This only takes effect when protocol version 2 or higher is used.
 See [`Cluster.protocol_version`](#cassandra.cluster.Cluster.protocol_version) for details.
@@ -874,7 +874,7 @@ Added in version 2.1.0.
 When [`use_client_timestamp`](#cassandra.cluster.Session.use_client_timestamp) is set, sessions call this object and use
 the result as the timestamp.  (Note that timestamps specified within a CQL
 query will override this timestamp.)  By default, a new
-[`MonotonicTimestampGenerator`](https://python-driver.docs.scylladb.com/stable/api/cassandra/timestamps.md#cassandra.timestamps.MonotonicTimestampGenerator) is created for
+[`MonotonicTimestampGenerator`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/timestamps.md#cassandra.timestamps.MonotonicTimestampGenerator) is created for
 each [`Cluster`](#cassandra.cluster.Cluster) instance.
 
 Applications can set this value for custom timestamp behavior.  For
@@ -891,7 +891,7 @@ Added in version 3.8.0.
 
 #### encoder *= None*
 
-A [`Encoder`](https://python-driver.docs.scylladb.com/stable/api/cassandra/encoder.md#cassandra.encoder.Encoder) instance that will be used when
+A [`Encoder`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/encoder.md#cassandra.encoder.Encoder) instance that will be used when
 formatting query parameters for non-prepared statements.  This is not used
 for prepared statements (because prepared statements give the driver more
 information about what CQL types are expected, allowing it to accept a
@@ -899,7 +899,7 @@ wider range of python types).
 
 The encoder uses a mapping from python types to encoder methods (for
 specific CQL types).  This mapping can be be modified by users as they see
-fit.  Methods of [`Encoder`](https://python-driver.docs.scylladb.com/stable/api/cassandra/encoder.md#cassandra.encoder.Encoder) should be used for mapping
+fit.  Methods of [`Encoder`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/encoder.md#cassandra.encoder.Encoder) should be used for mapping
 values if possible, because they take precautions to avoid injections and
 properly sanitize data.
 
@@ -925,7 +925,7 @@ message or type ser/des.
 
 The default pure python implementation is `cassandra.protocol.ProtocolHandler`.
 
-When compiled with Cython, there are also built-in faster alternatives. See [Faster Deserialization](https://python-driver.docs.scylladb.com/stable/api/cassandra/protocol.md#faster-deser)
+When compiled with Cython, there are also built-in faster alternatives. See [Faster Deserialization](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/protocol.md#faster-deser)
 
 #### execute(statement[, parameters][, timeout][, trace][, custom_payload][, paging_state][, host][, execute_as])
 
@@ -934,7 +934,7 @@ Execute the given query and synchronously wait for the response.
 If an error is encountered while executing the query, an Exception
 will be raised.
 
-query may be a query string or an instance of [`cassandra.query.Statement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement).
+query may be a query string or an instance of [`cassandra.query.Statement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement).
 
 parameters may be a sequence or dict of parameters to bind.  If a
 sequence is used, `%s` should be used the placeholder for each
@@ -942,7 +942,7 @@ argument.  If a dict is used, `%(name)s` style placeholders must
 be used.
 
 timeout should specify a floating-point timeout (in seconds) after
-which an [`OperationTimedOut`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.OperationTimedOut) exception will be raised if the query
+which an [`OperationTimedOut`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.OperationTimedOut) exception will be raised if the query
 has not completed.  If not set, the timeout defaults to the request_timeout of the selected `execution_profile`.
 If set to `None`, there is no timeout. Please see [`ResponseFuture.result()`](#cassandra.cluster.ResponseFuture.result) for details on
 the scope and effect of this timeout.
@@ -950,7 +950,7 @@ the scope and effect of this timeout.
 If trace is set to `True`, the query will be sent with tracing enabled.
 The trace details can be obtained using the returned [`ResultSet`](#cassandra.cluster.ResultSet) object.
 
-custom_payload is a [Custom Payloads](https://python-driver.docs.scylladb.com/stable/api/cassandra/protocol.md#custom-payload) dict to be passed to the server.
+custom_payload is a [Custom Payloads](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/protocol.md#custom-payload) dict to be passed to the server.
 If query is a Statement with its own custom_payload. The message payload
 will be a union of the two, with the values specified here taking precedence.
 
@@ -960,7 +960,7 @@ for example
 
 paging_state is an optional paging state, reused from a previous [`ResultSet`](#cassandra.cluster.ResultSet).
 
-host is the [`cassandra.pool.Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) that should handle the
+host is the [`cassandra.pool.Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) that should handle the
 query.
 It is resolved by `host_id` against this cluster’s current metadata,
 so a cached Host from a previous Cluster or endpoint can be reused.
@@ -1149,7 +1149,7 @@ results at any time.
 
 #### prepare(statement)
 
-Prepares a query string, returning a [`PreparedStatement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.PreparedStatement)
+Prepares a query string, returning a [`PreparedStatement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.PreparedStatement)
 instance which can be used as follows:
 
 ```default
@@ -1193,7 +1193,7 @@ than the one originally specified on connection:
 Preparing the same query more than once will likely affect performance.
 
 custom_payload is a key value map to be passed along with the prepare
-message. See [Custom Payloads](https://python-driver.docs.scylladb.com/stable/api/cassandra/protocol.md#custom-payload).
+message. See [Custom Payloads](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/protocol.md#custom-payload).
 
 #### shutdown()
 
@@ -1206,7 +1206,7 @@ Set the default keyspace for all queries made through this Session.
 This operation blocks until complete.
 
 On the control-connection fallback path, raises
-[`InvalidRequest`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.InvalidRequest) if another Session is using the shared
+[`InvalidRequest`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.InvalidRequest) if another Session is using the shared
 connection or another keyspace change is in progress.
 
 #### wait_for_schema_agreement(wait_time: float | None = None, scope: SchemaAgreementScope = SchemaAgreementScope.CLUSTER) → bool
@@ -1299,7 +1299,7 @@ There are two ways for results to be delivered:
 
 #### query *= None*
 
-The [`Statement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement) instance that is being executed through this
+The [`Statement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement) instance that is being executed through this
 [`ResponseFuture`](#cassandra.cluster.ResponseFuture).
 
 #### result()
@@ -1310,9 +1310,9 @@ yet, this method will block until it is set, or the timeout
 set for the request expires.
 
 Timeout is specified in the Session request execution functions.
-If the timeout is exceeded, an [`cassandra.OperationTimedOut`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.OperationTimedOut) will be raised.
+If the timeout is exceeded, an [`cassandra.OperationTimedOut`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.OperationTimedOut) will be raised.
 This is a client-side timeout. For more information
-about server-side coordinator timeouts, see [`policies.RetryPolicy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.RetryPolicy).
+about server-side coordinator timeouts, see [`policies.RetryPolicy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/policies.md#cassandra.policies.RetryPolicy).
 
 Example usage:
 
@@ -1335,10 +1335,10 @@ not enabled.
 
 Note that this may raise an exception if there are problems retrieving the trace
 details from Cassandra. If the trace is not available after max_wait,
-[`cassandra.query.TraceUnavailable`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.TraceUnavailable) will be raised.
+[`cassandra.query.TraceUnavailable`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.TraceUnavailable) will be raised.
 
 If the ResponseFuture is not done (async execution) and you try to retrieve the trace,
-[`cassandra.query.TraceUnavailable`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.TraceUnavailable) will be raised.
+[`cassandra.query.TraceUnavailable`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.TraceUnavailable) will be raised.
 
 query_cl is the consistency level used to poll the trace tables.
 
@@ -1359,7 +1359,7 @@ Ensure the future is complete before trying to access this property
 Otherwise, it may throw if the response has not been received.
 
 * **Returns:**
-  [Custom Payloads](https://python-driver.docs.scylladb.com/stable/api/cassandra/protocol.md#custom-payload).
+  [Custom Payloads](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/protocol.md#custom-payload).
 
 #### is_schema_agreed *= True*
 
@@ -1533,7 +1533,7 @@ See [`ResponseFuture.get_all_query_traces()`](#cassandra.cluster.ResponseFuture.
 For LWT results, returns whether the transaction was applied.
 
 Result is indeterminate if called on a result that was not an LWT request or on
-a [`query.BatchStatement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.BatchStatement) containing LWT. In the latter case either all the batch
+a [`query.BatchStatement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.BatchStatement) containing LWT. In the latter case either all the batch
 succeeds or fails.
 
 Only valid when one of the internal row factories is in use.
@@ -1562,7 +1562,7 @@ busy, defunct, closed, or resulted in errors when used.
 #### errors *= None*
 
 A map from hosts or connection-candidate labels to the exceptions that
-prevented their use. Keys may be [`cassandra.pool.Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) objects,
+prevented their use. Keys may be [`cassandra.pool.Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) objects,
 endpoint strings, or host-ID labels for unresolved policy candidates.
 If all initial pools fail with control fallback disabled, it is instead
 a list of the host addresses that could not be connected.

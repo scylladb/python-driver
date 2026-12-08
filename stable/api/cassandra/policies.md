@@ -800,7 +800,9 @@ retry_num counts how many times the operation has been retried, so
 the first time this method is called, retry_num will be 0.
 
 By default, operations will be retried at most once, and only if
-a sufficient number of replicas responded (with data digests).
+a sufficient number of replicas responded (with data digests). The retry
+keeps the effective outgoing consistency, even if the server reports a
+different consistency in the timeout response.
 
 #### on_write_timeout(query, consistency, write_type, required_responses, received_responses, retry_num)
 
@@ -825,7 +827,9 @@ the first time this method is called, retry_num will be 0.
 
 By default, failed write operations will be retried at most once, and
 will only be retried if the write_type was
-[`BATCH_LOG`](#cassandra.policies.WriteType.BATCH_LOG).
+[`BATCH_LOG`](#cassandra.policies.WriteType.BATCH_LOG) and query is marked
+[`is_idempotent`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement.is_idempotent). The retry keeps the effective outgoing
+consistency. Other write timeouts are not retried.
 
 #### on_unavailable(query, consistency, required_replicas, alive_replicas, retry_num)
 
@@ -870,8 +874,21 @@ error the instance of the exception.
 retry_num counts how many times the operation has been retried, so
 the first time this method is called, retry_num will be 0.
 
-By default, it triggers a retry on the next host in the query plan
-with the same consistency level.
+By default, server errors and connection failures (including a failed
+push that may have queued request bytes) are retried on the next host
+only when query is marked [`is_idempotent`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement.is_idempotent). Their
+outcome can be unknown. Internal PREPARE requests use query=None
+and remain retryable because preparing does not execute the statement.
+Client-side [`OperationTimedOut`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.OperationTimedOut) deadlines are terminal.
+
+Bootstrapping responses retain their next-host retry behavior because the
+node rejects application queries before execution. Overloaded responses
+require an idempotent statement: the error alone does not establish
+nonexecution on all server versions, notably for counters and LWTs.
+Custom policies can explicitly select different retry behavior,
+including for unmarked statements. Subclasses delegating to this method
+inherit its idempotency requirement. A retry keeps the effective
+outgoing consistency level.
 
 ### *class* cassandra.policies.FallthroughRetryPolicy
 
@@ -901,7 +918,9 @@ retry_num counts how many times the operation has been retried, so
 the first time this method is called, retry_num will be 0.
 
 By default, operations will be retried at most once, and only if
-a sufficient number of replicas responded (with data digests).
+a sufficient number of replicas responded (with data digests). The retry
+keeps the effective outgoing consistency, even if the server reports a
+different consistency in the timeout response.
 
 #### on_write_timeout(\*args, \*\*kwargs)
 
@@ -926,7 +945,9 @@ the first time this method is called, retry_num will be 0.
 
 By default, failed write operations will be retried at most once, and
 will only be retried if the write_type was
-[`BATCH_LOG`](#cassandra.policies.WriteType.BATCH_LOG).
+[`BATCH_LOG`](#cassandra.policies.WriteType.BATCH_LOG) and query is marked
+[`is_idempotent`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement.is_idempotent). The retry keeps the effective outgoing
+consistency. Other write timeouts are not retried.
 
 #### on_unavailable(\*args, \*\*kwargs)
 
@@ -971,8 +992,21 @@ error the instance of the exception.
 retry_num counts how many times the operation has been retried, so
 the first time this method is called, retry_num will be 0.
 
-By default, it triggers a retry on the next host in the query plan
-with the same consistency level.
+By default, server errors and connection failures (including a failed
+push that may have queued request bytes) are retried on the next host
+only when query is marked [`is_idempotent`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement.is_idempotent). Their
+outcome can be unknown. Internal PREPARE requests use query=None
+and remain retryable because preparing does not execute the statement.
+Client-side [`OperationTimedOut`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.OperationTimedOut) deadlines are terminal.
+
+Bootstrapping responses retain their next-host retry behavior because the
+node rejects application queries before execution. Overloaded responses
+require an idempotent statement: the error alone does not establish
+nonexecution on all server versions, notably for counters and LWTs.
+Custom policies can explicitly select different retry behavior,
+including for unmarked statements. Subclasses delegating to this method
+inherit its idempotency requirement. A retry keeps the effective
+outgoing consistency level.
 
 ### *class* cassandra.policies.DowngradingConsistencyRetryPolicy(\*args, \*\*kwargs)
 
@@ -991,8 +1025,10 @@ are ok with that. It is also recommended to subclass this class so
 that queries that required a consistency level downgrade can be
 recorded (so that repairs can be made later, etc.).
 
-This policy implements the same retries as [`RetryPolicy`](#cassandra.policies.RetryPolicy),
-but on top of that, it also retries in the following cases:
+This policy inherits request-error handling from [`RetryPolicy`](#cassandra.policies.RetryPolicy),
+including its idempotency checks. Its timeout handlers retain their legacy
+behavior: batch-log timeouts can retry unmarked statements, and retries can
+use the consistency reported by the server. It also handles these cases:
 
 * On a read timeout: if the number of replicas that responded is
   greater than one but lower than is required by the requested
@@ -1046,7 +1082,9 @@ retry_num counts how many times the operation has been retried, so
 the first time this method is called, retry_num will be 0.
 
 By default, operations will be retried at most once, and only if
-a sufficient number of replicas responded (with data digests).
+a sufficient number of replicas responded (with data digests). The retry
+keeps the effective outgoing consistency, even if the server reports a
+different consistency in the timeout response.
 
 #### on_write_timeout(query, consistency, write_type, required_responses, received_responses, retry_num)
 
@@ -1071,7 +1109,9 @@ the first time this method is called, retry_num will be 0.
 
 By default, failed write operations will be retried at most once, and
 will only be retried if the write_type was
-[`BATCH_LOG`](#cassandra.policies.WriteType.BATCH_LOG).
+[`BATCH_LOG`](#cassandra.policies.WriteType.BATCH_LOG) and query is marked
+[`is_idempotent`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement.is_idempotent). The retry keeps the effective outgoing
+consistency. Other write timeouts are not retried.
 
 #### on_unavailable(query, consistency, required_replicas, alive_replicas, retry_num)
 

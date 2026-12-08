@@ -47,13 +47,13 @@ Sets the name of the default connection used by this model.
 
 #### \_\_default_ttl_\_ *= None*
 
-Will be deprecated in release 4.0. You can set the default ttl by configuring the table `__options__`. See [Default TTL and Per Query TTL](https://python-driver.docs.scylladb.com/stable/cqlengine/queryset.md#ttl-change) for more details.
+Will be deprecated in release 4.0. You can set the default ttl by configuring the table `__options__`. See [Default TTL and Per Query TTL](https://python-driver.docs.scylladb.com/3.29.13-scylla/cqlengine/queryset.md#ttl-change) for more details.
 
 #### \_\_discriminator_value_\_ *= None*
 
 *Optional* Specifies a value for the discriminator column when using model inheritance.
 
-See [Model Inheritance](https://python-driver.docs.scylladb.com/stable/cqlengine/models.md#model-inheritance) for usage examples.
+See [Model Inheritance](https://python-driver.docs.scylladb.com/3.29.13-scylla/cqlengine/models.md#model-inheritance) for usage examples.
 
 Each table can have its own set of configuration options, including compaction. Unspecified, these default to sensible values in
 the server. To override defaults, set options using the model `__options__` attribute, which allows options specified a dict.
@@ -114,7 +114,7 @@ Check the existence of an object before insertion. The existence of an
 object is determined by its primary key(s). And please note using this flag
 would incur performance cost.
 
-If the insertion isn’t applied, a [`LWTException`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cqlengine/query.md#cassandra.cqlengine.query.LWTException) is raised.
+If the insertion isn’t applied, a [`LWTException`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cqlengine/query.md#cassandra.cqlengine.query.LWTException) is raised.
 
 ```python
 try:
@@ -132,7 +132,7 @@ Check the existence of an object before an update or delete. The existence of an
 object is determined by its primary key(s). And please note using this flag
 would incur performance cost.
 
-If the update or delete isn’t applied, a [`LWTException`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cqlengine/query.md#cassandra.cqlengine.query.LWTException) is raised.
+If the update or delete isn’t applied, a [`LWTException`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cqlengine/query.md#cassandra.cqlengine.query.LWTException) is raised.
 
 ```python
 try:
@@ -164,7 +164,7 @@ performed. Model validation is performed normally. Setting a value to None is
 equivalent to running a CQL DELETE on that column.
 
 It is possible to do a blind update, that is, to update a field without having first selected the object out of the database.
-See [Blind Updates](https://python-driver.docs.scylladb.com/stable/api/cassandra/cqlengine/query.md#blind-updates)
+See [Blind Updates](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cqlengine/query.md#blind-updates)
 
 #### iff(\*\*values)
 
@@ -172,7 +172,7 @@ Checks to ensure that the values specified are correct on the Cassandra cluster.
 Simply specify the column(s) and the expected value(s).  As with if_not_exists,
 this incurs a performance cost.
 
-If the insertion isn’t applied, a [`LWTException`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cqlengine/query.md#cassandra.cqlengine.query.LWTException) is raised.
+If the insertion isn’t applied, a [`LWTException`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cqlengine/query.md#cassandra.cqlengine.query.LWTException) is raised.
 
 ```python
 t = TestTransactionModel(text='some text', count=5)
@@ -209,7 +209,7 @@ Deletes the object from the database
 
 Sets the batch object to run instance updates and inserts queries with.
 
-See [Batch Queries](https://python-driver.docs.scylladb.com/stable/cqlengine/batches.md) for usage examples
+See [Batch Queries](https://python-driver.docs.scylladb.com/3.29.13-scylla/cqlengine/batches.md) for usage examples
 
 #### timeout(timeout)
 

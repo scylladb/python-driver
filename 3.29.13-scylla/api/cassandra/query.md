@@ -85,7 +85,7 @@ A simple, un-prepared query.
 
 query_string should be a literal CQL statement with the exception
 of parameter placeholders that will be filled through the
-parameters argument of [`Session.execute()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session.execute).
+parameters argument of [`Session.execute()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session.execute).
 
 See [`Statement`](#cassandra.query.Statement) attributes for a description of the other parameters.
 
@@ -93,7 +93,7 @@ See [`Statement`](#cassandra.query.Statement) attributes for a description of th
 
 A statement that has been prepared against at least one Cassandra node.
 Instances of this class should not be created directly, but through
-[`Session.prepare()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session.prepare).
+[`Session.prepare()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session.prepare).
 
 A [`PreparedStatement`](#cassandra.query.PreparedStatement) should be prepared only once. Re-preparing a statement
 may affect performance (as the operation requires a network roundtrip).
@@ -185,7 +185,7 @@ Changed in version 3.0.0: method will not throw if extra keys are present in bou
 
 #### *property* routing_key
 
-The [`partition_key`](https://python-driver.docs.scylladb.com/stable/api/cassandra/metadata.md#cassandra.metadata.TableMetadata.partition_key) portion of the primary key,
+The [`partition_key`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/metadata.md#cassandra.metadata.TableMetadata.partition_key) portion of the primary key,
 which can be used to determine which nodes are replicas for the query.
 
 If the partition key is a composite, a list or tuple must be passed in.
@@ -196,27 +196,27 @@ components should be strings.
 
 An abstract class representing a single query. There are three subclasses:
 [`SimpleStatement`](#cassandra.query.SimpleStatement), [`BoundStatement`](#cassandra.query.BoundStatement), and [`BatchStatement`](#cassandra.query.BatchStatement).
-These can be passed to [`Session.execute()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session.execute).
+These can be passed to [`Session.execute()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session.execute).
 
 #### retry_policy *= None*
 
-An instance of a [`cassandra.policies.RetryPolicy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.RetryPolicy) or one of its
+An instance of a [`cassandra.policies.RetryPolicy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/policies.md#cassandra.policies.RetryPolicy) or one of its
 subclasses.  This controls when a query will be retried and how it
 will be retried.
 
 #### consistency_level *= None*
 
-The [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel) to be used for this operation.  Defaults
+The [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel) to be used for this operation.  Defaults
 to `None`, which means that the default consistency level for
 the Session this is executed in will be used.
 
 #### fetch_size *= <object object>*
 
 How many rows will be fetched at a time.  This overrides the default
-of [`Session.default_fetch_size`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session.default_fetch_size)
+of [`Session.default_fetch_size`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session.default_fetch_size)
 
 This only takes effect when protocol version 2 or higher is used.
-See [`Cluster.protocol_version`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster.protocol_version) for details.
+See [`Cluster.protocol_version`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster.protocol_version) for details.
 
 #### Versionadded
 Added in version 2.0.0.
@@ -224,7 +224,7 @@ Added in version 2.0.0.
 #### keyspace *= None*
 
 The string name of the keyspace this query acts on. This is used when
-[`TokenAwarePolicy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.TokenAwarePolicy) is configured in the profile load balancing policy.
+[`TokenAwarePolicy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/policies.md#cassandra.policies.TokenAwarePolicy) is configured in the profile load balancing policy.
 
 It is set implicitly on [`BoundStatement`](#cassandra.query.BoundStatement), and [`BatchStatement`](#cassandra.query.BatchStatement),
 but must be set explicitly on [`SimpleStatement`](#cassandra.query.SimpleStatement).
@@ -240,7 +240,7 @@ in the profile load balancing policy.
 
 #### custom_payload *= None*
 
-[Custom Payloads](https://python-driver.docs.scylladb.com/stable/api/cassandra/protocol.md#custom-payload) to be passed to the server.
+[Custom Payloads](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/protocol.md#custom-payload) to be passed to the server.
 
 These are only allowed when using protocol version 4 or higher.
 
@@ -253,7 +253,7 @@ Flag indicating whether this statement is safe to run multiple times in speculat
 
 #### *property* routing_key
 
-The [`partition_key`](https://python-driver.docs.scylladb.com/stable/api/cassandra/metadata.md#cassandra.metadata.TableMetadata.partition_key) portion of the primary key,
+The [`partition_key`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/metadata.md#cassandra.metadata.TableMetadata.partition_key) portion of the primary key,
 which can be used to determine which nodes are replicas for the query.
 
 If the partition key is a composite, a list or tuple must be passed in.
@@ -269,16 +269,16 @@ the serial phase (or “paxos” phase) while the normal
 [`consistency_level`](#cassandra.query.Statement.consistency_level) defines the consistency for the “learn” phase,
 i.e. what type of reads will be guaranteed to see the update right away.
 For example, if a conditional write has a [`consistency_level`](#cassandra.query.Statement.consistency_level) of
-[`QUORUM`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel.QUORUM) (and is successful), then a
-[`QUORUM`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel.QUORUM) read is guaranteed to see that write.
+[`QUORUM`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel.QUORUM) (and is successful), then a
+[`QUORUM`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel.QUORUM) read is guaranteed to see that write.
 But if the regular [`consistency_level`](#cassandra.query.Statement.consistency_level) of that write is
-[`ANY`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel.ANY), then only a read with a
-[`consistency_level`](#cassandra.query.Statement.consistency_level) of [`SERIAL`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel.SERIAL) is
+[`ANY`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel.ANY), then only a read with a
+[`consistency_level`](#cassandra.query.Statement.consistency_level) of [`SERIAL`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel.SERIAL) is
 guaranteed to see it (even a read with consistency
-[`ALL`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel.ALL) is not guaranteed to be enough).
+[`ALL`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel.ALL) is not guaranteed to be enough).
 
-The serial consistency can only be one of [`SERIAL`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel.SERIAL)
-or [`LOCAL_SERIAL`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel.LOCAL_SERIAL). While `SERIAL` guarantees full
+The serial consistency can only be one of [`SERIAL`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel.SERIAL)
+or [`LOCAL_SERIAL`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel.LOCAL_SERIAL). While `SERIAL` guarantees full
 linearizability (with other `SERIAL` updates), `LOCAL_SERIAL` only
 guarantees it in the local data center.
 
@@ -287,9 +287,9 @@ conditional update. Serial reads should use the regular
 [`consistency_level`](#cassandra.query.Statement.consistency_level).
 
 Serial consistency levels may only be used against Cassandra 2.0+
-and the [`protocol_version`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster.protocol_version) must be set to 2 or higher.
+and the [`protocol_version`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster.protocol_version) must be set to 2 or higher.
 
-See [Lightweight Transactions (Compare-and-set)](https://python-driver.docs.scylladb.com/stable/lwt.md) for a discussion on how to work with results returned from
+See [Lightweight Transactions (Compare-and-set)](https://python-driver.docs.scylladb.com/3.29.13-scylla/lwt.md) for a discussion on how to work with results returned from
 conditional statements.
 
 #### Versionadded
@@ -319,13 +319,13 @@ Added in version 2.0.0.
 batch_type specifies The [`BatchType`](#cassandra.query.BatchType) for the batch operation.
 Defaults to [`BatchType.LOGGED`](#cassandra.query.BatchType.LOGGED).
 
-retry_policy should be a [`RetryPolicy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.RetryPolicy) instance for
+retry_policy should be a [`RetryPolicy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/policies.md#cassandra.policies.RetryPolicy) instance for
 controlling retries on the operation.
 
-consistency_level should be a [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel) value
+consistency_level should be a [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel) value
 to be used for all operations in the batch.
 
-custom_payload is a [Custom Payloads](https://python-driver.docs.scylladb.com/stable/api/cassandra/protocol.md#custom-payload) passed to the server.
+custom_payload is a [Custom Payloads](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/protocol.md#custom-payload) passed to the server.
 Note: as Statement objects are added to the batch, this map is
 updated with any values found in their custom payloads. These are
 only allowed when using protocol version 4 or higher.
@@ -415,7 +415,7 @@ Batches of counter operations.
 
 A wrapper class that is used to specify that a sequence of values should
 be treated as a CQL list of values instead of a single column collection when used
-as part of the parameters argument for [`Session.execute()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session.execute).
+as part of the parameters argument for [`Session.execute()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session.execute).
 
 This is typically needed when supplying a list of keys to select.
 For example:
@@ -428,7 +428,7 @@ For example:
 
 A wrapper class that is used to specify that a sequence of values should
 be treated as a CQL list of values instead of a single column collection when used
-as part of the parameters argument for [`Session.execute()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session.execute).
+as part of the parameters argument for [`Session.execute()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session.execute).
 
 This is typically needed when supplying a list of keys to select.
 For example:

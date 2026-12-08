@@ -46,7 +46,7 @@ The socket family of the endpoint.
 
 A hashable value identifying the TLS peer this endpoint connects to,
 used to look up cached TLS sessions (see
-[`SSLSessionCache`](https://python-driver.docs.scylladb.com/stable/api/cassandra/ssl-session-cache.md#cassandra.ssl_session_cache.SSLSessionCache)).  Two endpoints
+[`SSLSessionCache`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/ssl-session-cache.md#cassandra.ssl_session_cache.SSLSessionCache)).  Two endpoints
 may share a key only if a
 TLS session established with one is valid for the other.
 

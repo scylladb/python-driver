@@ -13,7 +13,7 @@ its reachable proxy address and port.
 Each private connection is selected by a connection ID. A managed platform
 may supply this value; for a self-managed connection, choose a stable ID. The
 same value must be present in both the driver’s
-[`ClientRouteProxy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/client-routes.md#cassandra.client_routes.ClientRouteProxy) and the corresponding
+[`ClientRouteProxy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/client-routes.md#cassandra.client_routes.ClientRouteProxy) and the corresponding
 `system.client_routes` rows. For every cluster node, the table associates
 that connection ID and the node’s host ID with a proxy address and ports.
 
@@ -55,8 +55,8 @@ The contact-point port is the discovery port supplied for the private
 connection. It does not replace the node-specific `port` or `tls_port`
 values stored in the route table.
 
-Configure authentication as described in [Security](https://python-driver.docs.scylladb.com/stable/security.md). A
-[`PlainTextAuthProvider`](https://python-driver.docs.scylladb.com/stable/api/cassandra/auth.md#cassandra.auth.PlainTextAuthProvider) sends credentials without
+Configure authentication as described in [Security](https://python-driver.docs.scylladb.com/3.29.13-scylla/security.md). A
+[`PlainTextAuthProvider`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/auth.md#cassandra.auth.PlainTextAuthProvider) sends credentials without
 encryption unless TLS is enabled; see the TLS configuration below before using
 it across an untrusted network.
 
@@ -180,7 +180,7 @@ route row is invalid, the control-connection attempt fails with an
 `All N route rows failed validation` error.
 Certificate-chain validation can remain enabled, but hostname verification is
 not currently compatible with proxy addresses. Set
-`SSLContext.check_hostname` to `False`; [`Cluster`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster)
+`SSLContext.check_hostname` to `False`; [`Cluster`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster)
 rejects a Client Routes configuration when it is `True`.
 
 In ScyllaDB Cloud, a node certificate may contain only that node’s broadcast
@@ -256,4 +256,4 @@ and an `address_translator` is not applied to Client Routes endpoints. Use
 `connection_addr_override` when a configured connection ID needs a different
 address.
 
-See [cassandra.client_routes](https://python-driver.docs.scylladb.com/stable/api/cassandra/client-routes.md) for the configuration API.
+See [cassandra.client_routes](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/client-routes.md) for the configuration API.

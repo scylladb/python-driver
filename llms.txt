@@ -1,6 +1,6 @@
 # Scylla Python Driver
 
-> Scylla Python Driver 3.29.13 documentation
+> Scylla Python Driver 3.29.14 documentation
 
 
 ScyllaDB 2021 and © DataStax 2013-2017
@@ -9,7 +9,7 @@ ScyllaDB 2021 and © DataStax 2013-2017
 
 - [Python Driver for Scylla and Apache Cassandra®](https://python-driver.docs.scylladb.com/stable/index.md): A Python client driver for [Scylla](https://docs.scylladb.com).
 - [API Documentation](https://python-driver.docs.scylladb.com/stable/api/index.md): * [cassandra](https://python-driver.docs.scylladb.com/stable/api/cassandra.md)
-- [CHANGELOG](https://python-driver.docs.scylladb.com/stable/CHANGELOG.md): Nov 2, 2026
+- [CHANGELOG](https://python-driver.docs.scylladb.com/stable/CHANGELOG.md): * Avoid deadlocks when setting the keyspace on a new or replacement pool
 - [cassandra.io.asyncioreactor](https://python-driver.docs.scylladb.com/stable/api/cassandra/io/asyncioreactor.md): `asyncio` Event Loop
 - [cassandra.io.asyncorereactor](https://python-driver.docs.scylladb.com/stable/api/cassandra/io/asyncorereactor.md): `asyncore` Event Loop
 - [cassandra.auth](https://python-driver.docs.scylladb.com/stable/api/cassandra/auth.md): Authentication

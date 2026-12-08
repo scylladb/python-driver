@@ -8,12 +8,12 @@ Python driver are Authentication and SSL.
 ## Authentication
 
 Versions 2.0 and higher of the driver support a SASL-based
-authentication mechanism when [`protocol_version`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster.protocol_version)
+authentication mechanism when [`protocol_version`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster.protocol_version)
 is set to 2 or higher.  To use this authentication, set
-[`auth_provider`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster.auth_provider) to an instance of a subclass
-of [`AuthProvider`](https://python-driver.docs.scylladb.com/stable/api/cassandra/auth.md#cassandra.auth.AuthProvider).  When working
+[`auth_provider`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster.auth_provider) to an instance of a subclass
+of [`AuthProvider`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/auth.md#cassandra.auth.AuthProvider).  When working
 with Cassandra’s `PasswordAuthenticator`, you can use
-the [`PlainTextAuthProvider`](https://python-driver.docs.scylladb.com/stable/api/cassandra/auth.md#cassandra.auth.PlainTextAuthProvider) class.
+the [`PlainTextAuthProvider`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/auth.md#cassandra.auth.PlainTextAuthProvider) class.
 
 For example, suppose Cassandra is setup with its default
 ‘cassandra’ user with a password of ‘cassandra’:
@@ -29,10 +29,10 @@ cluster = Cluster(auth_provider=auth_provider, protocol_version=2)
 ### Custom Authenticators
 
 If you’re using something other than Cassandra’s `PasswordAuthenticator`,
-[`SaslAuthProvider`](https://python-driver.docs.scylladb.com/stable/api/cassandra/auth.md#cassandra.auth.SaslAuthProvider) is provided for generic SASL authentication mechanisms,
+[`SaslAuthProvider`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/auth.md#cassandra.auth.SaslAuthProvider) is provided for generic SASL authentication mechanisms,
 utilizing the `pure-sasl` package.
 If these do not suit your needs, you may need to create your own subclasses of
-[`AuthProvider`](https://python-driver.docs.scylladb.com/stable/api/cassandra/auth.md#cassandra.auth.AuthProvider) and [`Authenticator`](https://python-driver.docs.scylladb.com/stable/api/cassandra/auth.md#cassandra.auth.Authenticator).  You can use the Sasl classes
+[`AuthProvider`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/auth.md#cassandra.auth.AuthProvider) and [`Authenticator`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/auth.md#cassandra.auth.Authenticator).  You can use the Sasl classes
 as example implementations.
 
 ## SSL
@@ -45,8 +45,8 @@ These docs will include some examples for how to achieve common configurations,
 but the [ssl.SSLContext](https://docs.python.org/3/library/ssl.html#ssl.SSLContext) documentation
 gives a more complete description of what is possible.
 
-To enable SSL with version 3.17.0 and higher, you will need to set [`Cluster.ssl_context`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster.ssl_context) to a
-`ssl.SSLContext` instance to enable SSL. Optionally, you can also set [`Cluster.ssl_options`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster.ssl_options)
+To enable SSL with version 3.17.0 and higher, you will need to set [`Cluster.ssl_context`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster.ssl_context) to a
+`ssl.SSLContext` instance to enable SSL. Optionally, you can also set [`Cluster.ssl_options`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster.ssl_options)
 to a dict of options. These will be passed as kwargs to `ssl.SSLContext.wrap_socket()`
 when new sockets are created.
 
@@ -54,11 +54,11 @@ If you create your SSLContext using [ssl.create_default_context](https://docs.py
 be aware that SSLContext.check_hostname is set to True by default, so the hostname validation will be done
 by Python and not the driver. For this reason, we need to set the server_hostname at best effort, which is the
 resolved ip address. If this validation needs to be done against the FQDN, consider enabling it using the ssl_options
-as described in the following examples or implement your own [`EndPoint`](https://python-driver.docs.scylladb.com/stable/api/cassandra/connection.md#cassandra.connection.EndPoint) and
-[`EndPointFactory`](https://python-driver.docs.scylladb.com/stable/api/cassandra/connection.md#cassandra.connection.EndPointFactory).
+as described in the following examples or implement your own [`EndPoint`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/connection.md#cassandra.connection.EndPoint) and
+[`EndPointFactory`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/connection.md#cassandra.connection.EndPointFactory).
 
 For TLS through proxy endpoints discovered with Client Routes, see the
-[Client Routes TLS configuration](https://python-driver.docs.scylladb.com/stable/connectivity/client-routes.md#client-routes) before enabling hostname
+[Client Routes TLS configuration](https://python-driver.docs.scylladb.com/3.29.13-scylla/connectivity/client-routes.md#client-routes) before enabling hostname
 checking. ScyllaDB Cloud node certificates may identify the broadcast RPC IP
 rather than the proxy address.
 
@@ -71,7 +71,7 @@ keystore files with these instructions:
 
 A shard-aware driver opens one connection per shard to every node, and a full
 TLS handshake on each is the expensive part of that. Whenever
-[`Cluster.ssl_context`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster.ssl_context) is set, the driver caches the TLS session each
+[`Cluster.ssl_context`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster.ssl_context) is set, the driver caches the TLS session each
 connection establishes and offers it on the next one, so the connections that
 follow resume instead of handshaking in full. This is on by default and needs no
 configuration.
@@ -112,15 +112,15 @@ inside `loop.create_connection()`, leaving no point at which to restore a
 session, so resumption is unavailable there – worth knowing, because that is the
 default reactor on Python 3.12 and newer when the libev extension is not
 installed. It is unavailable too with the deprecated
-[`Cluster.ssl_options`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster.ssl_options)-only configuration below, since each of those
+[`Cluster.ssl_options`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster.ssl_options)-only configuration below, since each of those
 connections builds its own `SSLContext` and a session cannot be replayed onto a
 different one.
 
 Where resumption is unavailable, no cache is created and
-[`Cluster.ssl_session_cache`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster.ssl_session_cache) reads as `None`; asking for one anyway is
-reported when [`Cluster.connect()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster.connect) is called. To turn resumption off, or to
+[`Cluster.ssl_session_cache`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster.ssl_session_cache) reads as `None`; asking for one anyway is
+reported when [`Cluster.connect()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster.connect) is called. To turn resumption off, or to
 size the cache or share it between clusters, see
-[`Cluster.ssl_session_cache`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster.ssl_session_cache):
+[`Cluster.ssl_session_cache`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster.ssl_session_cache):
 
 ```python
 from cassandra.cluster import Cluster
@@ -307,7 +307,7 @@ for more details about `SSLContext` configuration.
 
 ### Versions 3.16.0 and lower
 
-To enable SSL you will need to set [`Cluster.ssl_options`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster.ssl_options) to a
+To enable SSL you will need to set [`Cluster.ssl_options`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster.ssl_options) to a
 dict of options.  These will be passed as kwargs to `ssl.wrap_socket()`
 when new sockets are created. Note that this use of ssl_options will be
 deprecated in the next major release.

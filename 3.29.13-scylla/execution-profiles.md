@@ -17,17 +17,17 @@ request execution.
 
 ## Mapping Legacy Parameters to Profiles
 
-Execution profiles can inherit from [`cluster.ExecutionProfile`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.ExecutionProfile), and currently provide the following options,
+Execution profiles can inherit from [`cluster.ExecutionProfile`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.ExecutionProfile), and currently provide the following options,
 previously input from the noted attributes:
 
-- load_balancing_policy - [`Cluster.load_balancing_policy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster.load_balancing_policy)
-- request_timeout - [`Session.default_timeout`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session.default_timeout), optional [`Session.execute()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session.execute) parameter
-- retry_policy - [`Cluster.default_retry_policy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster.default_retry_policy), optional [`Statement.retry_policy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement.retry_policy) attribute
-- consistency_level - [`Session.default_consistency_level`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session.default_consistency_level), optional [`Statement.consistency_level`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement.consistency_level) attribute
-- serial_consistency_level - [`Session.default_serial_consistency_level`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session.default_serial_consistency_level), optional [`Statement.serial_consistency_level`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement.serial_consistency_level) attribute
-- row_factory - [`Session.row_factory`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session.row_factory) attribute
+- load_balancing_policy - [`Cluster.load_balancing_policy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster.load_balancing_policy)
+- request_timeout - [`Session.default_timeout`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session.default_timeout), optional [`Session.execute()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session.execute) parameter
+- retry_policy - [`Cluster.default_retry_policy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster.default_retry_policy), optional [`Statement.retry_policy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement.retry_policy) attribute
+- consistency_level - [`Session.default_consistency_level`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session.default_consistency_level), optional [`Statement.consistency_level`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement.consistency_level) attribute
+- serial_consistency_level - [`Session.default_serial_consistency_level`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session.default_serial_consistency_level), optional [`Statement.serial_consistency_level`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement.serial_consistency_level) attribute
+- row_factory - [`Session.row_factory`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session.row_factory) attribute
 
-When using the new API, these parameters can be defined by instances of [`cluster.ExecutionProfile`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.ExecutionProfile).
+When using the new API, these parameters can be defined by instances of [`cluster.ExecutionProfile`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.ExecutionProfile).
 
 ## Using Execution Profiles
 
@@ -91,7 +91,7 @@ Row(rpc_address='127.0.0.1')
 ```
 
 Note that, even when custom profiles are injected, the default `TokenAwarePolicy(DCAwareRoundRobinPolicy())` is still
-present. To override the default, specify a policy with the [`EXEC_PROFILE_DEFAULT`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.EXEC_PROFILE_DEFAULT) key.
+present. To override the default, specify a policy with the [`EXEC_PROFILE_DEFAULT`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.EXEC_PROFILE_DEFAULT) key.
 
 ```python
 from cassandra.cluster import EXEC_PROFILE_DEFAULT
@@ -117,7 +117,7 @@ Row(rpc_address='127.0.0.1')
 Row(rpc_address='127.0.0.1')
 ```
 
-See [`Cluster.add_execution_profile()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster.add_execution_profile) for details and optional parameters.
+See [`Cluster.add_execution_profile()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster.add_execution_profile) for details and optional parameters.
 
 ### Passing a profile instance without mapping
 

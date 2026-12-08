@@ -240,4 +240,4 @@ the libev event loop by doing the following:
 
 ## (*Optional*) Configuring SSL
 
-See the [Security](https://python-driver.docs.scylladb.com/stable/security.md#security) section for details on configuring SSL.
+See the [Security](https://python-driver.docs.scylladb.com/3.29.13-scylla/security.md#security) section for details on configuring SSL.

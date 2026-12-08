@@ -35,7 +35,7 @@ challenge or indicating that the authentication is complete (successful or not).
 If a new challenge is issued, [`evaluate_challenge()`](#cassandra.auth.Authenticator.evaluate_challenge)
 will be called to produce a response that will be sent to the
 server. This challenge/response negotiation will continue until the server
-responds that authentication is successful (or an [`AuthenticationFailed`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.AuthenticationFailed)
+responds that authentication is successful (or an [`AuthenticationFailed`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.AuthenticationFailed)
 is raised).
 
 3) When the server indicates that authentication is successful,

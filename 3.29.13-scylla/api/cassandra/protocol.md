@@ -15,14 +15,14 @@ holding custom key/value pairs.
 By default these are ignored by the server. They can be useful for servers implementing
 a custom QueryHandler.
 
-See [`Session.execute()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session.execute), [`Session.execute_async()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session.execute_async), [`ResponseFuture.custom_payload`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.ResponseFuture.custom_payload).
+See [`Session.execute()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session.execute), [`Session.execute_async()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session.execute_async), [`ResponseFuture.custom_payload`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.ResponseFuture.custom_payload).
 
 ### *class* cassandra.protocol.\_ProtocolHandler
 
 \_ProtocolHander handles encoding and decoding messages.
 
 This class can be specialized to compose Handlers which implement alternative
-result decoding or type deserialization. Class definitions are passed to [`cassandra.cluster.Cluster`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster)
+result decoding or type deserialization. Class definitions are passed to [`cassandra.cluster.Cluster`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster)
 on initialization.
 
 Contracted class methods are [`_ProtocolHandler.encode_message()`](#cassandra.protocol._ProtocolHandler.encode_message) and [`_ProtocolHandler.decode_message()`](#cassandra.protocol._ProtocolHandler.decode_message).

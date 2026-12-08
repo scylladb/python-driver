@@ -1,6 +1,6 @@
 # Frequently Asked Questions
 
-See also [cqlengine FAQ](https://python-driver.docs.scylladb.com/stable/cqlengine/faq.md)
+See also [cqlengine FAQ](https://python-driver.docs.scylladb.com/3.29.13-scylla/cqlengine/faq.md)
 
 ## Why do connections or IO operations timeout in my WSGI application?
 
@@ -34,7 +34,7 @@ uWSGI provides a `postfork` hook you can use to create sessions and prepared sta
 
 ## How do I trace a request?
 
-Request tracing can be turned on for any request by setting `trace=True` in [`Session.execute_async()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session.execute_async). View the results by waiting on the future, then [`ResponseFuture.get_query_trace()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.ResponseFuture.get_query_trace).
+Request tracing can be turned on for any request by setting `trace=True` in [`Session.execute_async()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session.execute_async). View the results by waiting on the future, then [`ResponseFuture.get_query_trace()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.ResponseFuture.get_query_trace).
 Since tracing is done asynchronously to the request, this method polls until the trace is complete before querying data.
 
 ```python
@@ -74,9 +74,9 @@ With prepared statements, the replicas are obtained by `routing_key`, based on c
 
 ## How does the driver manage request retries?
 
-By default, retries are managed by the [`Cluster.default_retry_policy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster.default_retry_policy) set on the session Cluster. It can also
-be specialized per statement by setting [`Statement.retry_policy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement.retry_policy).
+By default, retries are managed by the [`Cluster.default_retry_policy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster.default_retry_policy) set on the session Cluster. It can also
+be specialized per statement by setting [`Statement.retry_policy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement.retry_policy).
 
 Retries are presently attempted on the same coordinator, but this may change in the future.
 
-Please see [`policies.RetryPolicy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.RetryPolicy) for further details.
+Please see [`policies.RetryPolicy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/policies.md#cassandra.policies.RetryPolicy) for further details.

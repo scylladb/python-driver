@@ -171,7 +171,15 @@ Binds a sequence of values for the prepared statement parameters
 and returns this instance.  Note that values *must* be:
 
 * a sequence, even if you are only binding one value, or
-* a dict that relates 1-to-1 between dict keys and columns
+* a dict that maps prepared marker names to values
+
+Bind anonymous `?` markers with a sequence, in marker order. The server
+supplies names for anonymous markers (for example, `IN(column)`), but
+those names can change between server versions. Dictionary keys are
+matched exactly against prepared metadata, so relying on synthesized
+names can fail during an upgrade. Use explicit `:name` markers when
+dictionary binding is needed. Dictionary lookup happens locally; values
+are always sent to the coordinator positionally.
 
 #### Versionchanged
 Changed in version 2.6.0: [`UNSET_VALUE`](#cassandra.query.UNSET_VALUE) was introduced. These can be bound as positional parameters
@@ -249,7 +257,10 @@ Added in version 2.6.0.
 
 #### is_idempotent *= False*
 
-Flag indicating whether this statement is safe to run multiple times in speculative execution.
+Flag indicating whether this statement is safe to run multiple times.
+Enables speculative execution and default-policy retries after uncertain
+server, overload, connection and failed-push errors, and batch-log timeouts.
+Explicit custom retry policies can make different decisions.
 
 #### *property* routing_key
 

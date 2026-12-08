@@ -25,7 +25,7 @@ from cassandra.cqlengine import management
 management.sync_type(address)
 ```
 
-Please see [User Defined Types](https://python-driver.docs.scylladb.com/stable/cqlengine/models.md#user-types) for a complete example and discussion.
+Please see [User Defined Types](https://python-driver.docs.scylladb.com/3.29.13-scylla/cqlengine/models.md#user-types) for a complete example and discussion.
 
 #### \_\_type_name_\_ *= None*
 

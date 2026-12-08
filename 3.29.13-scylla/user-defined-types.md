@@ -14,8 +14,8 @@ Version 2.1 of the Python driver adds support for user-defined types.
 ## Registering a UDT
 
 You can tell the Python driver to return columns of a specific UDT as
-instances of a class or a dict by registering them with your [`Cluster`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster)
-instance through [`Cluster.register_user_type()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster.register_user_type):
+instances of a class or a dict by registering them with your [`Cluster`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster)
+instance through [`Cluster.register_user_type()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster.register_user_type):
 
 ### Map a Class to a UDT
 
@@ -69,7 +69,7 @@ print(row.id, row.location['street'], row.location['zipcode'])
 ## Using UDTs Without Registering Them
 
 Although it is recommended to register your types with
-[`Cluster.register_user_type()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster.register_user_type), the driver gives you some options
+[`Cluster.register_user_type()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster.register_user_type), the driver gives you some options
 for working with unregistered UDTS.
 
 When you use prepared statements, the driver knows what data types to

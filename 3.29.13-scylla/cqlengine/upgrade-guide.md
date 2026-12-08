@@ -18,9 +18,9 @@ a warning when prepend is used. Subsequent versions will have this warning remov
 ### Date Column Type
 
 The Date column type in legacy cqlengine used a `timestamp` CQL type and truncated the time.
-Going forward, the [`Date`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cqlengine/columns.md#cassandra.cqlengine.columns.Date) type represents a `date` for Cassandra 2.2+
+Going forward, the [`Date`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cqlengine/columns.md#cassandra.cqlengine.columns.Date) type represents a `date` for Cassandra 2.2+
 ([PYTHON-245](https://datastax-oss.atlassian.net/browse/PYTHON-245)).
-Users of the legacy functionality should convert models to use [`DateTime`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cqlengine/columns.md#cassandra.cqlengine.columns.DateTime) (which
+Users of the legacy functionality should convert models to use [`DateTime`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cqlengine/columns.md#cassandra.cqlengine.columns.DateTime) (which
 uses `timestamp` internally), and use the build-in `datetime.date` for input values.
 
 ## Remove cqlengine
@@ -54,7 +54,7 @@ Legacy cqlengine defined a number of aliases at the package level, which became 
 when the package was integrated for a driver. These have been removed in favor of absolute
 imports, and referring to cannonical definitions. For example, `cqlengine.ONE` was an alias
 of `cassandra.ConsistencyLevel.ONE`. In the integrated package, only the
-[`cassandra.ConsistencyLevel`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel) remains.
+[`cassandra.ConsistencyLevel`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel) remains.
 
 Additionally, submodule aliases are removed from cqlengine in favor of absolute imports.
 
@@ -92,7 +92,7 @@ warnings. Future releases will remove these features in favor of the alternative
 ### Float/Double Overload
 
 Previously there was no `Double` column type. Doubles were modeled by specifying `Float(double_precision=True)`.
-This inititializer parameter is now deprecated. Applications should use [`Double`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cqlengine/columns.md#cassandra.cqlengine.columns.Double) for CQL `double`, and [`Float`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cqlengine/columns.md#cassandra.cqlengine.columns.Float)
+This inititializer parameter is now deprecated. Applications should use [`Double`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cqlengine/columns.md#cassandra.cqlengine.columns.Double) for CQL `double`, and [`Float`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cqlengine/columns.md#cassandra.cqlengine.columns.Float)
 for CQL `float`.
 
 ### Schema Management
@@ -100,18 +100,18 @@ for CQL `float`.
 `cassandra.cqlengine.management.create_keyspace` is deprecated. Instead, use the new replication-strategy-specific
 functions that accept explicit options for known strategies:
 
-- [`create_keyspace_simple()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cqlengine/management.md#cassandra.cqlengine.management.create_keyspace_simple)
-- [`create_keyspace_network_topology()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cqlengine/management.md#cassandra.cqlengine.management.create_keyspace_network_topology)
+- [`create_keyspace_simple()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cqlengine/management.md#cassandra.cqlengine.management.create_keyspace_simple)
+- [`create_keyspace_network_topology()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cqlengine/management.md#cassandra.cqlengine.management.create_keyspace_network_topology)
 
-`cassandra.cqlengine.management.delete_keyspace` is deprecated in favor of a new function, [`drop_keyspace()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cqlengine/management.md#cassandra.cqlengine.management.drop_keyspace). The
+`cassandra.cqlengine.management.delete_keyspace` is deprecated in favor of a new function, [`drop_keyspace()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cqlengine/management.md#cassandra.cqlengine.management.drop_keyspace). The
 intent is simply to make the function match the CQL verb it invokes.
 
 ### Model Inheritance
 
 The names for class attributes controlling model inheritance are changing. Changes are as follows:
 
-- Replace ‘polymorphic_key’ in the base class Column definition with [`discriminator_column`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cqlengine/columns.md#cassandra.cqlengine.columns.Column.discriminator_column)
-- Replace the ‘_\_polymorphic_key_\_’ class attribute the derived classes with [`__discriminator_value__`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cqlengine/models.md#cassandra.cqlengine.models.Model.__discriminator_value__)
+- Replace ‘polymorphic_key’ in the base class Column definition with [`discriminator_column`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cqlengine/columns.md#cassandra.cqlengine.columns.Column.discriminator_column)
+- Replace the ‘_\_polymorphic_key_\_’ class attribute the derived classes with [`__discriminator_value__`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cqlengine/models.md#cassandra.cqlengine.models.Model.__discriminator_value__)
 
 The functionality is unchanged – the intent here is to make the names and language around these attributes more precise.
 For now, the old names are just deprecated, and the mapper will emit warnings if they are used. The old names
@@ -155,4 +155,4 @@ class Dog(Pet):
 
 ### TimeUUID.from_datetime
 
-This function is deprecated in favor of the core utility function [`uuid_from_time()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/util.md#cassandra.util.uuid_from_time).
+This function is deprecated in favor of the core utility function [`uuid_from_time()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/util.md#cassandra.util.uuid_from_time).

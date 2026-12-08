@@ -51,7 +51,7 @@ the entire schema.  The string is formatted to be human readable.
 
 #### get_replicas(keyspace, key)
 
-Returns a list of [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) instances that are replicas for a given
+Returns a list of [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) instances that are replicas for a given
 partition key.
 
 #### add_or_return_host(host)
@@ -78,8 +78,8 @@ Validation finishes before either index changes.
 #### get_host(endpoint_or_address, port=None)
 
 Find a host in the metadata for a specific endpoint. If a string inet address and port are passed,
-iterate all hosts to match the [`broadcast_rpc_address`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host.broadcast_rpc_address) and
-[`broadcast_rpc_port`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host.broadcast_rpc_port) attributes.
+iterate all hosts to match the [`broadcast_rpc_address`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host.broadcast_rpc_address) and
+[`broadcast_rpc_port`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host.broadcast_rpc_port) attributes.
 
 #### get_host_by_host_id(host_id)
 
@@ -87,7 +87,7 @@ Same as get_host() but use host_id for lookup.
 
 #### all_hosts()
 
-Returns a list of all known [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) instances in the cluster.
+Returns a list of all known [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) instances in the cluster.
 
 ## Schemas
 
@@ -609,16 +609,16 @@ An ordered list of [`Token`](#cassandra.metadata.Token) instances in the ring.
 
 #### token_to_host_owner *= None*
 
-A map of [`Token`](#cassandra.metadata.Token) objects to the [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) that owns that token.
+A map of [`Token`](#cassandra.metadata.Token) objects to the [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) that owns that token.
 
 #### tokens_to_hosts_by_ks *= None*
 
 A map of keyspace names to a nested map of [`Token`](#cassandra.metadata.Token) objects to
-sets of [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) objects.
+sets of [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) objects.
 
 #### get_replicas(keyspace, token)
 
-Get  a set of [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) instances representing all of the
+Get  a set of [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) instances representing all of the
 replica nodes for a given [`Token`](#cassandra.metadata.Token).
 
 ### *class* cassandra.metadata.Token

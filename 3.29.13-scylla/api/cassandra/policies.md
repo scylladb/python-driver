@@ -66,20 +66,20 @@ down or up), the old collection should be replaced with a new one.
 
 #### distance(host)
 
-Returns a measure of how remote a [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) is in
+Returns a measure of how remote a [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) is in
 terms of the [`HostDistance`](#cassandra.policies.HostDistance) enums.
 
 #### populate(cluster, hosts)
 
 This method is called to initialize the load balancing
-policy with a set of [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) instances before its
+policy with a set of [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) instances before its
 first use.  The cluster parameter is an instance of
-[`Cluster`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster).
+[`Cluster`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster).
 
 #### make_query_plan(working_keyspace=None, query=None)
 
-Given a [`Statement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement) instance, return an iterable
-of [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) instances which should be queried in that
+Given a [`Statement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement) instance, return an iterable
+of [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) instances which should be queried in that
 order.  A generator may work well for custom implementations
 of this method.
 
@@ -94,7 +94,7 @@ Note that the query argument may be `None` when preparing
 statements.
 
 working_keyspace should be the string name of the current keyspace,
-as set through [`Session.set_keyspace()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session.set_keyspace) or with a `USE`
+as set through [`Session.set_keyspace()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session.set_keyspace) or with a `USE`
 statement.
 
 #### check_supported()
@@ -113,19 +113,19 @@ regardless of what datacenter the nodes may be in.
 #### populate(cluster, hosts)
 
 This method is called to initialize the load balancing
-policy with a set of [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) instances before its
+policy with a set of [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) instances before its
 first use.  The cluster parameter is an instance of
-[`Cluster`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster).
+[`Cluster`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster).
 
 #### distance(host)
 
-Returns a measure of how remote a [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) is in
+Returns a measure of how remote a [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) is in
 terms of the [`HostDistance`](#cassandra.policies.HostDistance) enums.
 
 #### make_query_plan(working_keyspace=None, query=None)
 
-Given a [`Statement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement) instance, return an iterable
-of [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) instances which should be queried in that
+Given a [`Statement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement) instance, return an iterable
+of [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) instances which should be queried in that
 order.  A generator may work well for custom implementations
 of this method.
 
@@ -140,7 +140,7 @@ Note that the query argument may be `None` when preparing
 statements.
 
 working_keyspace should be the string name of the current keyspace,
-as set through [`Session.set_keyspace()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session.set_keyspace) or with a `USE`
+as set through [`Session.set_keyspace()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session.set_keyspace) or with a `USE`
 statement.
 
 #### on_up(host)
@@ -173,7 +173,7 @@ datacenters as a last resort.
 The local_dc parameter should be the name of the datacenter
 (such as is reported by `nodetool ring`) that should
 be considered local. If not specified, the driver will choose
-a local_dc based on the first host among [`Cluster.contact_points`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster.contact_points)
+a local_dc based on the first host among [`Cluster.contact_points`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster.contact_points)
 having a valid DC. If relying on this mechanism, all specified
 contact points should be nodes in a single, local DC.
 
@@ -198,19 +198,19 @@ guessed.
 #### populate(cluster, hosts)
 
 This method is called to initialize the load balancing
-policy with a set of [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) instances before its
+policy with a set of [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) instances before its
 first use.  The cluster parameter is an instance of
-[`Cluster`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster).
+[`Cluster`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster).
 
 #### distance(host)
 
-Returns a measure of how remote a [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) is in
+Returns a measure of how remote a [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) is in
 terms of the [`HostDistance`](#cassandra.policies.HostDistance) enums.
 
 #### make_query_plan(working_keyspace=None, query=None)
 
-Given a [`Statement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement) instance, return an iterable
-of [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) instances which should be queried in that
+Given a [`Statement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement) instance, return an iterable
+of [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) instances which should be queried in that
 order.  A generator may work well for custom implementations
 of this method.
 
@@ -225,7 +225,7 @@ Note that the query argument may be `None` when preparing
 statements.
 
 working_keyspace should be the string name of the current keyspace,
-as set through [`Session.set_keyspace()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session.set_keyspace) or with a `USE`
+as set through [`Session.set_keyspace()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session.set_keyspace) or with a `USE`
 statement.
 
 #### on_up(host)
@@ -269,19 +269,19 @@ By default, all remote hosts are ignored.
 #### populate(cluster, hosts)
 
 This method is called to initialize the load balancing
-policy with a set of [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) instances before its
+policy with a set of [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) instances before its
 first use.  The cluster parameter is an instance of
-[`Cluster`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster).
+[`Cluster`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster).
 
 #### distance(host)
 
-Returns a measure of how remote a [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) is in
+Returns a measure of how remote a [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) is in
 terms of the [`HostDistance`](#cassandra.policies.HostDistance) enums.
 
 #### make_query_plan(working_keyspace=None, query=None)
 
-Given a [`Statement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement) instance, return an iterable
-of [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) instances which should be queried in that
+Given a [`Statement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement) instance, return an iterable
+of [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) instances which should be queried in that
 order.  A generator may work well for custom implementations
 of this method.
 
@@ -296,7 +296,7 @@ Note that the query argument may be `None` when preparing
 statements.
 
 working_keyspace should be the string name of the current keyspace,
-as set through [`Session.set_keyspace()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session.set_keyspace) or with a `USE`
+as set through [`Session.set_keyspace()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session.set_keyspace) or with a `USE`
 statement.
 
 #### on_up(host)
@@ -338,13 +338,13 @@ connections to.
 #### populate(cluster, hosts)
 
 This method is called to initialize the load balancing
-policy with a set of [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) instances before its
+policy with a set of [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) instances before its
 first use.  The cluster parameter is an instance of
-[`Cluster`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster).
+[`Cluster`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster).
 
 #### distance(host)
 
-Returns a measure of how remote a [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) is in
+Returns a measure of how remote a [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) is in
 terms of the [`HostDistance`](#cassandra.policies.HostDistance) enums.
 
 #### on_up(host)
@@ -363,13 +363,13 @@ a child policy.
 
 This alters the child policy’s behavior so that it first attempts to
 send queries to [`LOCAL`](#cassandra.policies.HostDistance.LOCAL) replicas (as determined
-by the child policy) based on the [`Statement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement)’s
-[`routing_key`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement.routing_key). If [`shuffle_replicas`](#cassandra.policies.TokenAwarePolicy.shuffle_replicas) is
+by the child policy) based on the [`Statement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement)’s
+[`routing_key`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement.routing_key). If [`shuffle_replicas`](#cassandra.policies.TokenAwarePolicy.shuffle_replicas) is
 truthy, these replicas will be yielded in a random order. Once those
 hosts are exhausted, the remaining hosts in the child policy’s query
 plan will be used in the order provided by the child policy.
 
-If no [`routing_key`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement.routing_key) is set on the query, the child
+If no [`routing_key`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement.routing_key) is set on the query, the child
 policy’s query plan will be used as is.
 
 For a table in a strongly-consistent ScyllaDB keyspace, one replica of each
@@ -386,9 +386,9 @@ Yield local replicas in a random order.
 #### populate(cluster, hosts)
 
 This method is called to initialize the load balancing
-policy with a set of [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) instances before its
+policy with a set of [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) instances before its
 first use.  The cluster parameter is an instance of
-[`Cluster`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster).
+[`Cluster`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster).
 
 #### check_supported()
 
@@ -399,13 +399,13 @@ which it should raise an exception.
 
 #### distance(\*args, \*\*kwargs)
 
-Returns a measure of how remote a [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) is in
+Returns a measure of how remote a [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) is in
 terms of the [`HostDistance`](#cassandra.policies.HostDistance) enums.
 
 #### make_query_plan(working_keyspace=None, query=None)
 
-Given a [`Statement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement) instance, return an iterable
-of [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) instances which should be queried in that
+Given a [`Statement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement) instance, return an iterable
+of [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) instances which should be queried in that
 order.  A generator may work well for custom implementations
 of this method.
 
@@ -420,7 +420,7 @@ Note that the query argument may be `None` when preparing
 statements.
 
 working_keyspace should be the string name of the current keyspace,
-as set through [`Session.set_keyspace()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session.set_keyspace) or with a `USE`
+as set through [`Session.set_keyspace()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session.set_keyspace) or with a `USE`
 statement.
 
 #### on_up(\*args, \*\*kwargs)
@@ -482,16 +482,16 @@ fallbacks, over a brute-force method like whitelisting or blacklisting.
 * **Parameters:**
   * **child_policy** – an instantiated [`LoadBalancingPolicy`](#cassandra.policies.LoadBalancingPolicy)
     that this one will defer to.
-  * **predicate** – a one-parameter function that takes a [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host).
-    If it returns a falsy value, the [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) will
+  * **predicate** – a one-parameter function that takes a [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host).
+    If it returns a falsy value, the [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) will
     be [`IGNORED`](#cassandra.policies.HostDistance.IGNORED) and not returned in query plans.
 
 <!-- we document these methods manually so we can specify a param to predicate -->
 
 #### predicate(host)
 
-A predicate, set on object initialization, that takes a [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host)
-and returns a value. If the value is falsy, the [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) is
+A predicate, set on object initialization, that takes a [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host)
+and returns a value. If the value is falsy, the [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) is
 [`IGNORED`](#cassandra.policies.HostDistance.IGNORED). If the value is truthy,
 [`HostFilterPolicy`](#cassandra.policies.HostFilterPolicy) defers to the child policy to determine the
 host’s distance.
@@ -527,14 +527,14 @@ If no host is set on the query, the child policy’s query plan will be used as 
 #### populate(cluster, hosts)
 
 This method is called to initialize the load balancing
-policy with a set of [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) instances before its
+policy with a set of [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) instances before its
 first use.  The cluster parameter is an instance of
-[`Cluster`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster).
+[`Cluster`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster).
 
 #### make_query_plan(working_keyspace=None, query=None)
 
-Given a [`Statement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement) instance, return an iterable
-of [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host) instances which should be queried in that
+Given a [`Statement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement) instance, return an iterable
+of [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host) instances which should be queried in that
 order.  A generator may work well for custom implementations
 of this method.
 
@@ -549,7 +549,7 @@ Note that the query argument may be `None` when preparing
 statements.
 
 working_keyspace should be the string name of the current keyspace,
-as set through [`Session.set_keyspace()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session.set_keyspace) or with a `USE`
+as set through [`Session.set_keyspace()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session.set_keyspace) or with a `USE`
 statement.
 
 ### *class* cassandra.policies.DSELoadBalancingPolicy(\*args, \*\*kwargs)
@@ -569,7 +569,7 @@ these addresses may not be reachable, or not preferred (public vs. private IPs i
 suboptimal routing, etc.). This interface allows for translating from server defined endpoints to
 preferred addresses for driver connections.
 
-*Note:* `contact_points` provided while creating the [`Cluster`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster) instance are not
+*Note:* `contact_points` provided while creating the [`Cluster`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster) instance are not
 translated using this mechanism – only addresses received from Cassandra nodes are.
 
 #### translate(addr)
@@ -602,7 +602,7 @@ based on the types of failures and the number of failures.
 
 If custom behavior is needed, this class may be subclassed.
 
-host is an instance of [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host).
+host is an instance of [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host).
 
 #### add_failure(connection_exc)
 
@@ -620,7 +620,7 @@ The default implementation of [`ConvictionPolicy`](#cassandra.policies.Convictio
 which simply marks a host as down after the first failure
 of any kind.
 
-host is an instance of [`Host`](https://python-driver.docs.scylladb.com/stable/api/cassandra/pool.md#cassandra.pool.Host).
+host is an instance of [`Host`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/pool.md#cassandra.pool.Host).
 
 #### add_failure(connection_exc)
 
@@ -748,10 +748,10 @@ level for a request. For further information see the method descriptions
 below.
 
 To specify a default retry policy, set the
-[`Cluster.default_retry_policy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster.default_retry_policy) attribute to an instance of this
+[`Cluster.default_retry_policy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster.default_retry_policy) attribute to an instance of this
 class or one of its subclasses.
 
-To specify a retry policy per query, set the [`Statement.retry_policy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement.retry_policy)
+To specify a retry policy per query, set the [`Statement.retry_policy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement.retry_policy)
 attribute to an instance of this class or one of its subclasses.
 
 If custom behavior is needed for retrying certain operations,
@@ -782,12 +782,12 @@ should be retried on another connection.
 This is called when a read operation times out from the coordinator’s
 perspective (i.e. a replica did not respond to the coordinator in time).
 It should return a tuple with two items: one of the class enums (such
-as [`RETRY`](#cassandra.policies.RetryPolicy.RETRY)) and a [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel) to retry the
+as [`RETRY`](#cassandra.policies.RetryPolicy.RETRY)) and a [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel) to retry the
 operation at or `None` to keep the same consistency level.
 
-query is the [`Statement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement) that timed out.
+query is the [`Statement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement) that timed out.
 
-consistency is the [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel) that the operation was
+consistency is the [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
 
 The required_responses and received_responses parameters describe
@@ -807,9 +807,9 @@ a sufficient number of replicas responded (with data digests).
 This is called when a write operation times out from the coordinator’s
 perspective (i.e. a replica did not respond to the coordinator in time).
 
-query is the [`Statement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement) that timed out.
+query is the [`Statement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement) that timed out.
 
-consistency is the [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel) that the operation was
+consistency is the [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
 
 write_type is one of the [`WriteType`](#cassandra.policies.WriteType) enums describing the
@@ -831,13 +831,13 @@ will only be retried if the write_type was
 
 This is called when the coordinator node determines that a read or
 write operation cannot be successful because the number of live
-replicas are too low to meet the requested [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel).
+replicas are too low to meet the requested [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel).
 This means that the read or write operation was never forwarded to
 any replicas.
 
-query is the [`Statement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement) that failed.
+query is the [`Statement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement) that failed.
 
-consistency is the [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel) that the operation was
+consistency is the [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
 
 required_replicas is the number of replicas that would have needed to
@@ -860,9 +860,9 @@ following situations:
 * On a connection error
 * On server errors: overloaded, isBootstrapping, serverError, etc.
 
-query is the [`Statement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement) that timed out.
+query is the [`Statement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement) that timed out.
 
-consistency is the [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel) that the operation was
+consistency is the [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
 
 error the instance of the exception.
@@ -883,12 +883,12 @@ the application.
 This is called when a read operation times out from the coordinator’s
 perspective (i.e. a replica did not respond to the coordinator in time).
 It should return a tuple with two items: one of the class enums (such
-as [`RETRY`](#cassandra.policies.RetryPolicy.RETRY)) and a [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel) to retry the
+as [`RETRY`](#cassandra.policies.RetryPolicy.RETRY)) and a [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel) to retry the
 operation at or `None` to keep the same consistency level.
 
-query is the [`Statement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement) that timed out.
+query is the [`Statement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement) that timed out.
 
-consistency is the [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel) that the operation was
+consistency is the [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
 
 The required_responses and received_responses parameters describe
@@ -908,9 +908,9 @@ a sufficient number of replicas responded (with data digests).
 This is called when a write operation times out from the coordinator’s
 perspective (i.e. a replica did not respond to the coordinator in time).
 
-query is the [`Statement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement) that timed out.
+query is the [`Statement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement) that timed out.
 
-consistency is the [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel) that the operation was
+consistency is the [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
 
 write_type is one of the [`WriteType`](#cassandra.policies.WriteType) enums describing the
@@ -932,13 +932,13 @@ will only be retried if the write_type was
 
 This is called when the coordinator node determines that a read or
 write operation cannot be successful because the number of live
-replicas are too low to meet the requested [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel).
+replicas are too low to meet the requested [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel).
 This means that the read or write operation was never forwarded to
 any replicas.
 
-query is the [`Statement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement) that failed.
+query is the [`Statement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement) that failed.
 
-consistency is the [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel) that the operation was
+consistency is the [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
 
 required_replicas is the number of replicas that would have needed to
@@ -961,9 +961,9 @@ following situations:
 * On a connection error
 * On server errors: overloaded, isBootstrapping, serverError, etc.
 
-query is the [`Statement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement) that timed out.
+query is the [`Statement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement) that timed out.
 
-consistency is the [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel) that the operation was
+consistency is the [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
 
 error the instance of the exception.
@@ -984,8 +984,8 @@ the one initially requested.
 **BEWARE**: This policy may retry queries using a lower consistency
 level than the one initially requested. By doing so, it may break
 consistency guarantees. In other words, if you use this retry policy,
-there are cases (documented below) where a read at [`QUORUM`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel.QUORUM)
-*may not* see a preceding write at [`QUORUM`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel.QUORUM). Do not use this
+there are cases (documented below) where a read at [`QUORUM`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel.QUORUM)
+*may not* see a preceding write at [`QUORUM`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel.QUORUM). Do not use this
 policy unless you have understood the cases where this can happen and
 are ok with that. It is also recommended to subclass this class so
 that queries that required a consistency level downgrade can be
@@ -1028,12 +1028,12 @@ than reading nothing, even if there is a risk of reading stale data.
 This is called when a read operation times out from the coordinator’s
 perspective (i.e. a replica did not respond to the coordinator in time).
 It should return a tuple with two items: one of the class enums (such
-as [`RETRY`](#cassandra.policies.RetryPolicy.RETRY)) and a [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel) to retry the
+as [`RETRY`](#cassandra.policies.RetryPolicy.RETRY)) and a [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel) to retry the
 operation at or `None` to keep the same consistency level.
 
-query is the [`Statement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement) that timed out.
+query is the [`Statement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement) that timed out.
 
-consistency is the [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel) that the operation was
+consistency is the [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
 
 The required_responses and received_responses parameters describe
@@ -1053,9 +1053,9 @@ a sufficient number of replicas responded (with data digests).
 This is called when a write operation times out from the coordinator’s
 perspective (i.e. a replica did not respond to the coordinator in time).
 
-query is the [`Statement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement) that timed out.
+query is the [`Statement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement) that timed out.
 
-consistency is the [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel) that the operation was
+consistency is the [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
 
 write_type is one of the [`WriteType`](#cassandra.policies.WriteType) enums describing the
@@ -1077,13 +1077,13 @@ will only be retried if the write_type was
 
 This is called when the coordinator node determines that a read or
 write operation cannot be successful because the number of live
-replicas are too low to meet the requested [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel).
+replicas are too low to meet the requested [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel).
 This means that the read or write operation was never forwarded to
 any replicas.
 
-query is the [`Statement`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement) that failed.
+query is the [`Statement`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.Statement) that failed.
 
-consistency is the [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel) that the operation was
+consistency is the [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
 
 required_replicas is the number of replicas that would have needed to

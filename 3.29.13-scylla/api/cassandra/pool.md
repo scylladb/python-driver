@@ -25,7 +25,7 @@ broadcast port configured for the node, *if available*:
 
 ‘system.local.broadcast_port’ or ‘system.peers_v2.peer_port’ (Cassandra 4)
 
-It is also not queried if [`token_metadata_enabled`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster.token_metadata_enabled) is `False`.
+It is also not queried if [`token_metadata_enabled`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster.token_metadata_enabled) is `False`.
 
 #### broadcast_rpc_address *= None*
 
@@ -58,7 +58,7 @@ listen port configured for the node, *if available*:
 ‘system.local.listen_port’
 
 This is only available in the `system.local` table for newer versions of Cassandra. It is also not
-queried if [`token_metadata_enabled`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster.token_metadata_enabled) is `False`.
+queried if [`token_metadata_enabled`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster.token_metadata_enabled) is `False`.
 
 #### is_up *= None*
 
@@ -73,12 +73,12 @@ release_version as queried from the control connection system tables
 #### dse_version *= None*
 
 dse_version as queried from the control connection system tables. Only populated when connecting to
-DSE with this property available. Not queried if [`token_metadata_enabled`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster.token_metadata_enabled) is `False`.
+DSE with this property available. Not queried if [`token_metadata_enabled`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster.token_metadata_enabled) is `False`.
 
 #### dse_workload *= None*
 
 DSE workload queried from the control connection system tables. Only populated when connecting to
-DSE with this property available. Not queried if [`token_metadata_enabled`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster.token_metadata_enabled) is `False`.
+DSE with this property available. Not queried if [`token_metadata_enabled`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster.token_metadata_enabled) is `False`.
 This is a legacy attribute that does not portray multiple workloads in a uniform fashion.
 See also [`dse_workloads`](#cassandra.pool.Host.dse_workloads).
 
@@ -86,15 +86,15 @@ See also [`dse_workloads`](#cassandra.pool.Host.dse_workloads).
 
 DSE workloads set, queried from the control connection system tables. Only populated when connecting to
 DSE with this property available (added in DSE 5.1).
-Not queried if [`token_metadata_enabled`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster.token_metadata_enabled) is `False`.
+Not queried if [`token_metadata_enabled`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster.token_metadata_enabled) is `False`.
 
 #### endpoint *= None*
 
-The [`EndPoint`](https://python-driver.docs.scylladb.com/stable/api/cassandra/connection.md#cassandra.connection.EndPoint) to connect to the node.
+The [`EndPoint`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/connection.md#cassandra.connection.EndPoint) to connect to the node.
 
 #### conviction_policy *= None*
 
-A [`ConvictionPolicy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.ConvictionPolicy) instance for determining when this node should
+A [`ConvictionPolicy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/policies.md#cassandra.policies.ConvictionPolicy) instance for determining when this node should
 be marked up or down.
 
 #### *property* address

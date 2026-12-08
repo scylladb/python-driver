@@ -80,7 +80,7 @@ execute_concurrent_with_args(session, statement, parameters, concurrency=50)
 
 Asynchronously execute statements, returning a Future immediately.
 
-See [`Session.execute_concurrent_async()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session.execute_concurrent_async).
+See [`Session.execute_concurrent_async()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Session.execute_concurrent_async).
 
 #### Versionadded
 Added in version 3.29.13.

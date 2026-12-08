@@ -123,6 +123,64 @@ Apache®, Apache Cassandra®, Cassandra®, the Apache feather logo and the Apach
 
 # CHANGELOG
 
+## Unreleased
+
+## 3.29.14
+
+2026-12-02
+
+### Bug Fixes
+
+* Avoid deadlocks when setting the keyspace on a new or replacement pool
+  connection. Blocking `USE` requests now run outside the pool work lock,
+  allowing the reactor to process responses and connection failures
+  (SCYLLADB-6067).
+* Preserve every digit and the scale of finite `Decimal` parameters in simple
+  statements and cqlengine queries, including values outside the float range.
+* Tablet updates no longer mutate a table’s tablet list in place, so a
+  concurrent lookup cannot fail with `IndexError`, miss its tablet, or route
+  to the wrong one (#1086).
+* Completed requests no longer stay in a reference cycle with their canceled
+  timeout timer, which only Python’s cyclic garbage collector could free.
+  Since 3.29.13, `execute_concurrent()` gives its requests such a timer
+  when a request timeout is set, as it is by default, so writing many rows
+  could leave millions of objects behind, and the full collection that freed
+  them could pause the whole process for many seconds and make requests in
+  flight fail with `OperationTimedOut` (#1296).
+* Refresh prepared statement bind metadata after `UNPREPARED` recovery,
+  including prepared statements in batches, while preserving the serialized
+  values of the in-flight request. Reject a changed query ID before refreshing
+  metadata or replaying a prepared execution or batch (#1275).
+* Consult the configured retry policy after a failed request push instead of
+  silently advancing to another host. Preserve the policy’s host, consistency
+  and delay decisions after releasing the failed connection’s request ID
+  (#1168).
+* Avoid waiting out the pool borrow timeout when every connection is closed,
+  and remove a call to a nonexistent connection-selection method (#1058).
+* Avoid reporting socket errors caused by a concurrent libev connection close.
+  Connection setup now raises `ConnectionShutdown` if the connection closes
+  before setup completes, instead of returning a dead connection (#614).
+* Guard native libev callbacks against running after Python interpreter
+  finalization to prevent crashes at process exit.
+* Keep the effective outgoing consistency for default-policy read-no-data and
+  batch-log timeout retries, even when the server reports a different
+  consistency in its timeout response (#1302, #1304).
+
+### Behavior Changes
+
+* The default `RetryPolicy` now retries uncertain server, overload, connection
+  and failed-push errors only for statements marked `is_idempotent=True`.
+  Batch-log write timeout retries also require this flag and remain limited to
+  one retry. Statements are unmarked by default; mark them only when repeating
+  the operation is safe. This prevents an automatic retry from executing a
+  non-idempotent operation twice (#1302, #1304).
+* Bootstrapping rejections and internal `PREPARE` requests retain their
+  request-error retries. Client request deadlines remain terminal. Custom retry
+  policies can explicitly choose different behavior; subclasses that delegate
+  to the default handlers inherit the new safety checks. The overridden
+  timeout handlers in `DowngradingConsistencyRetryPolicy` and the overridden
+  handlers in `ExponentialBackoffRetryPolicy` retain their legacy behavior.
+
 ## 3.29.13
 
 Nov 2, 2026
@@ -6213,7 +6271,39 @@ With prepared statements, the replicas are obtained by `routing_key`, based on c
 By default, retries are managed by the [`Cluster.default_retry_policy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster.default_retry_policy) set on the session Cluster. It can also
 be specialized per statement by setting [`Statement.retry_policy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement.retry_policy).
 
-Retries are presently attempted on the same coordinator, but this may change in the future.
+The default policy requests one retry on the same coordinator for read timeouts
+when enough replicas replied but none supplied data. It requests one retry on the
+same coordinator for a batch-log write timeout only when the statement is marked
+[`Statement.is_idempotent`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement.is_idempotent). Other write timeouts and write failures are
+terminal. These retries keep the effective requested consistency, rather than
+adopting the consistency echoed in a timeout response.
+
+The execution layer can currently fall back to another coordinator when the
+requested coordinator cannot send. Strict retry destination enforcement is
+tracked separately in [#1303](https://github.com/scylladb/python-driver/issues/1303).
+
+Server errors, overloaded responses and connection failures, including uncertain
+failed pushes, can mean the request already executed. The default policy allows
+retries for these errors only for statements marked idempotent. Client deadlines
+remain terminal. Configured speculative execution also requires an idempotent
+statement. PREPARE requests remain retryable because preparing does not execute
+the statement. Custom retry policies may explicitly retry unmarked statements
+or change consistency, subject to serial-consistency protection. Failed pushes
+through control-connection fallback currently return `NoHostAvailable` without
+consulting the retry policy. This execution limitation is also tracked in
+[#1303](https://github.com/scylladb/python-driver/issues/1303).
+A custom policy that delegates to the default hooks inherits their idempotency
+requirements; mark safely repeatable statements explicitly or return a deliberate
+custom decision.
+
+Bootstrapping and unavailable responses retain their existing retry behavior.
+Unmarked unavailable retries are safe only when the server guarantees
+nonexecution. Do not assume this guarantee across server versions, particularly
+on affected counter and LWT paths. Overloaded responses also do not reliably
+prove nonexecution and require an idempotent statement.
+[SCYLLADB-6491](https://scylladb.atlassian.net/browse/SCYLLADB-6491) remains a
+prerequisite for these guarantees on affected paths. This policy does not
+establish a complete LWT timeout, Paxos, or serial-consistency safety matrix.
 
 Please see [`policies.RetryPolicy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.RetryPolicy) for further details.
 
@@ -6474,9 +6564,49 @@ which can be used in place of [`SimpleStatement`](https://python-driver.docs.scy
 string queries.  It is automatically prepared against all nodes, and the driver
 handles re-preparing against new nodes and restarted nodes when necessary.
 
-Note that the placeholders for prepared statements are `?` characters.  This
-is different than for simple, non-prepared statements (although future versions
-of the driver may use the same placeholders for both).
+### Binding prepared markers
+
+Bind anonymous `?` markers with a sequence, in their order in the query.
+For an `IN` restriction, one marker can represent a whole list:
+
+```python
+lookup = session.prepare("SELECT * FROM users WHERE user_id IN ?")
+session.execute(lookup, ([first_user_id, second_user_id],))
+```
+
+For dictionary binding, give the markers explicit names in CQL:
+
+```python
+lookup = session.prepare("SELECT * FROM users WHERE user_id IN :ids")
+session.execute(lookup, {"ids": [first_user_id, second_user_id]})
+```
+
+The server also reports names for anonymous markers in prepared metadata. These
+are implementation details, not stable application names. For example,
+`IN(user_id)` can become `in(user_id)` after a server upgrade. Do not bind
+anonymous markers using those synthesized names, even when an ordinary column
+name appears to work. Dictionary keys are matched exactly against the prepared
+metadata. Missing keys become unset values with protocol v4 or later, or raise
+`KeyError` with earlier protocols. When routing-key indexes are available,
+unset values at those indexes are rejected locally.
+
+The driver resolves dictionary keys locally and sends prepared values to the
+coordinator by position. During a mixed-version rollout, positional binding and
+explicit marker names avoid reliance on which node supplied the metadata.
+Automatic repreparation after an `UNPREPARED` response replaces all bind
+metadata, including names, types, keyspace and table, while keeping the original
+routing-key indexes. A direct prepared execution updates the statement object
+being executed; a batch updates the driver’s cached statement for that query id.
+If the same query was prepared more than once, other statement objects retain
+their metadata. Subsequent binds on the updated object use the new metadata.
+The current request is retried with its already serialized positional values;
+the driver does not reinterpret or serialize those values again.
+Changes to parameter types or layout require a fresh call to
+[`prepare()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Session.prepare) and binding new values. Repreparing on another node
+cannot make synthesized names safe to use as application dictionary keys.
+
+Prepared markers (`?` or `:name`) differ from the `%s` and `%(name)s`
+placeholders used by simple, non-prepared statements.
 
 ## Passing Parameters to CQL Queries
 
@@ -6770,7 +6900,7 @@ To check if the installation was successful, you can run:
 python -c 'import cassandra; print(cassandra.__version__)'
 ```
 
-It should print something like “3.29.13”.
+It should print something like “3.29.14”.
 
 ## (*Optional*) Compression Support
 
@@ -9481,7 +9611,9 @@ retry_num counts how many times the operation has been retried, so
 the first time this method is called, retry_num will be 0.
 
 By default, operations will be retried at most once, and only if
-a sufficient number of replicas responded (with data digests).
+a sufficient number of replicas responded (with data digests). The retry
+keeps the effective outgoing consistency, even if the server reports a
+different consistency in the timeout response.
 
 #### on_write_timeout(query, consistency, write_type, required_responses, received_responses, retry_num)
 
@@ -9506,7 +9638,9 @@ the first time this method is called, retry_num will be 0.
 
 By default, failed write operations will be retried at most once, and
 will only be retried if the write_type was
-[`BATCH_LOG`](#cassandra.policies.WriteType.BATCH_LOG).
+[`BATCH_LOG`](#cassandra.policies.WriteType.BATCH_LOG) and query is marked
+[`is_idempotent`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement.is_idempotent). The retry keeps the effective outgoing
+consistency. Other write timeouts are not retried.
 
 #### on_unavailable(query, consistency, required_replicas, alive_replicas, retry_num)
 
@@ -9551,8 +9685,21 @@ error the instance of the exception.
 retry_num counts how many times the operation has been retried, so
 the first time this method is called, retry_num will be 0.
 
-By default, it triggers a retry on the next host in the query plan
-with the same consistency level.
+By default, server errors and connection failures (including a failed
+push that may have queued request bytes) are retried on the next host
+only when query is marked [`is_idempotent`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement.is_idempotent). Their
+outcome can be unknown. Internal PREPARE requests use query=None
+and remain retryable because preparing does not execute the statement.
+Client-side [`OperationTimedOut`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.OperationTimedOut) deadlines are terminal.
+
+Bootstrapping responses retain their next-host retry behavior because the
+node rejects application queries before execution. Overloaded responses
+require an idempotent statement: the error alone does not establish
+nonexecution on all server versions, notably for counters and LWTs.
+Custom policies can explicitly select different retry behavior,
+including for unmarked statements. Subclasses delegating to this method
+inherit its idempotency requirement. A retry keeps the effective
+outgoing consistency level.
 
 ### *class* cassandra.policies.FallthroughRetryPolicy
 
@@ -9582,7 +9729,9 @@ retry_num counts how many times the operation has been retried, so
 the first time this method is called, retry_num will be 0.
 
 By default, operations will be retried at most once, and only if
-a sufficient number of replicas responded (with data digests).
+a sufficient number of replicas responded (with data digests). The retry
+keeps the effective outgoing consistency, even if the server reports a
+different consistency in the timeout response.
 
 #### on_write_timeout(\*args, \*\*kwargs)
 
@@ -9607,7 +9756,9 @@ the first time this method is called, retry_num will be 0.
 
 By default, failed write operations will be retried at most once, and
 will only be retried if the write_type was
-[`BATCH_LOG`](#cassandra.policies.WriteType.BATCH_LOG).
+[`BATCH_LOG`](#cassandra.policies.WriteType.BATCH_LOG) and query is marked
+[`is_idempotent`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement.is_idempotent). The retry keeps the effective outgoing
+consistency. Other write timeouts are not retried.
 
 #### on_unavailable(\*args, \*\*kwargs)
 
@@ -9652,8 +9803,21 @@ error the instance of the exception.
 retry_num counts how many times the operation has been retried, so
 the first time this method is called, retry_num will be 0.
 
-By default, it triggers a retry on the next host in the query plan
-with the same consistency level.
+By default, server errors and connection failures (including a failed
+push that may have queued request bytes) are retried on the next host
+only when query is marked [`is_idempotent`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement.is_idempotent). Their
+outcome can be unknown. Internal PREPARE requests use query=None
+and remain retryable because preparing does not execute the statement.
+Client-side [`OperationTimedOut`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.OperationTimedOut) deadlines are terminal.
+
+Bootstrapping responses retain their next-host retry behavior because the
+node rejects application queries before execution. Overloaded responses
+require an idempotent statement: the error alone does not establish
+nonexecution on all server versions, notably for counters and LWTs.
+Custom policies can explicitly select different retry behavior,
+including for unmarked statements. Subclasses delegating to this method
+inherit its idempotency requirement. A retry keeps the effective
+outgoing consistency level.
 
 ### *class* cassandra.policies.DowngradingConsistencyRetryPolicy(\*args, \*\*kwargs)
 
@@ -9672,8 +9836,10 @@ are ok with that. It is also recommended to subclass this class so
 that queries that required a consistency level downgrade can be
 recorded (so that repairs can be made later, etc.).
 
-This policy implements the same retries as [`RetryPolicy`](#cassandra.policies.RetryPolicy),
-but on top of that, it also retries in the following cases:
+This policy inherits request-error handling from [`RetryPolicy`](#cassandra.policies.RetryPolicy),
+including its idempotency checks. Its timeout handlers retain their legacy
+behavior: batch-log timeouts can retry unmarked statements, and retries can
+use the consistency reported by the server. It also handles these cases:
 
 * On a read timeout: if the number of replicas that responded is
   greater than one but lower than is required by the requested
@@ -9727,7 +9893,9 @@ retry_num counts how many times the operation has been retried, so
 the first time this method is called, retry_num will be 0.
 
 By default, operations will be retried at most once, and only if
-a sufficient number of replicas responded (with data digests).
+a sufficient number of replicas responded (with data digests). The retry
+keeps the effective outgoing consistency, even if the server reports a
+different consistency in the timeout response.
 
 #### on_write_timeout(query, consistency, write_type, required_responses, received_responses, retry_num)
 
@@ -9752,7 +9920,9 @@ the first time this method is called, retry_num will be 0.
 
 By default, failed write operations will be retried at most once, and
 will only be retried if the write_type was
-[`BATCH_LOG`](#cassandra.policies.WriteType.BATCH_LOG).
+[`BATCH_LOG`](#cassandra.policies.WriteType.BATCH_LOG) and query is marked
+[`is_idempotent`](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.Statement.is_idempotent). The retry keeps the effective outgoing
+consistency. Other write timeouts are not retried.
 
 #### on_unavailable(query, consistency, required_replicas, alive_replicas, retry_num)
 
@@ -10319,7 +10489,15 @@ Binds a sequence of values for the prepared statement parameters
 and returns this instance.  Note that values *must* be:
 
 * a sequence, even if you are only binding one value, or
-* a dict that relates 1-to-1 between dict keys and columns
+* a dict that maps prepared marker names to values
+
+Bind anonymous `?` markers with a sequence, in marker order. The server
+supplies names for anonymous markers (for example, `IN(column)`), but
+those names can change between server versions. Dictionary keys are
+matched exactly against prepared metadata, so relying on synthesized
+names can fail during an upgrade. Use explicit `:name` markers when
+dictionary binding is needed. Dictionary lookup happens locally; values
+are always sent to the coordinator positionally.
 
 #### Versionchanged
 Changed in version 2.6.0: [`UNSET_VALUE`](#cassandra.query.UNSET_VALUE) was introduced. These can be bound as positional parameters
@@ -10397,7 +10575,10 @@ Added in version 2.6.0.
 
 #### is_idempotent *= False*
 
-Flag indicating whether this statement is safe to run multiple times in speculative execution.
+Flag indicating whether this statement is safe to run multiple times.
+Enables speculative execution and default-policy retries after uncertain
+server, overload, connection and failed-push errors, and batch-log timeouts.
+Explicit custom retry policies can make different decisions.
 
 #### *property* routing_key
 

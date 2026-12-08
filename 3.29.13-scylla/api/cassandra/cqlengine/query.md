@@ -28,7 +28,7 @@ Note: running a select query with a batch object will raise an exception
 
 #### consistency(consistency)
 
-Sets the consistency level for the operation. See [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel).
+Sets the consistency level for the operation. See [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel).
 
 ```python
 for user in User.objects(id=3).consistency(CL.ONE):
@@ -77,7 +77,7 @@ Automobile.objects.distinct(['manufacturer'])
 
 Adds WHERE arguments to the queryset, returning a new queryset
 
-See [Retrieving objects with filters](https://python-driver.docs.scylladb.com/stable/cqlengine/queryset.md#retrieving-objects-with-filters)
+See [Retrieving objects with filters](https://python-driver.docs.scylladb.com/3.29.13-scylla/cqlengine/queryset.md#retrieving-objects-with-filters)
 
 Returns a QuerySet filtered on the keyword arguments
 
@@ -85,7 +85,7 @@ Returns a QuerySet filtered on the keyword arguments
 
 Returns a single instance matching this query, optionally with additional filter kwargs.
 
-See [Retrieving objects with filters](https://python-driver.docs.scylladb.com/stable/cqlengine/queryset.md#retrieving-objects-with-filters)
+See [Retrieving objects with filters](https://python-driver.docs.scylladb.com/3.29.13-scylla/cqlengine/queryset.md#retrieving-objects-with-filters)
 
 Returns a single object matching the QuerySet.
 
@@ -288,13 +288,13 @@ Handles the batching of queries
 
 [http://docs.datastax.com/en/cql/3.0/cql/cql_reference/batch_r.html](http://docs.datastax.com/en/cql/3.0/cql/cql_reference/batch_r.html)
 
-See [Batch Queries](https://python-driver.docs.scylladb.com/stable/cqlengine/batches.md) for more details.
+See [Batch Queries](https://python-driver.docs.scylladb.com/3.29.13-scylla/cqlengine/batches.md) for more details.
 
 * **Parameters:**
-  * **batch_type** ([*BatchType*](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.BatchType) *,* *str* *or* *None*) – (optional) One of batch type values available through BatchType enum
-  * **timestamp** ([*datetime*](https://python-driver.docs.scylladb.com/stable/api/cassandra/query.md#cassandra.query.TraceEvent.datetime) *or* *timedelta* *or* *None*) – (optional) A datetime or timedelta object with desired timestamp to be applied
+  * **batch_type** ([*BatchType*](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.BatchType) *,* *str* *or* *None*) – (optional) One of batch type values available through BatchType enum
+  * **timestamp** ([*datetime*](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/query.md#cassandra.query.TraceEvent.datetime) *or* *timedelta* *or* *None*) – (optional) A datetime or timedelta object with desired timestamp to be applied
     to the batch conditional.
-  * **consistency** (The [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel) to be used for the batch query, or None.) – (optional) One of consistency values (“ANY”, “ONE”, “QUORUM” etc)
+  * **consistency** (The [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel) to be used for the batch query, or None.) – (optional) One of consistency values (“ANY”, “ONE”, “QUORUM” etc)
   * **execute_on_exception** (*bool*) – (Defaults to False) Indicates that when the BatchQuery instance is used
     as a context manager the queries accumulated within the context must be executed despite
     encountering an error within the context. By default, any exception raised from within

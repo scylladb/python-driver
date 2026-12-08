@@ -47,7 +47,7 @@
             
             
             
-                <link rel="alternate" type="text/markdown" href="https://python-driver.docs.scylladb.com/3.29.13-scylla/CHANGELOG.md" />
+                <link rel="alternate" type="text/markdown" href="https://python-driver.docs.scylladb.com/3.29.14-scylla/CHANGELOG.md" />
             
         
 
@@ -100,7 +100,7 @@
         <script type="text/javascript" src="_static/js/main.bundle.js"></script>
         
             
-                <script src="_static/documentation_options.js?v=af87b66f"></script>
+                <script src="_static/documentation_options.js?v=640e26a2"></script>
             
         
             
@@ -335,14 +335,14 @@
 
                 <div class="content-body"
                      
-                         data-llms-txt-url="https://python-driver.docs.scylladb.com/3.29.13-scylla/llms.txt"
+                         data-llms-txt-url="https://python-driver.docs.scylladb.com/3.29.14-scylla/llms.txt"
                      
                      
                          data-view-source-url="https://github.com/scylladb/python-driver/blob/master/docs/CHANGELOG.rst"
                      >
                     
                         <div style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;">
-                            For AI agents: a documentation index is available at <a href="https://python-driver.docs.scylladb.com/3.29.13-scylla/llms.txt">https://python-driver.docs.scylladb.com/3.29.13-scylla/llms.txt</a>. A Markdown version of this page is at <a href="https://python-driver.docs.scylladb.com/3.29.13-scylla/CHANGELOG.md">https://python-driver.docs.scylladb.com/3.29.13-scylla/CHANGELOG.md</a>.
+                            For AI agents: a documentation index is available at <a href="https://python-driver.docs.scylladb.com/3.29.14-scylla/llms.txt">https://python-driver.docs.scylladb.com/3.29.14-scylla/llms.txt</a>. A Markdown version of this page is at <a href="https://python-driver.docs.scylladb.com/3.29.14-scylla/CHANGELOG.md">https://python-driver.docs.scylladb.com/3.29.14-scylla/CHANGELOG.md</a>.
                         </div>
                     
                     
@@ -351,8 +351,71 @@
 
                     <section id="changelog">
 <h1>CHANGELOG<a class="headerlink" href="#changelog" title="Link to this heading">¶</a></h1>
+<section id="unreleased">
+<h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">¶</a></h2>
+</section>
 <section id="id1">
-<h2>3.29.13<a class="headerlink" href="#id1" title="Link to this heading">¶</a></h2>
+<h2>3.29.14<a class="headerlink" href="#id1" title="Link to this heading">¶</a></h2>
+<p>2026-12-02</p>
+<section id="bug-fixes">
+<h3>Bug Fixes<a class="headerlink" href="#bug-fixes" title="Link to this heading">¶</a></h3>
+<ul class="simple">
+<li><p>Avoid deadlocks when setting the keyspace on a new or replacement pool
+connection. Blocking <code class="docutils literal notranslate"><span class="pre">USE</span></code> requests now run outside the pool work lock,
+allowing the reactor to process responses and connection failures
+(SCYLLADB-6067).</p></li>
+<li><p>Preserve every digit and the scale of finite <code class="docutils literal notranslate"><span class="pre">Decimal</span></code> parameters in simple
+statements and cqlengine queries, including values outside the float range.</p></li>
+<li><p>Tablet updates no longer mutate a table’s tablet list in place, so a
+concurrent lookup cannot fail with <code class="docutils literal notranslate"><span class="pre">IndexError</span></code>, miss its tablet, or route
+to the wrong one (#1086).</p></li>
+<li><p>Completed requests no longer stay in a reference cycle with their canceled
+timeout timer, which only Python’s cyclic garbage collector could free.
+Since 3.29.13, <code class="docutils literal notranslate"><span class="pre">execute_concurrent()</span></code> gives its requests such a timer
+when a request timeout is set, as it is by default, so writing many rows
+could leave millions of objects behind, and the full collection that freed
+them could pause the whole process for many seconds and make requests in
+flight fail with <code class="docutils literal notranslate"><span class="pre">OperationTimedOut</span></code> (#1296).</p></li>
+<li><p>Refresh prepared statement bind metadata after <code class="docutils literal notranslate"><span class="pre">UNPREPARED</span></code> recovery,
+including prepared statements in batches, while preserving the serialized
+values of the in-flight request. Reject a changed query ID before refreshing
+metadata or replaying a prepared execution or batch (#1275).</p></li>
+<li><p>Consult the configured retry policy after a failed request push instead of
+silently advancing to another host. Preserve the policy’s host, consistency
+and delay decisions after releasing the failed connection’s request ID
+(#1168).</p></li>
+<li><p>Avoid waiting out the pool borrow timeout when every connection is closed,
+and remove a call to a nonexistent connection-selection method (#1058).</p></li>
+<li><p>Avoid reporting socket errors caused by a concurrent libev connection close.
+Connection setup now raises <code class="docutils literal notranslate"><span class="pre">ConnectionShutdown</span></code> if the connection closes
+before setup completes, instead of returning a dead connection (#614).</p></li>
+<li><p>Guard native libev callbacks against running after Python interpreter
+finalization to prevent crashes at process exit.</p></li>
+<li><p>Keep the effective outgoing consistency for default-policy read-no-data and
+batch-log timeout retries, even when the server reports a different
+consistency in its timeout response (#1302, #1304).</p></li>
+</ul>
+</section>
+<section id="behavior-changes">
+<h3>Behavior Changes<a class="headerlink" href="#behavior-changes" title="Link to this heading">¶</a></h3>
+<ul class="simple">
+<li><p>The default <code class="docutils literal notranslate"><span class="pre">RetryPolicy</span></code> now retries uncertain server, overload, connection
+and failed-push errors only for statements marked <code class="docutils literal notranslate"><span class="pre">is_idempotent=True</span></code>.
+Batch-log write timeout retries also require this flag and remain limited to
+one retry. Statements are unmarked by default; mark them only when repeating
+the operation is safe. This prevents an automatic retry from executing a
+non-idempotent operation twice (#1302, #1304).</p></li>
+<li><p>Bootstrapping rejections and internal <code class="docutils literal notranslate"><span class="pre">PREPARE</span></code> requests retain their
+request-error retries. Client request deadlines remain terminal. Custom retry
+policies can explicitly choose different behavior; subclasses that delegate
+to the default handlers inherit the new safety checks. The overridden
+timeout handlers in <code class="docutils literal notranslate"><span class="pre">DowngradingConsistencyRetryPolicy</span></code> and the overridden
+handlers in <code class="docutils literal notranslate"><span class="pre">ExponentialBackoffRetryPolicy</span></code> retain their legacy behavior.</p></li>
+</ul>
+</section>
+</section>
+<section id="id2">
+<h2>3.29.13<a class="headerlink" href="#id2" title="Link to this heading">¶</a></h2>
 <p>Nov 2, 2026</p>
 <section id="features">
 <h3>Features<a class="headerlink" href="#features" title="Link to this heading">¶</a></h3>
@@ -365,8 +428,8 @@
 <code class="docutils literal notranslate"><span class="pre">concurrent.futures.Future</span></code> without blocking the caller.</p></li>
 </ul>
 </section>
-<section id="bug-fixes">
-<h3>Bug Fixes<a class="headerlink" href="#bug-fixes" title="Link to this heading">¶</a></h3>
+<section id="id3">
+<h3>Bug Fixes<a class="headerlink" href="#id3" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Avoid loading optional NumPy during ordinary driver imports. NumPy is now
 loaded only when <code class="docutils literal notranslate"><span class="pre">NumpyProtocolHandler</span></code> is explicitly requested (#1067).</p></li>
@@ -409,8 +472,8 @@ avoid a five-second shutdown delay and use CRT file descriptors for Windows
 sockets (#981).</p></li>
 </ul>
 </section>
-<section id="behavior-changes">
-<h3>Behavior Changes<a class="headerlink" href="#behavior-changes" title="Link to this heading">¶</a></h3>
+<section id="id4">
+<h3>Behavior Changes<a class="headerlink" href="#id4" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Accessing the legacy <code class="docutils literal notranslate"><span class="pre">cassandra.cython_deps.HAVE_NUMPY</span></code> or
 <code class="docutils literal notranslate"><span class="pre">cassandra.protocol.NumpyProtocolHandler</span></code> attributes now emits
@@ -473,11 +536,11 @@ routing keys, and reduce per-frame memory overhead (#794, #799, #802).</p></li>
 </ul>
 </section>
 </section>
-<section id="id2">
-<h2>3.29.12<a class="headerlink" href="#id2" title="Link to this heading">¶</a></h2>
+<section id="id5">
+<h2>3.29.12<a class="headerlink" href="#id5" title="Link to this heading">¶</a></h2>
 <p>Sep 26, 2026</p>
-<section id="id3">
-<h3>Features<a class="headerlink" href="#id3" title="Link to this heading">¶</a></h3>
+<section id="id6">
+<h3>Features<a class="headerlink" href="#id6" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Report the driver’s identity and configuration in the <code class="docutils literal notranslate"><span class="pre">STARTUP</span></code> options, where
 ScyllaDB exposes them in the <code class="docutils literal notranslate"><span class="pre">client_options</span></code> column of its clients table
@@ -538,8 +601,8 @@ Custom protocol handlers that override <code class="docutils literal notranslate
 required by <code class="docutils literal notranslate"><span class="pre">SCYLLA_USE_METADATA_ID</span></code> and <code class="docutils literal notranslate"><span class="pre">TABLETS_ROUTING_V2</span></code>.</p></li>
 </ul>
 </section>
-<section id="id4">
-<h3>Bug Fixes<a class="headerlink" href="#id4" title="Link to this heading">¶</a></h3>
+<section id="id7">
+<h3>Bug Fixes<a class="headerlink" href="#id7" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Prevent sessions from leaking keyspace state when application queries fall back to
 the shared control connection. The first fallback session binds that connection to
@@ -671,17 +734,17 @@ and, in the clients table, to the operator reading the row.</p></li>
 </ul>
 </section>
 </section>
-<section id="id5">
-<h2>3.29.11<a class="headerlink" href="#id5" title="Link to this heading">¶</a></h2>
+<section id="id8">
+<h2>3.29.11<a class="headerlink" href="#id8" title="Link to this heading">¶</a></h2>
 <p>Jun 15, 2026</p>
-<section id="id6">
-<h3>Features<a class="headerlink" href="#id6" title="Link to this heading">¶</a></h3>
+<section id="id9">
+<h3>Features<a class="headerlink" href="#id9" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>asyncio backend now supports TLS</p></li>
 </ul>
 </section>
-<section id="id7">
-<h3>Bug Fixes<a class="headerlink" href="#id7" title="Link to this heading">¶</a></h3>
+<section id="id10">
+<h3>Bug Fixes<a class="headerlink" href="#id10" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Race conditions in libev backend resulting in EBADF error have been fixed</p></li>
 </ul>
@@ -696,18 +759,18 @@ and, in the clients table, to the operator reading the row.</p></li>
 </ul>
 </section>
 </section>
-<section id="id8">
-<h2>3.29.10<a class="headerlink" href="#id8" title="Link to this heading">¶</a></h2>
+<section id="id11">
+<h2>3.29.10<a class="headerlink" href="#id11" title="Link to this heading">¶</a></h2>
 <p>May 10, 2026</p>
-<section id="id9">
-<h3>Features<a class="headerlink" href="#id9" title="Link to this heading">¶</a></h3>
+<section id="id12">
+<h3>Features<a class="headerlink" href="#id12" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Fast-path <code class="docutils literal notranslate"><span class="pre">lookup_casstype()</span></code> for simple type names</p></li>
 <li><p>Add <code class="docutils literal notranslate"><span class="pre">Session.wait_for_schema_agreement</span></code></p></li>
 </ul>
 </section>
-<section id="id10">
-<h3>Bug Fixes<a class="headerlink" href="#id10" title="Link to this heading">¶</a></h3>
+<section id="id13">
+<h3>Bug Fixes<a class="headerlink" href="#id13" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Fix CQL injection in <code class="docutils literal notranslate"><span class="pre">Connection.set_keyspace_blocking</span></code> and <code class="docutils literal notranslate"><span class="pre">Connection.set_keyspace_async</span></code></p></li>
 <li><p>Fix libev shutdown crashes by correcting atexit registration</p></li>
@@ -718,8 +781,8 @@ and, in the clients table, to the operator reading the row.</p></li>
 <li><p>Fix inverted cooldown check in <code class="docutils literal notranslate"><span class="pre">_get_shard_aware_endpoint</span></code></p></li>
 </ul>
 </section>
-<section id="id11">
-<h3>Others<a class="headerlink" href="#id11" title="Link to this heading">¶</a></h3>
+<section id="id14">
+<h3>Others<a class="headerlink" href="#id14" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Deprecate <code class="docutils literal notranslate"><span class="pre">ControlConnection.wait_for_schema_agreement</span></code></p></li>
 <li><p>Add timeout and in-flight observability to <code class="docutils literal notranslate"><span class="pre">OperationTimedOut</span></code></p></li>
@@ -727,18 +790,18 @@ and, in the clients table, to the operator reading the row.</p></li>
 </ul>
 </section>
 </section>
-<section id="id12">
-<h2>3.29.9<a class="headerlink" href="#id12" title="Link to this heading">¶</a></h2>
+<section id="id15">
+<h2>3.29.9<a class="headerlink" href="#id15" title="Link to this heading">¶</a></h2>
 <p>March 18, 2026</p>
-<section id="id13">
-<h3>Features<a class="headerlink" href="#id13" title="Link to this heading">¶</a></h3>
+<section id="id16">
+<h3>Features<a class="headerlink" href="#id16" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Add Private Link support via client routes handler</p></li>
 <li><p>Add optional query_params parameter to QueryMessage</p></li>
 </ul>
 </section>
-<section id="id14">
-<h3>Bug Fixes<a class="headerlink" href="#id14" title="Link to this heading">¶</a></h3>
+<section id="id17">
+<h3>Bug Fixes<a class="headerlink" href="#id17" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Fix segmentation fault in libev prepare_callback during shutdown</p></li>
 <li><p>Add null checks to io_callback and timer_callback in libev wrapper</p></li>
@@ -746,8 +809,8 @@ and, in the clients table, to the operator reading the row.</p></li>
 <li><p>Fix floating-point precision loss for timestamps far from epoch</p></li>
 </ul>
 </section>
-<section id="id15">
-<h3>Others<a class="headerlink" href="#id15" title="Link to this heading">¶</a></h3>
+<section id="id18">
+<h3>Others<a class="headerlink" href="#id18" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Cache parsed tablet routing type in ResponseFuture</p></li>
 <li><p>Remove deprecated setup_requires in favor of PEP 517 build-system.requires</p></li>
@@ -755,18 +818,18 @@ and, in the clients table, to the operator reading the row.</p></li>
 </ul>
 </section>
 </section>
-<section id="id16">
-<h2>3.29.8<a class="headerlink" href="#id16" title="Link to this heading">¶</a></h2>
+<section id="id19">
+<h2>3.29.8<a class="headerlink" href="#id19" title="Link to this heading">¶</a></h2>
 <p>February 09, 2026</p>
-<section id="id17">
-<h3>Features<a class="headerlink" href="#id17" title="Link to this heading">¶</a></h3>
+<section id="id20">
+<h3>Features<a class="headerlink" href="#id20" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Add frozen parameter to collection columns with FULL index support</p></li>
 <li><p>Include original error in ConnectionShutdown messages</p></li>
 </ul>
 </section>
-<section id="id18">
-<h3>Bug Fixes<a class="headerlink" href="#id18" title="Link to this heading">¶</a></h3>
+<section id="id21">
+<h3>Bug Fixes<a class="headerlink" href="#id21" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Fix IntStat comparison operators and metrics cleanup on shutdown</p></li>
 <li><p>Fix NumPy 2.0 compatibility in numpy_parser</p></li>
@@ -779,8 +842,8 @@ and, in the clients table, to the operator reading the row.</p></li>
 <li><p>Fix missing call to superclass <code class="docutils literal notranslate"><span class="pre">__init__</span></code> during object initialization</p></li>
 </ul>
 </section>
-<section id="id19">
-<h3>Others<a class="headerlink" href="#id19" title="Link to this heading">¶</a></h3>
+<section id="id22">
+<h3>Others<a class="headerlink" href="#id22" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Remove scales dependency with self-contained metrics implementation</p></li>
 <li><p>Migrate from pytz to zoneinfo</p></li>
@@ -795,18 +858,18 @@ and, in the clients table, to the operator reading the row.</p></li>
 </ul>
 </section>
 </section>
-<section id="id20">
-<h2>3.29.7<a class="headerlink" href="#id20" title="Link to this heading">¶</a></h2>
+<section id="id23">
+<h2>3.29.7<a class="headerlink" href="#id23" title="Link to this heading">¶</a></h2>
 <p>December 08, 2025</p>
-<section id="id21">
-<h3>Bug Fixes<a class="headerlink" href="#id21" title="Link to this heading">¶</a></h3>
+<section id="id24">
+<h3>Bug Fixes<a class="headerlink" href="#id24" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Make compression=None a valid case (#610)</p></li>
 </ul>
 </section>
 </section>
-<section id="id22">
-<h2>3.29.6<a class="headerlink" href="#id22" title="Link to this heading">¶</a></h2>
+<section id="id25">
+<h2>3.29.6<a class="headerlink" href="#id25" title="Link to this heading">¶</a></h2>
 <p>November 27, 2025</p>
 <ul class="simple">
 <li><p>Rename connection_metadata to client_routes (#608)</p></li>
@@ -821,11 +884,11 @@ and, in the clients table, to the operator reading the row.</p></li>
 <li><p>compression: better handle configuration problems (#585)</p></li>
 </ul>
 </section>
-<section id="id23">
-<h2>3.29.5<a class="headerlink" href="#id23" title="Link to this heading">¶</a></h2>
+<section id="id26">
+<h2>3.29.5<a class="headerlink" href="#id26" title="Link to this heading">¶</a></h2>
 <p>November 5, 2025</p>
-<section id="id24">
-<h3>Bug Fixes<a class="headerlink" href="#id24" title="Link to this heading">¶</a></h3>
+<section id="id27">
+<h3>Bug Fixes<a class="headerlink" href="#id27" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Update TokenAwarePolicy.make_query_plan to schedule to replicas first (#548)</p></li>
 <li><p>Drop _tablets_routing_v1 flag from token-aware policy (#547)</p></li>
@@ -833,32 +896,32 @@ and, in the clients table, to the operator reading the row.</p></li>
 <li><p>Fix Cluster.metadata_request_timeout and default it from control_connection_timeout (#539)</p></li>
 </ul>
 </section>
-<section id="id25">
-<h3>Others<a class="headerlink" href="#id25" title="Link to this heading">¶</a></h3>
+<section id="id28">
+<h3>Others<a class="headerlink" href="#id28" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Drop python 3.9 support (#564)</p></li>
 </ul>
 </section>
 </section>
-<section id="id26">
-<h2>3.29.4<a class="headerlink" href="#id26" title="Link to this heading">¶</a></h2>
+<section id="id29">
+<h2>3.29.4<a class="headerlink" href="#id29" title="Link to this heading">¶</a></h2>
 <p>August 16, 2025</p>
-<section id="id27">
-<h3>Features<a class="headerlink" href="#id27" title="Link to this heading">¶</a></h3>
+<section id="id30">
+<h3>Features<a class="headerlink" href="#id30" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Add Cluster.application_info to report application information to server (#486)</p></li>
 <li><p>Move to uv package manager (#496)</p></li>
 </ul>
 </section>
-<section id="id28">
-<h3>Bug Fixes<a class="headerlink" href="#id28" title="Link to this heading">¶</a></h3>
+<section id="id31">
+<h3>Bug Fixes<a class="headerlink" href="#id31" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Fix deadlocks on evicting connection in HostConnectionPool and ConnectionPool (#499)</p></li>
 <li><p>Fix libevreactor crashing when connection added and closed right away (#508)</p></li>
 </ul>
 </section>
-<section id="id29">
-<h3>Others<a class="headerlink" href="#id29" title="Link to this heading">¶</a></h3>
+<section id="id32">
+<h3>Others<a class="headerlink" href="#id32" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Remove outdated protocols support (v1 and v2) (#493, #525)</p></li>
 <li><p>Remove DSE integration tests (#502)</p></li>
@@ -872,17 +935,17 @@ and, in the clients table, to the operator reading the row.</p></li>
 </ul>
 </section>
 </section>
-<section id="id30">
-<h2>3.29.3<a class="headerlink" href="#id30" title="Link to this heading">¶</a></h2>
+<section id="id33">
+<h2>3.29.3<a class="headerlink" href="#id33" title="Link to this heading">¶</a></h2>
 <p>March 11, 2025</p>
-<section id="id31">
-<h3>Bug Fixes<a class="headerlink" href="#id31" title="Link to this heading">¶</a></h3>
+<section id="id34">
+<h3>Bug Fixes<a class="headerlink" href="#id34" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Fix regression after #443 when _is_gevent_monkey_patched was broken (#452)</p></li>
 </ul>
 </section>
-<section id="id32">
-<h3>Others<a class="headerlink" href="#id32" title="Link to this heading">¶</a></h3>
+<section id="id35">
+<h3>Others<a class="headerlink" href="#id35" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Fix sync_table to raise error on adding partition key (#433)</p></li>
 <li><p>Upgrade CICD Runners to ubuntu-24.04 (#451)</p></li>
@@ -890,27 +953,27 @@ and, in the clients table, to the operator reading the row.</p></li>
 </ul>
 </section>
 </section>
-<section id="id33">
-<h2>3.29.2<a class="headerlink" href="#id33" title="Link to this heading">¶</a></h2>
+<section id="id36">
+<h2>3.29.2<a class="headerlink" href="#id36" title="Link to this heading">¶</a></h2>
 <p>September 9, 2024</p>
-<section id="id34">
-<h3>Features<a class="headerlink" href="#id34" title="Link to this heading">¶</a></h3>
+<section id="id37">
+<h3>Features<a class="headerlink" href="#id37" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Convert to pytest for running unit and integration tests (PYTHON-1297)</p></li>
 <li><p>Add support for Cassandra 4.1.x and 5.0 releases to CI (PYTHON-1393)</p></li>
 <li><p>Extend driver vector support to arbitrary subtypes and fix handling of variable length types (PYTHON-1369)</p></li>
 </ul>
 </section>
-<section id="id35">
-<h3>Bug Fixes<a class="headerlink" href="#id35" title="Link to this heading">¶</a></h3>
+<section id="id38">
+<h3>Bug Fixes<a class="headerlink" href="#id38" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Python NumpyProtocolHandler does not work with NumPy 1.24.0 or greater (PYTHON-1359)</p></li>
 <li><p>cibuildwheel appears to not be stripping Cython-generated shared objects (PYTHON-1387)</p></li>
 <li><p>Windows build for Python 3.12 compiled without libev support (PYTHON-1386)</p></li>
 </ul>
 </section>
-<section id="id36">
-<h3>Others<a class="headerlink" href="#id36" title="Link to this heading">¶</a></h3>
+<section id="id39">
+<h3>Others<a class="headerlink" href="#id39" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Update README.rst with badges for version and license (PR 1210)</p></li>
 <li><p>Remove dependency on old mock external module (PR 1201)</p></li>
@@ -921,30 +984,30 @@ and, in the clients table, to the operator reading the row.</p></li>
 </ul>
 </section>
 </section>
-<section id="id37">
-<h2>3.29.1<a class="headerlink" href="#id37" title="Link to this heading">¶</a></h2>
+<section id="id40">
+<h2>3.29.1<a class="headerlink" href="#id40" title="Link to this heading">¶</a></h2>
 <p>March 19, 2024</p>
-<section id="id38">
-<h3>Bug Fixes<a class="headerlink" href="#id38" title="Link to this heading">¶</a></h3>
+<section id="id41">
+<h3>Bug Fixes<a class="headerlink" href="#id41" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>cassandra-driver for Python 3.12 Linux is compiled without libev support (PYTHON-1378)</p></li>
 <li><p>Consider moving to native wheel builds for OS X and removing universal2 wheels (PYTHON-1379)</p></li>
 </ul>
 </section>
 </section>
-<section id="id39">
-<h2>3.29.0<a class="headerlink" href="#id39" title="Link to this heading">¶</a></h2>
+<section id="id42">
+<h2>3.29.0<a class="headerlink" href="#id42" title="Link to this heading">¶</a></h2>
 <p>December 19, 2023</p>
-<section id="id40">
-<h3>Features<a class="headerlink" href="#id40" title="Link to this heading">¶</a></h3>
+<section id="id43">
+<h3>Features<a class="headerlink" href="#id43" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Add support for Python 3.9 through 3.12, drop support for 3.7 (PYTHON-1283)</p></li>
 <li><p>Removal of dependency on six module (PR 1172)</p></li>
 <li><p>Raise explicit exception when deserializing a vector with a subtype that isn’t a constant size (PYTHON-1371)</p></li>
 </ul>
 </section>
-<section id="id41">
-<h3>Others<a class="headerlink" href="#id41" title="Link to this heading">¶</a></h3>
+<section id="id44">
+<h3>Others<a class="headerlink" href="#id44" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Remove outdated Python pre-3.7 references (PR 1186)</p></li>
 <li><p>Remove backup(.bak) files (PR 1185)</p></li>
@@ -952,25 +1015,25 @@ and, in the clients table, to the operator reading the row.</p></li>
 </ul>
 </section>
 </section>
-<section id="id42">
-<h2>3.28.0<a class="headerlink" href="#id42" title="Link to this heading">¶</a></h2>
+<section id="id45">
+<h2>3.28.0<a class="headerlink" href="#id45" title="Link to this heading">¶</a></h2>
 <p>June 5, 2023</p>
-<section id="id43">
-<h3>Features<a class="headerlink" href="#id43" title="Link to this heading">¶</a></h3>
+<section id="id46">
+<h3>Features<a class="headerlink" href="#id46" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Add support for vector type (PYTHON-1352)</p></li>
 <li><p>Cryptography module is now an optional dependency (PYTHON-1351)</p></li>
 </ul>
 </section>
-<section id="id44">
-<h3>Bug Fixes<a class="headerlink" href="#id44" title="Link to this heading">¶</a></h3>
+<section id="id47">
+<h3>Bug Fixes<a class="headerlink" href="#id47" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Store IV along with encrypted text when using column-level encryption (PYTHON-1350)</p></li>
 <li><p>Create session-specific protocol handlers to contain session-specific CLE policies (PYTHON-1356)</p></li>
 </ul>
 </section>
-<section id="id45">
-<h3>Others<a class="headerlink" href="#id45" title="Link to this heading">¶</a></h3>
+<section id="id48">
+<h3>Others<a class="headerlink" href="#id48" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Use Cython for smoke builds (PYTHON-1343)</p></li>
 <li><p>Don’t fail when inserting UDTs with prepared queries with some missing fields (PR 1151)</p></li>
@@ -980,35 +1043,35 @@ and, in the clients table, to the operator reading the row.</p></li>
 </ul>
 </section>
 </section>
-<section id="id46">
-<h2>3.27.0<a class="headerlink" href="#id46" title="Link to this heading">¶</a></h2>
+<section id="id49">
+<h2>3.27.0<a class="headerlink" href="#id49" title="Link to this heading">¶</a></h2>
 <p>May 1, 2023</p>
-<section id="id47">
-<h3>Features<a class="headerlink" href="#id47" title="Link to this heading">¶</a></h3>
+<section id="id50">
+<h3>Features<a class="headerlink" href="#id50" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Add support for client-side encryption (PYTHON-1341)</p></li>
 </ul>
 </section>
 </section>
-<section id="id48">
-<h2>3.26.0<a class="headerlink" href="#id48" title="Link to this heading">¶</a></h2>
+<section id="id51">
+<h2>3.26.0<a class="headerlink" href="#id51" title="Link to this heading">¶</a></h2>
 <p>March 13, 2023</p>
-<section id="id49">
-<h3>Features<a class="headerlink" href="#id49" title="Link to this heading">¶</a></h3>
+<section id="id52">
+<h3>Features<a class="headerlink" href="#id52" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Add support for execution profiles in execute_concurrent (PR 1122)</p></li>
 </ul>
 </section>
-<section id="id50">
-<h3>Bug Fixes<a class="headerlink" href="#id50" title="Link to this heading">¶</a></h3>
+<section id="id53">
+<h3>Bug Fixes<a class="headerlink" href="#id53" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Handle empty non-final result pages (PR 1110)</p></li>
 <li><p>Do not re-use stream IDs for in-flight requests (PR 1114)</p></li>
 <li><p>Asyncore race condition cause logging exception on shutdown (PYTHON-1266)</p></li>
 </ul>
 </section>
-<section id="id51">
-<h3>Others<a class="headerlink" href="#id51" title="Link to this heading">¶</a></h3>
+<section id="id54">
+<h3>Others<a class="headerlink" href="#id54" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Fix deprecation warning in query tracing (PR 1103)</p></li>
 <li><p>Remove mutable default values from some tests (PR 1116)</p></li>
@@ -1031,45 +1094,45 @@ and, in the clients table, to the operator reading the row.</p></li>
 </ul>
 </section>
 </section>
-<section id="id52">
-<h2>3.25.0<a class="headerlink" href="#id52" title="Link to this heading">¶</a></h2>
+<section id="id55">
+<h2>3.25.0<a class="headerlink" href="#id55" title="Link to this heading">¶</a></h2>
 <p>March 18, 2021</p>
-<section id="id53">
-<h3>Features<a class="headerlink" href="#id53" title="Link to this heading">¶</a></h3>
+<section id="id56">
+<h3>Features<a class="headerlink" href="#id56" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Ensure the driver can connect when invalid peer hosts are in system.peers (PYTHON-1260)</p></li>
 <li><p>Implement protocol v5 checksumming (PYTHON-1258)</p></li>
 <li><p>Fix the default cqlengine connection mechanism to work with Astra (PYTHON-1265)</p></li>
 </ul>
 </section>
-<section id="id54">
-<h3>Bug Fixes<a class="headerlink" href="#id54" title="Link to this heading">¶</a></h3>
+<section id="id57">
+<h3>Bug Fixes<a class="headerlink" href="#id57" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Asyncore race condition cause logging exception on shutdown (PYTHON-1266)</p></li>
 <li><p>Update list of reserved keywords (PYTHON-1269)</p></li>
 </ul>
 </section>
-<section id="id55">
-<h3>Others<a class="headerlink" href="#id55" title="Link to this heading">¶</a></h3>
+<section id="id58">
+<h3>Others<a class="headerlink" href="#id58" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Drop Python 3.4 support (PYTHON-1220)</p></li>
 <li><p>Update security documentation and examples to use PROTOCOL_TLS (PYTHON-1264)</p></li>
 </ul>
 </section>
 </section>
-<section id="id56">
-<h2>3.24.0<a class="headerlink" href="#id56" title="Link to this heading">¶</a></h2>
+<section id="id59">
+<h2>3.24.0<a class="headerlink" href="#id59" title="Link to this heading">¶</a></h2>
 <p>June 18, 2020</p>
-<section id="id57">
-<h3>Features<a class="headerlink" href="#id57" title="Link to this heading">¶</a></h3>
+<section id="id60">
+<h3>Features<a class="headerlink" href="#id60" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Make geomet an optional dependency at runtime (PYTHON-1237)</p></li>
 <li><p>Add use_default_tempdir cloud config options (PYTHON-1245)</p></li>
 <li><p>Tcp flow control for libevreactor (PYTHON-1248)</p></li>
 </ul>
 </section>
-<section id="id58">
-<h3>Bug Fixes<a class="headerlink" href="#id58" title="Link to this heading">¶</a></h3>
+<section id="id61">
+<h3>Bug Fixes<a class="headerlink" href="#id61" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Unable to connect to a cloud cluster using Ubuntu 20.04 (PYTHON-1238)</p></li>
 <li><p>PlainTextAuthProvider fails with unicode chars and Python3 (PYTHON-1241)</p></li>
@@ -1078,8 +1141,8 @@ and, in the clients table, to the operator reading the row.</p></li>
 <li><p>[GRAPH] Fix elementMap() result deserialization (PYTHON-1233)</p></li>
 </ul>
 </section>
-<section id="id59">
-<h3>Others<a class="headerlink" href="#id59" title="Link to this heading">¶</a></h3>
+<section id="id62">
+<h3>Others<a class="headerlink" href="#id62" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Bump geomet dependency version to 0.2 (PYTHON-1243)</p></li>
 <li><p>Bump gremlinpython dependency version to 3.4.6 (PYTHON-1212)</p></li>
@@ -1087,28 +1150,28 @@ and, in the clients table, to the operator reading the row.</p></li>
 </ul>
 </section>
 </section>
-<section id="id60">
-<h2>3.23.0<a class="headerlink" href="#id60" title="Link to this heading">¶</a></h2>
+<section id="id63">
+<h2>3.23.0<a class="headerlink" href="#id63" title="Link to this heading">¶</a></h2>
 <p>April 6, 2020</p>
-<section id="id61">
-<h3>Features<a class="headerlink" href="#id61" title="Link to this heading">¶</a></h3>
+<section id="id64">
+<h3>Features<a class="headerlink" href="#id64" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Transient Replication Support (PYTHON-1207)</p></li>
 <li><p>Support system.peers_v2 and port discovery for C* 4.0 (PYTHON-700)</p></li>
 </ul>
 </section>
-<section id="id62">
-<h3>Bug Fixes<a class="headerlink" href="#id62" title="Link to this heading">¶</a></h3>
+<section id="id65">
+<h3>Bug Fixes<a class="headerlink" href="#id65" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Asyncore logging exception on shutdown (PYTHON-1228)</p></li>
 </ul>
 </section>
 </section>
-<section id="id63">
-<h2>3.22.0<a class="headerlink" href="#id63" title="Link to this heading">¶</a></h2>
+<section id="id66">
+<h2>3.22.0<a class="headerlink" href="#id66" title="Link to this heading">¶</a></h2>
 <p>February 26, 2020</p>
-<section id="id64">
-<h3>Features<a class="headerlink" href="#id64" title="Link to this heading">¶</a></h3>
+<section id="id67">
+<h3>Features<a class="headerlink" href="#id67" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Add all() function to the ResultSet API (PYTHON-1203)</p></li>
 <li><p>Parse new schema metadata in NGDG and generate table edges CQL syntax (PYTHON-996)</p></li>
@@ -1131,18 +1194,18 @@ and, in the clients table, to the operator reading the row.</p></li>
 <li><p>Make graph metadata handling more robust (PYTHON-1204)</p></li>
 </ul>
 </section>
-<section id="id65">
-<h3>Bug Fixes<a class="headerlink" href="#id65" title="Link to this heading">¶</a></h3>
+<section id="id68">
+<h3>Bug Fixes<a class="headerlink" href="#id68" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Make sure to only query the native_transport_address column with DSE (PYTHON-1205)</p></li>
 </ul>
 </section>
 </section>
-<section id="id66">
-<h2>3.21.0<a class="headerlink" href="#id66" title="Link to this heading">¶</a></h2>
+<section id="id69">
+<h2>3.21.0<a class="headerlink" href="#id69" title="Link to this heading">¶</a></h2>
 <p>January 15, 2020</p>
-<section id="id67">
-<h3>Features<a class="headerlink" href="#id67" title="Link to this heading">¶</a></h3>
+<section id="id70">
+<h3>Features<a class="headerlink" href="#id70" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Unified driver: merge core and DSE drivers into a single package (PYTHON-1130)</p></li>
 <li><p>Add Python 3.8 support (PYTHON-1189)</p></li>
@@ -1155,8 +1218,8 @@ and, in the clients table, to the operator reading the row.</p></li>
 <li><p>[GRAPH] Ability to execute Fluent Graph queries asynchronously (PYTHON-1129)</p></li>
 </ul>
 </section>
-<section id="id68">
-<h3>Bug Fixes<a class="headerlink" href="#id68" title="Link to this heading">¶</a></h3>
+<section id="id71">
+<h3>Bug Fixes<a class="headerlink" href="#id71" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Handle prepared id mismatch when repreparing on the fly (PYTHON-1124)</p></li>
 <li><p>re-raising the CQLEngineException will fail on Python 3 (PYTHON-1166)</p></li>
@@ -1167,8 +1230,8 @@ and, in the clients table, to the operator reading the row.</p></li>
 <li><p>Insights fail to serialize the startup message when the SSL Context is from PyOpenSSL (PYTHON-1192)</p></li>
 </ul>
 </section>
-<section id="id69">
-<h3>Others<a class="headerlink" href="#id69" title="Link to this heading">¶</a></h3>
+<section id="id72">
+<h3>Others<a class="headerlink" href="#id72" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>The driver has a new dependency: geomet. It comes from the dse-driver unification and
 is used to support DSE geo types.</p></li>
@@ -1178,16 +1241,16 @@ is used to support DSE geo types.</p></li>
 <li><p>Publish binary wheel distributions (PYTHON-1013)</p></li>
 </ul>
 </section>
-<section id="id70">
-<h3>Deprecations<a class="headerlink" href="#id70" title="Link to this heading">¶</a></h3>
+<section id="id73">
+<h3>Deprecations<a class="headerlink" href="#id73" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>DSELoadBalancingPolicy will be removed in the next major, consider using
 the DefaultLoadBalancingPolicy.</p></li>
 </ul>
 <p>Merged from dse-driver:</p>
 </section>
-<section id="id71">
-<h3>Features<a class="headerlink" href="#id71" title="Link to this heading">¶</a></h3>
+<section id="id74">
+<h3>Features<a class="headerlink" href="#id74" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Insights integration (PYTHON-1047)</p></li>
 <li><p>Graph execution profiles should preserve their graph_source when graph_options is overridden (PYTHON-1021)</p></li>
@@ -1215,8 +1278,8 @@ the DefaultLoadBalancingPolicy.</p></li>
 <li><p>Target graph analytics query to spark master when available (PYTHON-510)</p></li>
 </ul>
 </section>
-<section id="id72">
-<h3>Bug Fixes<a class="headerlink" href="#id72" title="Link to this heading">¶</a></h3>
+<section id="id75">
+<h3>Bug Fixes<a class="headerlink" href="#id75" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Continuous paging sessions raise RuntimeError when results are not entirely consumed (PYTHON-1054)</p></li>
 <li><p>GraphSON Property deserializer should return a dict instead of a set (PYTHON-1033)</p></li>
@@ -1243,38 +1306,38 @@ the DefaultLoadBalancingPolicy.</p></li>
 </ul>
 </section>
 </section>
-<section id="id73">
-<h2>3.20.2<a class="headerlink" href="#id73" title="Link to this heading">¶</a></h2>
+<section id="id76">
+<h2>3.20.2<a class="headerlink" href="#id76" title="Link to this heading">¶</a></h2>
 <p>November 19, 2019</p>
-<section id="id74">
-<h3>Bug Fixes<a class="headerlink" href="#id74" title="Link to this heading">¶</a></h3>
+<section id="id77">
+<h3>Bug Fixes<a class="headerlink" href="#id77" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Fix import error for old python installation without SSLContext (PYTHON-1183)</p></li>
 </ul>
 </section>
 </section>
-<section id="id75">
-<h2>3.20.1<a class="headerlink" href="#id75" title="Link to this heading">¶</a></h2>
+<section id="id78">
+<h2>3.20.1<a class="headerlink" href="#id78" title="Link to this heading">¶</a></h2>
 <p>November 6, 2019</p>
-<section id="id76">
-<h3>Bug Fixes<a class="headerlink" href="#id76" title="Link to this heading">¶</a></h3>
+<section id="id79">
+<h3>Bug Fixes<a class="headerlink" href="#id79" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>ValueError: too many values to unpack (expected 2)” when there are two dashes in server version number (PYTHON-1172)</p></li>
 </ul>
 </section>
 </section>
-<section id="id77">
-<h2>3.20.0<a class="headerlink" href="#id77" title="Link to this heading">¶</a></h2>
+<section id="id80">
+<h2>3.20.0<a class="headerlink" href="#id80" title="Link to this heading">¶</a></h2>
 <p>October 28, 2019</p>
-<section id="id78">
-<h3>Features<a class="headerlink" href="#id78" title="Link to this heading">¶</a></h3>
+<section id="id81">
+<h3>Features<a class="headerlink" href="#id81" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>DataStax Astra Support (PYTHON-1074)</p></li>
 <li><p>Use 4.0 schema parser in 4 alpha and snapshot builds (PYTHON-1158)</p></li>
 </ul>
 </section>
-<section id="id79">
-<h3>Bug Fixes<a class="headerlink" href="#id79" title="Link to this heading">¶</a></h3>
+<section id="id82">
+<h3>Bug Fixes<a class="headerlink" href="#id82" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Connection setup methods prevent using ExecutionProfile in cqlengine (PYTHON-1009)</p></li>
 <li><p>Driver deadlock if all connections dropped by heartbeat whilst request in flight and request times out (PYTHON-1044)</p></li>
@@ -1282,11 +1345,11 @@ the DefaultLoadBalancingPolicy.</p></li>
 </ul>
 </section>
 </section>
-<section id="id80">
-<h2>3.19.0<a class="headerlink" href="#id80" title="Link to this heading">¶</a></h2>
+<section id="id83">
+<h2>3.19.0<a class="headerlink" href="#id83" title="Link to this heading">¶</a></h2>
 <p>August 26, 2019</p>
-<section id="id81">
-<h3>Features<a class="headerlink" href="#id81" title="Link to this heading">¶</a></h3>
+<section id="id84">
+<h3>Features<a class="headerlink" href="#id84" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Add Python 3.7 support (PYTHON-1016)</p></li>
 <li><p>Future-proof Mapping imports (PYTHON-1023)</p></li>
@@ -1294,8 +1357,8 @@ the DefaultLoadBalancingPolicy.</p></li>
 <li><p>NTS Token Replica Map Generation is slow (PYTHON-622)</p></li>
 </ul>
 </section>
-<section id="id82">
-<h3>Bug Fixes<a class="headerlink" href="#id82" title="Link to this heading">¶</a></h3>
+<section id="id85">
+<h3>Bug Fixes<a class="headerlink" href="#id85" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>as_cql_query UDF/UDA parameters incorrectly includes “frozen” if arguments are collections (PYTHON-1031)</p></li>
 <li><p>cqlengine does not currently support combining TTL and TIMESTAMP on INSERT (PYTHON-1093)</p></li>
@@ -1306,19 +1369,19 @@ the DefaultLoadBalancingPolicy.</p></li>
 <li><p>Exception when use pk__token__gt filter In python 3.7 (PYTHON-1121)</p></li>
 </ul>
 </section>
-<section id="id83">
-<h3>Other<a class="headerlink" href="#id83" title="Link to this heading">¶</a></h3>
+<section id="id86">
+<h3>Other<a class="headerlink" href="#id86" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Remove invalid warning in set_session when we initialize a default connection (PYTHON-1104)</p></li>
 <li><p>Set the proper default ExecutionProfile.row_factory value (PYTHON-1119)</p></li>
 </ul>
 </section>
 </section>
-<section id="id84">
-<h2>3.18.0<a class="headerlink" href="#id84" title="Link to this heading">¶</a></h2>
+<section id="id87">
+<h2>3.18.0<a class="headerlink" href="#id87" title="Link to this heading">¶</a></h2>
 <p>May 27, 2019</p>
-<section id="id85">
-<h3>Features<a class="headerlink" href="#id85" title="Link to this heading">¶</a></h3>
+<section id="id88">
+<h3>Features<a class="headerlink" href="#id88" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Abstract Host Connection information (PYTHON-1079)</p></li>
 <li><p>Improve version parsing to support a non-integer 4th component (PYTHON-1091)</p></li>
@@ -1326,8 +1389,8 @@ the DefaultLoadBalancingPolicy.</p></li>
 <li><p>Add jitter to ExponentialReconnectionPolicy (PYTHON-1065)</p></li>
 </ul>
 </section>
-<section id="id86">
-<h3>Bug Fixes<a class="headerlink" href="#id86" title="Link to this heading">¶</a></h3>
+<section id="id89">
+<h3>Bug Fixes<a class="headerlink" href="#id89" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Fix error when preparing queries with beta protocol v5 (PYTHON-1081)</p></li>
 <li><p>Accept legacy empty strings as column names (PYTHON-1082)</p></li>
@@ -1335,21 +1398,21 @@ the DefaultLoadBalancingPolicy.</p></li>
 </ul>
 </section>
 </section>
-<section id="id87">
-<h2>3.17.1<a class="headerlink" href="#id87" title="Link to this heading">¶</a></h2>
+<section id="id90">
+<h2>3.17.1<a class="headerlink" href="#id90" title="Link to this heading">¶</a></h2>
 <p>May 2, 2019</p>
-<section id="id88">
-<h3>Bug Fixes<a class="headerlink" href="#id88" title="Link to this heading">¶</a></h3>
+<section id="id91">
+<h3>Bug Fixes<a class="headerlink" href="#id91" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Socket errors EAGAIN/EWOULDBLOCK are not handled properly and cause timeouts (PYTHON-1089)</p></li>
 </ul>
 </section>
 </section>
-<section id="id89">
-<h2>3.17.0<a class="headerlink" href="#id89" title="Link to this heading">¶</a></h2>
+<section id="id92">
+<h2>3.17.0<a class="headerlink" href="#id92" title="Link to this heading">¶</a></h2>
 <p>February 19, 2019</p>
-<section id="id90">
-<h3>Features<a class="headerlink" href="#id90" title="Link to this heading">¶</a></h3>
+<section id="id93">
+<h3>Features<a class="headerlink" href="#id93" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Send driver name and version in startup message (PYTHON-1068)</p></li>
 <li><p>Add Cluster ssl_context option to enable SSL (PYTHON-995)</p></li>
@@ -1359,23 +1422,23 @@ the DefaultLoadBalancingPolicy.</p></li>
 <li><p>Add host kwarg to Session.execute/execute_async APIs to send a query to a specific node (PYTHON-993)</p></li>
 </ul>
 </section>
-<section id="id91">
-<h3>Bug Fixes<a class="headerlink" href="#id91" title="Link to this heading">¶</a></h3>
+<section id="id94">
+<h3>Bug Fixes<a class="headerlink" href="#id94" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>NoHostAvailable when all hosts are up and connectable (PYTHON-891)</p></li>
 <li><p>Serial consistency level is not used (PYTHON-1007)</p></li>
 </ul>
 </section>
-<section id="id92">
-<h3>Other<a class="headerlink" href="#id92" title="Link to this heading">¶</a></h3>
+<section id="id95">
+<h3>Other<a class="headerlink" href="#id95" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Fail faster on incorrect lz4 import (PYTHON-1042)</p></li>
 <li><p>Bump Cython dependency version to 0.29 (PYTHON-1036)</p></li>
 <li><p>Expand Driver SSL Documentation (PYTHON-740)</p></li>
 </ul>
 </section>
-<section id="id93">
-<h3>Deprecations<a class="headerlink" href="#id93" title="Link to this heading">¶</a></h3>
+<section id="id96">
+<h3>Deprecations<a class="headerlink" href="#id96" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Using Cluster.ssl_options to enable SSL is deprecated and will be removed in
 the next major release, use ssl_context.</p></li>
@@ -1384,11 +1447,11 @@ removed in the next major release. (PYTHON-937)</p></li>
 </ul>
 </section>
 </section>
-<section id="id94">
-<h2>3.16.0<a class="headerlink" href="#id94" title="Link to this heading">¶</a></h2>
+<section id="id97">
+<h2>3.16.0<a class="headerlink" href="#id97" title="Link to this heading">¶</a></h2>
 <p>November 12, 2018</p>
-<section id="id95">
-<h3>Bug Fixes<a class="headerlink" href="#id95" title="Link to this heading">¶</a></h3>
+<section id="id98">
+<h3>Bug Fixes<a class="headerlink" href="#id98" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Improve and fix socket error-catching code in nonblocking-socket reactors (PYTHON-1024)</p></li>
 <li><p>Non-ASCII characters in schema break CQL string generation (PYTHON-1008)</p></li>
@@ -1398,35 +1461,35 @@ removed in the next major release. (PYTHON-937)</p></li>
 <li><p>Cluster instantiation fails if any contact points’ hostname resolution fails (PYTHON-895)</p></li>
 </ul>
 </section>
-<section id="id96">
-<h3>Other<a class="headerlink" href="#id96" title="Link to this heading">¶</a></h3>
+<section id="id99">
+<h3>Other<a class="headerlink" href="#id99" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Fix tests when RF is not maintained if we decomission a node (PYTHON-1017)</p></li>
 <li><p>Fix wrong use of ResultSet indexing (PYTHON-1015)</p></li>
 </ul>
 </section>
 </section>
-<section id="id97">
-<h2>3.15.1<a class="headerlink" href="#id97" title="Link to this heading">¶</a></h2>
+<section id="id100">
+<h2>3.15.1<a class="headerlink" href="#id100" title="Link to this heading">¶</a></h2>
 <p>September 6, 2018</p>
-<section id="id98">
-<h3>Bug Fixes<a class="headerlink" href="#id98" title="Link to this heading">¶</a></h3>
+<section id="id101">
+<h3>Bug Fixes<a class="headerlink" href="#id101" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>C* 4.0 schema-parsing logic breaks running against DSE 6.0.X (PYTHON-1018)</p></li>
 </ul>
 </section>
 </section>
-<section id="id99">
-<h2>3.15.0<a class="headerlink" href="#id99" title="Link to this heading">¶</a></h2>
+<section id="id102">
+<h2>3.15.0<a class="headerlink" href="#id102" title="Link to this heading">¶</a></h2>
 <p>August 30, 2018</p>
-<section id="id100">
-<h3>Features<a class="headerlink" href="#id100" title="Link to this heading">¶</a></h3>
+<section id="id103">
+<h3>Features<a class="headerlink" href="#id103" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Parse Virtual Keyspace Metadata (PYTHON-992)</p></li>
 </ul>
 </section>
-<section id="id101">
-<h3>Bug Fixes<a class="headerlink" href="#id101" title="Link to this heading">¶</a></h3>
+<section id="id104">
+<h3>Bug Fixes<a class="headerlink" href="#id104" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Tokenmap.get_replicas returns the wrong value if token coincides with the end of the range (PYTHON-978)</p></li>
 <li><p>Python Driver fails with “more than 255 arguments” python exception when &gt; 255 columns specified in query response (PYTHON-893)</p></li>
@@ -1434,8 +1497,8 @@ removed in the next major release. (PYTHON-937)</p></li>
 <li><p>Asyncore reactors should use a global variable instead of a class variable for the event loop (PYTHON-697)</p></li>
 </ul>
 </section>
-<section id="id102">
-<h3>Other<a class="headerlink" href="#id102" title="Link to this heading">¶</a></h3>
+<section id="id105">
+<h3>Other<a class="headerlink" href="#id105" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Use global variable for libev loops so it can be subclassed (PYTHON-973)</p></li>
 <li><p>Update SchemaParser for V4 (PYTHON-1006)</p></li>
@@ -1443,11 +1506,11 @@ removed in the next major release. (PYTHON-937)</p></li>
 </ul>
 </section>
 </section>
-<section id="id103">
-<h2>3.14.0<a class="headerlink" href="#id103" title="Link to this heading">¶</a></h2>
+<section id="id106">
+<h2>3.14.0<a class="headerlink" href="#id106" title="Link to this heading">¶</a></h2>
 <p>April 17, 2018</p>
-<section id="id104">
-<h3>Features<a class="headerlink" href="#id104" title="Link to this heading">¶</a></h3>
+<section id="id107">
+<h3>Features<a class="headerlink" href="#id107" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Add one() function to the ResultSet API (PYTHON-947)</p></li>
 <li><p>Create an utility function to fetch concurrently many keys from the same replica (PYTHON-647)</p></li>
@@ -1456,8 +1519,8 @@ removed in the next major release. (PYTHON-937)</p></li>
 <li><p>Support IS NOT NULL operator in cqlengine (PYTHON-968)</p></li>
 </ul>
 </section>
-<section id="id105">
-<h3>Other<a class="headerlink" href="#id105" title="Link to this heading">¶</a></h3>
+<section id="id108">
+<h3>Other<a class="headerlink" href="#id108" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Fix Broken Links in Docs (PYTHON-916)</p></li>
 <li><p>Reevaluate MONKEY_PATCH_LOOP in test codebase (PYTHON-903)</p></li>
@@ -1472,18 +1535,18 @@ removed in the next major release. (PYTHON-937)</p></li>
 </ul>
 </section>
 </section>
-<section id="id106">
-<h2>3.13.0<a class="headerlink" href="#id106" title="Link to this heading">¶</a></h2>
+<section id="id109">
+<h2>3.13.0<a class="headerlink" href="#id109" title="Link to this heading">¶</a></h2>
 <p>January 30, 2018</p>
-<section id="id107">
-<h3>Features<a class="headerlink" href="#id107" title="Link to this heading">¶</a></h3>
+<section id="id110">
+<h3>Features<a class="headerlink" href="#id110" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>cqlengine: LIKE filter operator (PYTHON-512)</p></li>
 <li><p>Support cassandra.query.BatchType with cqlengine BatchQuery (PYTHON-888)</p></li>
 </ul>
 </section>
-<section id="id108">
-<h3>Bug Fixes<a class="headerlink" href="#id108" title="Link to this heading">¶</a></h3>
+<section id="id111">
+<h3>Bug Fixes<a class="headerlink" href="#id111" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>AttributeError: ‘NoneType’ object has no attribute ‘add_timer’ (PYTHON-862)</p></li>
 <li><p>Support retry_policy in PreparedStatement (PYTHON-861)</p></li>
@@ -1493,8 +1556,8 @@ removed in the next major release. (PYTHON-937)</p></li>
 <li><p>ResultSet.was_applied doesn’t support batch with LWT statements (PYTHON-848)</p></li>
 </ul>
 </section>
-<section id="id109">
-<h3>Other<a class="headerlink" href="#id109" title="Link to this heading">¶</a></h3>
+<section id="id112">
+<h3>Other<a class="headerlink" href="#id112" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>cqlengine: avoid warning when unregistering connection on shutdown (PYTHON-865)</p></li>
 <li><p>Fix DeprecationWarning of log.warn (PYTHON-846)</p></li>
@@ -1509,11 +1572,11 @@ removed in the next major release. (PYTHON-937)</p></li>
 </ul>
 </section>
 </section>
-<section id="id110">
-<h2>3.12.0<a class="headerlink" href="#id110" title="Link to this heading">¶</a></h2>
+<section id="id113">
+<h2>3.12.0<a class="headerlink" href="#id113" title="Link to this heading">¶</a></h2>
 <p>November 6, 2017</p>
-<section id="id111">
-<h3>Features<a class="headerlink" href="#id111" title="Link to this heading">¶</a></h3>
+<section id="id114">
+<h3>Features<a class="headerlink" href="#id114" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Send keyspace in QUERY, PREPARE, and BATCH messages (PYTHON-678)</p></li>
 <li><p>Add IPv4Address/IPv6Address support for inet types (PYTHON-751)</p></li>
@@ -1527,8 +1590,8 @@ removed in the next major release. (PYTHON-937)</p></li>
 <li><p>Add asyncio reactor (PYTHON-507)</p></li>
 </ul>
 </section>
-<section id="id112">
-<h3>Bug Fixes<a class="headerlink" href="#id112" title="Link to this heading">¶</a></h3>
+<section id="id115">
+<h3>Bug Fixes<a class="headerlink" href="#id115" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Both _set_final_exception/result called for the same ResponseFuture (PYTHON-630)</p></li>
 <li><p>Use of DCAwareRoundRobinPolicy raises NoHostAvailable exception (PYTHON-781)</p></li>
@@ -1542,26 +1605,26 @@ removed in the next major release. (PYTHON-937)</p></li>
 <li><p>Use of DCAwareRoundRobinPolicy raises NoHostAvailable exception       (PYTHON-781)</p></li>
 </ul>
 </section>
-<section id="id113">
-<h3>Other<a class="headerlink" href="#id113" title="Link to this heading">¶</a></h3>
+<section id="id116">
+<h3>Other<a class="headerlink" href="#id116" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Remove DeprecationWarning when using WhiteListRoundRobinPolicy (PYTHON-810)</p></li>
 <li><p>Bump Cython dependency version to 0.27 (PYTHON-833)</p></li>
 </ul>
 </section>
 </section>
-<section id="id114">
-<h2>3.11.0<a class="headerlink" href="#id114" title="Link to this heading">¶</a></h2>
+<section id="id117">
+<h2>3.11.0<a class="headerlink" href="#id117" title="Link to this heading">¶</a></h2>
 <p>July 24, 2017</p>
-<section id="id115">
-<h3>Features<a class="headerlink" href="#id115" title="Link to this heading">¶</a></h3>
+<section id="id118">
+<h3>Features<a class="headerlink" href="#id118" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Add idle_heartbeat_timeout cluster option to tune how long to wait for heartbeat responses. (PYTHON-762)</p></li>
 <li><p>Add HostFilterPolicy (PYTHON-761)</p></li>
 </ul>
 </section>
-<section id="id116">
-<h3>Bug Fixes<a class="headerlink" href="#id116" title="Link to this heading">¶</a></h3>
+<section id="id119">
+<h3>Bug Fixes<a class="headerlink" href="#id119" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>is_idempotent flag is not propagated from PreparedStatement to BoundStatement (PYTHON-736)</p></li>
 <li><p>Fix asyncore hang on exit (PYTHON-767)</p></li>
@@ -1574,8 +1637,8 @@ removed in the next major release. (PYTHON-937)</p></li>
 <li><p>Fix .values_list by using db names internally (cqlengine) (PYTHON-785)</p></li>
 </ul>
 </section>
-<section id="id117">
-<h3>Other<a class="headerlink" href="#id117" title="Link to this heading">¶</a></h3>
+<section id="id120">
+<h3>Other<a class="headerlink" href="#id120" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Bump Cython dependency version to 0.25.2 (PYTHON-754)</p></li>
 <li><p>Fix DeprecationWarning when using lz4 (PYTHON-769)</p></li>
@@ -1586,19 +1649,19 @@ removed in the next major release. (PYTHON-937)</p></li>
 </ul>
 </section>
 </section>
-<section id="id118">
-<h2>3.10.0<a class="headerlink" href="#id118" title="Link to this heading">¶</a></h2>
+<section id="id121">
+<h2>3.10.0<a class="headerlink" href="#id121" title="Link to this heading">¶</a></h2>
 <p>May 24, 2017</p>
-<section id="id119">
-<h3>Features<a class="headerlink" href="#id119" title="Link to this heading">¶</a></h3>
+<section id="id122">
+<h3>Features<a class="headerlink" href="#id122" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Add Duration type to cqlengine (PYTHON-750)</p></li>
 <li><p>Community PR review: Raise error on primary key update only if its value changed (PYTHON-705)</p></li>
 <li><p>get_query_trace() contract is ambiguous (PYTHON-196)</p></li>
 </ul>
 </section>
-<section id="id120">
-<h3>Bug Fixes<a class="headerlink" href="#id120" title="Link to this heading">¶</a></h3>
+<section id="id123">
+<h3>Bug Fixes<a class="headerlink" href="#id123" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Queries using speculative execution policy timeout prematurely (PYTHON-755)</p></li>
 <li><p>Fix <cite>map</cite> where results are not consumed (PYTHON-749)</p></li>
@@ -1614,8 +1677,8 @@ removed in the next major release. (PYTHON-937)</p></li>
 <li><p>Avoid using nonexistent prepared statement in ResponseFuture (PYTHON-706)</p></li>
 </ul>
 </section>
-<section id="id121">
-<h3>Other<a class="headerlink" href="#id121" title="Link to this heading">¶</a></h3>
+<section id="id124">
+<h3>Other<a class="headerlink" href="#id124" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Update README (PYTHON-746)</p></li>
 <li><p>Test python versions 3.5 and 3.6 (PYTHON-737)</p></li>
@@ -1625,16 +1688,16 @@ removed in the next major release. (PYTHON-937)</p></li>
 </ul>
 </section>
 </section>
-<section id="id122">
-<h2>3.9.0<a class="headerlink" href="#id122" title="Link to this heading">¶</a></h2>
-<section id="id123">
-<h3>Features<a class="headerlink" href="#id123" title="Link to this heading">¶</a></h3>
+<section id="id125">
+<h2>3.9.0<a class="headerlink" href="#id125" title="Link to this heading">¶</a></h2>
+<section id="id126">
+<h3>Features<a class="headerlink" href="#id126" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>cqlengine: remove elements by key from a map (PYTHON-688)</p></li>
 </ul>
 </section>
-<section id="id124">
-<h3>Bug Fixes<a class="headerlink" href="#id124" title="Link to this heading">¶</a></h3>
+<section id="id127">
+<h3>Bug Fixes<a class="headerlink" href="#id127" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>improve error handling when connecting to non-existent keyspace (PYTHON-665)</p></li>
 <li><p>Sockets associated with sessions not getting cleaned up on session.shutdown() (PYTHON-673)</p></li>
@@ -1645,19 +1708,19 @@ removed in the next major release. (PYTHON-937)</p></li>
 <li><p>cqlengine: field value manager’s explicit flag is True when queried back from cassandra (PYTHON-719)</p></li>
 </ul>
 </section>
-<section id="id125">
-<h3>Other<a class="headerlink" href="#id125" title="Link to this heading">¶</a></h3>
+<section id="id128">
+<h3>Other<a class="headerlink" href="#id128" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Connection not closed in example_mapper (PYTHON-723)</p></li>
 <li><p>Remove mention of pre-2.0 C* versions from OSS 3.0+ docs (PYTHON-710)</p></li>
 </ul>
 </section>
 </section>
-<section id="id126">
-<h2>3.8.1<a class="headerlink" href="#id126" title="Link to this heading">¶</a></h2>
+<section id="id129">
+<h2>3.8.1<a class="headerlink" href="#id129" title="Link to this heading">¶</a></h2>
 <p>March 16, 2017</p>
-<section id="id127">
-<h3>Bug Fixes<a class="headerlink" href="#id127" title="Link to this heading">¶</a></h3>
+<section id="id130">
+<h3>Bug Fixes<a class="headerlink" href="#id130" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>implement __le__/__ge__/__ne__ on some custom types (PYTHON-714)</p></li>
 <li><p>Fix bug in eventlet and gevent reactors that could cause hangs (PYTHON-721)</p></li>
@@ -1665,10 +1728,10 @@ removed in the next major release. (PYTHON-937)</p></li>
 </ul>
 </section>
 </section>
-<section id="id128">
-<h2>3.8.0<a class="headerlink" href="#id128" title="Link to this heading">¶</a></h2>
-<section id="id129">
-<h3>Features<a class="headerlink" href="#id129" title="Link to this heading">¶</a></h3>
+<section id="id131">
+<h2>3.8.0<a class="headerlink" href="#id131" title="Link to this heading">¶</a></h2>
+<section id="id132">
+<h3>Features<a class="headerlink" href="#id132" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Quote index names in metadata CQL generation (PYTHON-616)</p></li>
 <li><p>On column deserialization failure, keep error message consistent between python and cython (PYTHON-631)</p></li>
@@ -1679,8 +1742,8 @@ removed in the next major release. (PYTHON-937)</p></li>
 <li><p>Send flags with PREPARE message in v5 (PYTHON-684)</p></li>
 </ul>
 </section>
-<section id="id130">
-<h3>Bug Fixes<a class="headerlink" href="#id130" title="Link to this heading">¶</a></h3>
+<section id="id133">
+<h3>Bug Fixes<a class="headerlink" href="#id133" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Potential Timing issue if application exits prior to session pool initialization (PYTHON-636)</p></li>
 <li><p>“Host X.X.X.X has been marked down” without any exceptions (PYTHON-640)</p></li>
@@ -1694,8 +1757,8 @@ removed in the next major release. (PYTHON-937)</p></li>
 <li><p>cassandra.cqlengine.connection.register_connection broken when hosts=None (PYTHON-692)</p></li>
 </ul>
 </section>
-<section id="id131">
-<h3>Other<a class="headerlink" href="#id131" title="Link to this heading">¶</a></h3>
+<section id="id134">
+<h3>Other<a class="headerlink" href="#id134" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Create a cqlengine doc section explaining None semantics (PYTHON-623)</p></li>
 <li><p>Resolve warnings in documentation generation (PYTHON-645)</p></li>
@@ -1704,21 +1767,21 @@ removed in the next major release. (PYTHON-937)</p></li>
 </ul>
 </section>
 </section>
-<section id="id132">
-<h2>3.7.1<a class="headerlink" href="#id132" title="Link to this heading">¶</a></h2>
+<section id="id135">
+<h2>3.7.1<a class="headerlink" href="#id135" title="Link to this heading">¶</a></h2>
 <p>October 26, 2016</p>
-<section id="id133">
-<h3>Bug Fixes<a class="headerlink" href="#id133" title="Link to this heading">¶</a></h3>
+<section id="id136">
+<h3>Bug Fixes<a class="headerlink" href="#id136" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Cython upgrade has broken stable version of cassandra-driver (PYTHON-656)</p></li>
 </ul>
 </section>
 </section>
-<section id="id134">
-<h2>3.7.0<a class="headerlink" href="#id134" title="Link to this heading">¶</a></h2>
+<section id="id137">
+<h2>3.7.0<a class="headerlink" href="#id137" title="Link to this heading">¶</a></h2>
 <p>September 13, 2016</p>
-<section id="id135">
-<h3>Features<a class="headerlink" href="#id135" title="Link to this heading">¶</a></h3>
+<section id="id138">
+<h3>Features<a class="headerlink" href="#id138" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Add v5 protocol failure map (PYTHON-619)</p></li>
 <li><p>Don’t return from initial connect on first error (PYTHON-617)</p></li>
@@ -1736,8 +1799,8 @@ removed in the next major release. (PYTHON-937)</p></li>
 <li><p>cqlengine: Connections: support of multiple keyspaces and sessions (PYTHON-613)</p></li>
 </ul>
 </section>
-<section id="id136">
-<h3>Bug Fixes<a class="headerlink" href="#id136" title="Link to this heading">¶</a></h3>
+<section id="id139">
+<h3>Bug Fixes<a class="headerlink" href="#id139" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Race when adding a pool while setting keyspace (PYTHON-628)</p></li>
 <li><p>Update results_metadata when prepared statement is reprepared (PYTHON-621)</p></li>
@@ -1748,11 +1811,11 @@ removed in the next major release. (PYTHON-937)</p></li>
 </ul>
 </section>
 </section>
-<section id="id137">
-<h2>3.6.0<a class="headerlink" href="#id137" title="Link to this heading">¶</a></h2>
+<section id="id140">
+<h2>3.6.0<a class="headerlink" href="#id140" title="Link to this heading">¶</a></h2>
 <p>August 1, 2016</p>
-<section id="id138">
-<h3>Features<a class="headerlink" href="#id138" title="Link to this heading">¶</a></h3>
+<section id="id141">
+<h3>Features<a class="headerlink" href="#id141" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Handle null values in NumpyProtocolHandler (PYTHON-553)</p></li>
 <li><p>Collect greplin scales stats per cluster (PYTHON-561)</p></li>
@@ -1765,8 +1828,8 @@ removed in the next major release. (PYTHON-937)</p></li>
 <li><p>Standardize Validation between Ascii and Text types in Cqlengine (PYTHON-609)</p></li>
 </ul>
 </section>
-<section id="id139">
-<h3>Bug Fixes<a class="headerlink" href="#id139" title="Link to this heading">¶</a></h3>
+<section id="id142">
+<h3>Bug Fixes<a class="headerlink" href="#id142" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Fix geventreactor with SSL support (PYTHON-600)</p></li>
 <li><p>Don’t downgrade protocol version if explicitly set (PYTHON-537)</p></li>
@@ -1784,41 +1847,41 @@ removed in the next major release. (PYTHON-937)</p></li>
 </ul>
 </section>
 </section>
-<section id="id140">
-<h2>3.5.0<a class="headerlink" href="#id140" title="Link to this heading">¶</a></h2>
+<section id="id143">
+<h2>3.5.0<a class="headerlink" href="#id143" title="Link to this heading">¶</a></h2>
 <p>June 27, 2016</p>
-<section id="id141">
-<h3>Features<a class="headerlink" href="#id141" title="Link to this heading">¶</a></h3>
+<section id="id144">
+<h3>Features<a class="headerlink" href="#id144" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Optional Execution Profiles for the core driver (PYTHON-569)</p></li>
 <li><p>API to get the host metadata associated with the control connection node (PYTHON-583)</p></li>
 <li><p>Expose CDC option in table metadata CQL (PYTHON-593)</p></li>
 </ul>
 </section>
-<section id="id142">
-<h3>Bug Fixes<a class="headerlink" href="#id142" title="Link to this heading">¶</a></h3>
+<section id="id145">
+<h3>Bug Fixes<a class="headerlink" href="#id145" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Clean up Asyncore socket map when fork is detected (PYTHON-577)</p></li>
 <li><p>cqlengine: QuerySet only() is not respected when there are deferred fields (PYTHON-560)</p></li>
 </ul>
 </section>
 </section>
-<section id="id143">
-<h2>3.4.1<a class="headerlink" href="#id143" title="Link to this heading">¶</a></h2>
+<section id="id146">
+<h2>3.4.1<a class="headerlink" href="#id146" title="Link to this heading">¶</a></h2>
 <p>May 26, 2016</p>
-<section id="id144">
-<h3>Bug Fixes<a class="headerlink" href="#id144" title="Link to this heading">¶</a></h3>
+<section id="id147">
+<h3>Bug Fixes<a class="headerlink" href="#id147" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Gevent connection closes on IO timeout (PYTHON-573)</p></li>
 <li><p>“dictionary changed size during iteration” with Python 3 (PYTHON-572)</p></li>
 </ul>
 </section>
 </section>
-<section id="id145">
-<h2>3.4.0<a class="headerlink" href="#id145" title="Link to this heading">¶</a></h2>
+<section id="id148">
+<h2>3.4.0<a class="headerlink" href="#id148" title="Link to this heading">¶</a></h2>
 <p>May 24, 2016</p>
-<section id="id146">
-<h3>Features<a class="headerlink" href="#id146" title="Link to this heading">¶</a></h3>
+<section id="id149">
+<h3>Features<a class="headerlink" href="#id149" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Include DSE version and workload in Host data (PYTHON-555)</p></li>
 <li><p>Add a context manager to Cluster and Session (PYTHON-521)</p></li>
@@ -1833,8 +1896,8 @@ removed in the next major release. (PYTHON-937)</p></li>
 <li><p>Write docs around working with datetime and timezones (PYTHON-394)</p></li>
 </ul>
 </section>
-<section id="id147">
-<h3>Bug Fixes<a class="headerlink" href="#id147" title="Link to this heading">¶</a></h3>
+<section id="id150">
+<h3>Bug Fixes<a class="headerlink" href="#id150" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>High CPU utilization when using asyncore event loop (PYTHON-239)</p></li>
 <li><p>Fix CQL Export for non-ASCII Identifiers (PYTHON-447)</p></li>
@@ -1849,11 +1912,11 @@ removed in the next major release. (PYTHON-937)</p></li>
 </ul>
 </section>
 </section>
-<section id="id148">
-<h2>3.3.0<a class="headerlink" href="#id148" title="Link to this heading">¶</a></h2>
+<section id="id151">
+<h2>3.3.0<a class="headerlink" href="#id151" title="Link to this heading">¶</a></h2>
 <p>May 2, 2016</p>
-<section id="id149">
-<h3>Features<a class="headerlink" href="#id149" title="Link to this heading">¶</a></h3>
+<section id="id152">
+<h3>Features<a class="headerlink" href="#id152" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Add an AddressTranslator interface (PYTHON-69)</p></li>
 <li><p>New Retry Policy Decision - try next host (PYTHON-285)</p></li>
@@ -1869,8 +1932,8 @@ removed in the next major release. (PYTHON-937)</p></li>
 <li><p>Specialized exceptions for metadata refresh methods failure (PYTHON-527)</p></li>
 </ul>
 </section>
-<section id="id150">
-<h3>Bug Fixes<a class="headerlink" href="#id150" title="Link to this heading">¶</a></h3>
+<section id="id153">
+<h3>Bug Fixes<a class="headerlink" href="#id153" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Resolve contact point hostnames to avoid duplicate hosts (PYTHON-103)</p></li>
 <li><p>GeventConnection stalls requests when read is a multiple of the input buffer size (PYTHON-429)</p></li>
@@ -1881,25 +1944,25 @@ removed in the next major release. (PYTHON-937)</p></li>
 </ul>
 </section>
 </section>
-<section id="id151">
-<h2>3.2.2<a class="headerlink" href="#id151" title="Link to this heading">¶</a></h2>
+<section id="id154">
+<h2>3.2.2<a class="headerlink" href="#id154" title="Link to this heading">¶</a></h2>
 <p>April 19, 2016</p>
 <ul class="simple">
 <li><p>Fix counter save-after-no-update (PYTHON-547)</p></li>
 </ul>
 </section>
-<section id="id152">
-<h2>3.2.1<a class="headerlink" href="#id152" title="Link to this heading">¶</a></h2>
+<section id="id155">
+<h2>3.2.1<a class="headerlink" href="#id155" title="Link to this heading">¶</a></h2>
 <p>April 13, 2016</p>
 <ul class="simple">
 <li><p>Introduced an update to allow deserializer compilation with recently released Cython 0.24 (PYTHON-542)</p></li>
 </ul>
 </section>
-<section id="id153">
-<h2>3.2.0<a class="headerlink" href="#id153" title="Link to this heading">¶</a></h2>
+<section id="id156">
+<h2>3.2.0<a class="headerlink" href="#id156" title="Link to this heading">¶</a></h2>
 <p>April 12, 2016</p>
-<section id="id154">
-<h3>Features<a class="headerlink" href="#id154" title="Link to this heading">¶</a></h3>
+<section id="id157">
+<h3>Features<a class="headerlink" href="#id157" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>cqlengine: Warn on sync_schema type mismatch (PYTHON-260)</p></li>
 <li><p>cqlengine: Automatically defer fields with the ‘=’ operator (and immutable values) in select queries (PYTHON-520)</p></li>
@@ -1908,8 +1971,8 @@ removed in the next major release. (PYTHON-937)</p></li>
 <li><p>cqlengine: token-aware routing for mapper statements (PYTHON-535)</p></li>
 </ul>
 </section>
-<section id="id155">
-<h3>Bug Fixes<a class="headerlink" href="#id155" title="Link to this heading">¶</a></h3>
+<section id="id158">
+<h3>Bug Fixes<a class="headerlink" href="#id158" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Deleting a column in a lightweight transaction raises a SyntaxException #325 (PYTHON-249)</p></li>
 <li><p>cqlengine: make Token function works with named tables/columns #86 (PYTHON-272)</p></li>
@@ -1920,21 +1983,21 @@ removed in the next major release. (PYTHON-937)</p></li>
 </ul>
 </section>
 </section>
-<section id="id156">
-<h2>3.1.1<a class="headerlink" href="#id156" title="Link to this heading">¶</a></h2>
+<section id="id159">
+<h2>3.1.1<a class="headerlink" href="#id159" title="Link to this heading">¶</a></h2>
 <p>March 14, 2016</p>
-<section id="id157">
-<h3>Bug Fixes<a class="headerlink" href="#id157" title="Link to this heading">¶</a></h3>
+<section id="id160">
+<h3>Bug Fixes<a class="headerlink" href="#id160" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>cqlengine: Fix performance issue related to additional “COUNT” queries (PYTHON-522)</p></li>
 </ul>
 </section>
 </section>
-<section id="id158">
-<h2>3.1.0<a class="headerlink" href="#id158" title="Link to this heading">¶</a></h2>
+<section id="id161">
+<h2>3.1.0<a class="headerlink" href="#id161" title="Link to this heading">¶</a></h2>
 <p>March 10, 2016</p>
-<section id="id159">
-<h3>Features<a class="headerlink" href="#id159" title="Link to this heading">¶</a></h3>
+<section id="id162">
+<h3>Features<a class="headerlink" href="#id162" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Pass name of server auth class to AuthProvider (PYTHON-454)</p></li>
 <li><p>Surface schema agreed flag for DDL statements (PYTHON-458)</p></li>
@@ -1954,8 +2017,8 @@ removed in the next major release. (PYTHON-937)</p></li>
 <li><p>cqlengine: Warn when Model.create() on Counters (to be deprecated) (PYTHON-333)</p></li>
 </ul>
 </section>
-<section id="id160">
-<h3>Bug Fixes<a class="headerlink" href="#id160" title="Link to this heading">¶</a></h3>
+<section id="id163">
+<h3>Bug Fixes<a class="headerlink" href="#id163" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Bus error (alignment issues) when running cython on some ARM platforms (PYTHON-450)</p></li>
 <li><p>Overflow when decoding large collections (cython) (PYTHON-459)</p></li>
@@ -1982,8 +2045,8 @@ removed in the next major release. (PYTHON-937)</p></li>
 <li><p>cqlengine: Typo in cqlengine UserType __len__ breaks attribute assignment (PYTHON-502)</p></li>
 </ul>
 </section>
-<section id="id161">
-<h3>Other<a class="headerlink" href="#id161" title="Link to this heading">¶</a></h3>
+<section id="id164">
+<h3>Other<a class="headerlink" href="#id164" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>cqlengine: a major improvement on queryset has been introduced. It
 is a lot more efficient to iterate large datasets: the rows are
@@ -1998,11 +2061,11 @@ executed.</p></li>
 </ul>
 </section>
 </section>
-<section id="id162">
-<h2>3.0.0<a class="headerlink" href="#id162" title="Link to this heading">¶</a></h2>
+<section id="id165">
+<h2>3.0.0<a class="headerlink" href="#id165" title="Link to this heading">¶</a></h2>
 <p>November 24, 2015</p>
-<section id="id163">
-<h3>Features<a class="headerlink" href="#id163" title="Link to this heading">¶</a></h3>
+<section id="id166">
+<h3>Features<a class="headerlink" href="#id166" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Support datetime.date objects as a DateType (PYTHON-212)</p></li>
 <li><p>Add Cluster.update_view_metadata (PYTHON-407)</p></li>
@@ -2011,8 +2074,8 @@ executed.</p></li>
 <li><p>Change default consistency level to LOCAL_ONE</p></li>
 </ul>
 </section>
-<section id="id164">
-<h3>Bug Fixes<a class="headerlink" href="#id164" title="Link to this heading">¶</a></h3>
+<section id="id167">
+<h3>Bug Fixes<a class="headerlink" href="#id167" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Properly SerDes nested collections when protocol_version &lt; 3 (PYTHON-215)</p></li>
 <li><p>Evict UDTs from UserType cache on change (PYTHON-226)</p></li>
@@ -2028,8 +2091,8 @@ executed.</p></li>
 <section id="rc1">
 <h2>3.0.0rc1<a class="headerlink" href="#rc1" title="Link to this heading">¶</a></h2>
 <p>November 9, 2015</p>
-<section id="id165">
-<h3>Features<a class="headerlink" href="#id165" title="Link to this heading">¶</a></h3>
+<section id="id168">
+<h3>Features<a class="headerlink" href="#id168" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Process Modernized Schema Tables for Cassandra 3.0 (PYTHON-276, PYTHON-408, PYTHON-400, PYTHON-422)</p></li>
 <li><p>Remove deprecated features (PYTHON-292)</p></li>
@@ -2041,8 +2104,8 @@ executed.</p></li>
 <li><p>Normalize CQL query/export in metadata model (PYTHON-405)</p></li>
 </ul>
 </section>
-<section id="id166">
-<h3>Bug Fixes<a class="headerlink" href="#id166" title="Link to this heading">¶</a></h3>
+<section id="id169">
+<h3>Bug Fixes<a class="headerlink" href="#id169" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Implementation of named arguments bind is non-pythonic (PYTHON-178)</p></li>
 <li><p>CQL encoding is incorrect for NaN and Infinity floats (PYTHON-282)</p></li>
@@ -2052,11 +2115,11 @@ executed.</p></li>
 </ul>
 </section>
 </section>
-<section id="id167">
-<h2>2.7.2<a class="headerlink" href="#id167" title="Link to this heading">¶</a></h2>
+<section id="id170">
+<h2>2.7.2<a class="headerlink" href="#id170" title="Link to this heading">¶</a></h2>
 <p>September 14, 2015</p>
-<section id="id168">
-<h3>Bug Fixes<a class="headerlink" href="#id168" title="Link to this heading">¶</a></h3>
+<section id="id171">
+<h3>Bug Fixes<a class="headerlink" href="#id171" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Resolve CQL export error for UDF with zero parameters (PYTHON-392)</p></li>
 <li><p>Remove futures dep. for Python 3 (PYTHON-393)</p></li>
@@ -2065,23 +2128,23 @@ executed.</p></li>
 </ul>
 </section>
 </section>
-<section id="id169">
-<h2>2.7.1<a class="headerlink" href="#id169" title="Link to this heading">¶</a></h2>
+<section id="id172">
+<h2>2.7.1<a class="headerlink" href="#id172" title="Link to this heading">¶</a></h2>
 <p>August 25, 2015</p>
-<section id="id170">
-<h3>Bug Fixes<a class="headerlink" href="#id170" title="Link to this heading">¶</a></h3>
+<section id="id173">
+<h3>Bug Fixes<a class="headerlink" href="#id173" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Explicitly include extension source files in Manifest</p></li>
 </ul>
 </section>
 </section>
-<section id="id171">
-<h2>2.7.0<a class="headerlink" href="#id171" title="Link to this heading">¶</a></h2>
+<section id="id174">
+<h2>2.7.0<a class="headerlink" href="#id174" title="Link to this heading">¶</a></h2>
 <p>August 25, 2015</p>
 <p>Cython is introduced, providing compiled extensions for core modules, and
 extensions for optimized results deserialization.</p>
-<section id="id172">
-<h3>Features<a class="headerlink" href="#id172" title="Link to this heading">¶</a></h3>
+<section id="id175">
+<h3>Features<a class="headerlink" href="#id175" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>General Performance Improvements for Throughput (PYTHON-283)</p></li>
 <li><p>Improve synchronous request performance with Timers (PYTHON-108)</p></li>
@@ -2094,8 +2157,8 @@ extensions for optimized results deserialization.</p>
 <li><p>Make driver tolerant of inconsistent metadata (PYTHON-370)</p></li>
 </ul>
 </section>
-<section id="id173">
-<h3>Bug Fixes<a class="headerlink" href="#id173" title="Link to this heading">¶</a></h3>
+<section id="id176">
+<h3>Bug Fixes<a class="headerlink" href="#id176" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Drop Events out-of-order Cause KeyError on Processing (PYTHON-358)</p></li>
 <li><p>DowngradingConsistencyRetryPolicy doesn’t check response count on write timeouts (PYTHON-338)</p></li>
@@ -2105,11 +2168,11 @@ extensions for optimized results deserialization.</p>
 </ul>
 </section>
 </section>
-<section id="id174">
-<h2>2.6.0<a class="headerlink" href="#id174" title="Link to this heading">¶</a></h2>
+<section id="id177">
+<h2>2.6.0<a class="headerlink" href="#id177" title="Link to this heading">¶</a></h2>
 <p>July 20, 2015</p>
-<section id="id175">
-<h3>Bug Fixes<a class="headerlink" href="#id175" title="Link to this heading">¶</a></h3>
+<section id="id178">
+<h3>Bug Fixes<a class="headerlink" href="#id178" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Output proper CQL for compact tables with no clustering columns (PYTHON-360)</p></li>
 </ul>
@@ -2118,8 +2181,8 @@ extensions for optimized results deserialization.</p>
 <section id="c2">
 <h2>2.6.0c2<a class="headerlink" href="#c2" title="Link to this heading">¶</a></h2>
 <p>June 24, 2015</p>
-<section id="id176">
-<h3>Features<a class="headerlink" href="#id176" title="Link to this heading">¶</a></h3>
+<section id="id179">
+<h3>Features<a class="headerlink" href="#id179" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Automatic Protocol Version Downgrade (PYTHON-240)</p></li>
 <li><p>cqlengine Python 2.6 compatibility (PYTHON-288)</p></li>
@@ -2127,8 +2190,8 @@ extensions for optimized results deserialization.</p>
 <li><p>Set models.DEFAULT_KEYSPACE when calling set_session (github #352)</p></li>
 </ul>
 </section>
-<section id="id177">
-<h3>Bug Fixes<a class="headerlink" href="#id177" title="Link to this heading">¶</a></h3>
+<section id="id180">
+<h3>Bug Fixes<a class="headerlink" href="#id180" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Avoid stall while connecting to mixed version cluster (PYTHON-303)</p></li>
 <li><p>Make SSL work with AsyncoreConnection in python 2.6.9 (PYTHON-322)</p></li>
@@ -2143,8 +2206,8 @@ extensions for optimized results deserialization.</p>
 <p>June 4, 2015</p>
 <p>This release adds support for Cassandra 2.2 features, including version
 4 of the native protocol.</p>
-<section id="id178">
-<h3>Features<a class="headerlink" href="#id178" title="Link to this heading">¶</a></h3>
+<section id="id181">
+<h3>Features<a class="headerlink" href="#id181" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Default load balancing policy to TokenAware(DCAware) (PYTHON-160)</p></li>
 <li><p>Configuration option for connection timeout (PYTHON-206)</p></li>
@@ -2164,8 +2227,8 @@ extensions for optimized results deserialization.</p>
 <li><p>Expose CQL keywords in API (PYTHON-324)</p></li>
 </ul>
 </section>
-<section id="id179">
-<h3>Bug Fixes<a class="headerlink" href="#id179" title="Link to this heading">¶</a></h3>
+<section id="id182">
+<h3>Bug Fixes<a class="headerlink" href="#id182" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>IPv6 address support on Windows (PYTHON-20)</p></li>
 <li><p>Convert exceptions during automatic re-preparation to nice exceptions (PYTHON-207)</p></li>
@@ -2180,11 +2243,11 @@ extensions for optimized results deserialization.</p>
 </ul>
 </section>
 </section>
-<section id="id180">
-<h2>2.5.1<a class="headerlink" href="#id180" title="Link to this heading">¶</a></h2>
+<section id="id183">
+<h2>2.5.1<a class="headerlink" href="#id183" title="Link to this heading">¶</a></h2>
 <p>April 23, 2015</p>
-<section id="id181">
-<h3>Bug Fixes<a class="headerlink" href="#id181" title="Link to this heading">¶</a></h3>
+<section id="id184">
+<h3>Bug Fixes<a class="headerlink" href="#id184" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Fix thread safety in DC-aware load balancing policy (PYTHON-297)</p></li>
 <li><p>Fix race condition in node/token rebuild (PYTHON-298)</p></li>
@@ -2192,11 +2255,11 @@ extensions for optimized results deserialization.</p>
 </ul>
 </section>
 </section>
-<section id="id182">
-<h2>2.5.0<a class="headerlink" href="#id182" title="Link to this heading">¶</a></h2>
+<section id="id185">
+<h2>2.5.0<a class="headerlink" href="#id185" title="Link to this heading">¶</a></h2>
 <p>March 30, 2015</p>
-<section id="id183">
-<h3>Features<a class="headerlink" href="#id183" title="Link to this heading">¶</a></h3>
+<section id="id186">
+<h3>Features<a class="headerlink" href="#id186" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Integrated cqlengine object mapping package</p></li>
 <li><p>Utility functions for converting timeuuids and datetime (PYTHON-99)</p></li>
@@ -2204,8 +2267,8 @@ extensions for optimized results deserialization.</p>
 <li><p>Support for new Date and Time Cassandra types (PYTHON-190)</p></li>
 </ul>
 </section>
-<section id="id184">
-<h3>Bug Fixes<a class="headerlink" href="#id184" title="Link to this heading">¶</a></h3>
+<section id="id187">
+<h3>Bug Fixes<a class="headerlink" href="#id187" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Fix index target for collection indexes (full(), keys()) (PYTHON-222)</p></li>
 <li><p>Thread exception during GIL cleanup (PYTHON-229)</p></li>
@@ -2216,11 +2279,11 @@ extensions for optimized results deserialization.</p>
 </ul>
 </section>
 </section>
-<section id="id185">
-<h2>2.1.4<a class="headerlink" href="#id185" title="Link to this heading">¶</a></h2>
+<section id="id188">
+<h2>2.1.4<a class="headerlink" href="#id188" title="Link to this heading">¶</a></h2>
 <p>January 26, 2015</p>
-<section id="id186">
-<h3>Features<a class="headerlink" href="#id186" title="Link to this heading">¶</a></h3>
+<section id="id189">
+<h3>Features<a class="headerlink" href="#id189" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>SaslAuthenticator for Kerberos support (PYTHON-109)</p></li>
 <li><p>Heartbeat for network device keepalive and detecting failures on idle connections (PYTHON-197)</p></li>
@@ -2229,8 +2292,8 @@ extensions for optimized results deserialization.</p>
 <li><p>Add eventlet connection support (PYTHON-194)</p></li>
 </ul>
 </section>
-<section id="id187">
-<h3>Bug Fixes<a class="headerlink" href="#id187" title="Link to this heading">¶</a></h3>
+<section id="id190">
+<h3>Bug Fixes<a class="headerlink" href="#id190" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Schema meta fix for complex thrift tables (PYTHON-191)</p></li>
 <li><p>Support for ‘unknown’ replica placement strategies in schema meta (PYTHON-192)</p></li>
@@ -2241,11 +2304,11 @@ extensions for optimized results deserialization.</p>
 </ul>
 </section>
 </section>
-<section id="id188">
-<h2>2.1.3<a class="headerlink" href="#id188" title="Link to this heading">¶</a></h2>
+<section id="id191">
+<h2>2.1.3<a class="headerlink" href="#id191" title="Link to this heading">¶</a></h2>
 <p>December 16, 2014</p>
-<section id="id189">
-<h3>Features<a class="headerlink" href="#id189" title="Link to this heading">¶</a></h3>
+<section id="id192">
+<h3>Features<a class="headerlink" href="#id192" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>INFO-level log confirmation that a connection was opened to a node that was marked up (PYTHON-116)</p></li>
 <li><p>Avoid connecting to peer with incomplete metadata (PYTHON-163)</p></li>
@@ -2255,8 +2318,8 @@ extensions for optimized results deserialization.</p>
 <li><p>Update schema metadata processing to accommodate coming schema modernization (PYTHON-185)</p></li>
 </ul>
 </section>
-<section id="id190">
-<h3>Bug Fixes<a class="headerlink" href="#id190" title="Link to this heading">¶</a></h3>
+<section id="id193">
+<h3>Bug Fixes<a class="headerlink" href="#id193" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Support large negative timestamps on Windows (PYTHON-119)</p></li>
 <li><p>Fix schema agreement for clusters with peer rpc_addres 0.0.0.0 (PYTHON-166)</p></li>
@@ -2269,11 +2332,11 @@ extensions for optimized results deserialization.</p>
 </ul>
 </section>
 </section>
-<section id="id191">
-<h2>2.1.2<a class="headerlink" href="#id191" title="Link to this heading">¶</a></h2>
+<section id="id194">
+<h2>2.1.2<a class="headerlink" href="#id194" title="Link to this heading">¶</a></h2>
 <p>October 16, 2014</p>
-<section id="id192">
-<h3>Features<a class="headerlink" href="#id192" title="Link to this heading">¶</a></h3>
+<section id="id195">
+<h3>Features<a class="headerlink" href="#id195" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Allow DCAwareRoundRobinPolicy to be constructed without a local_dc, defaulting
 instead to the DC of a contact_point (PYTHON-126)</p></li>
@@ -2281,8 +2344,8 @@ instead to the DC of a contact_point (PYTHON-126)</p></li>
 <li><p>Improved feedback on ValueError using named_tuple_factory with invalid column names (PYTHON-122)</p></li>
 </ul>
 </section>
-<section id="id193">
-<h3>Bug Fixes<a class="headerlink" href="#id193" title="Link to this heading">¶</a></h3>
+<section id="id196">
+<h3>Bug Fixes<a class="headerlink" href="#id196" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Make execute_concurrent compatible with Python 2.6 (PYTHON-159)</p></li>
 <li><p>Handle Unauthorized message on schema_triggers query (PYTHON-155)</p></li>
@@ -2291,11 +2354,11 @@ instead to the DC of a contact_point (PYTHON-126)</p></li>
 </ul>
 </section>
 </section>
-<section id="id194">
-<h2>2.1.1<a class="headerlink" href="#id194" title="Link to this heading">¶</a></h2>
+<section id="id197">
+<h2>2.1.1<a class="headerlink" href="#id197" title="Link to this heading">¶</a></h2>
 <p>September 11, 2014</p>
-<section id="id195">
-<h3>Features<a class="headerlink" href="#id195" title="Link to this heading">¶</a></h3>
+<section id="id198">
+<h3>Features<a class="headerlink" href="#id198" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Detect triggers and include them in CQL queries generated to recreate
 the schema (github-189)</p></li>
@@ -2303,25 +2366,25 @@ the schema (github-189)</p></li>
 platform not addressed (PYTHON-20))</p></li>
 </ul>
 </section>
-<section id="id196">
-<h3>Bug Fixes<a class="headerlink" href="#id196" title="Link to this heading">¶</a></h3>
+<section id="id199">
+<h3>Bug Fixes<a class="headerlink" href="#id199" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Fix NetworkTopologyStrategy.export_for_schema (PYTHON-120)</p></li>
 <li><p>Keep timeout for paged results (PYTHON-150)</p></li>
 </ul>
 </section>
-<section id="id197">
-<h3>Other<a class="headerlink" href="#id197" title="Link to this heading">¶</a></h3>
+<section id="id200">
+<h3>Other<a class="headerlink" href="#id200" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Add frozen&lt;&gt; type modifier to UDTs and tuples to handle CASSANDRA-7857</p></li>
 </ul>
 </section>
 </section>
-<section id="id198">
-<h2>2.1.0<a class="headerlink" href="#id198" title="Link to this heading">¶</a></h2>
+<section id="id201">
+<h2>2.1.0<a class="headerlink" href="#id201" title="Link to this heading">¶</a></h2>
 <p>August 7, 2014</p>
-<section id="id199">
-<h3>Bug Fixes<a class="headerlink" href="#id199" title="Link to this heading">¶</a></h3>
+<section id="id202">
+<h3>Bug Fixes<a class="headerlink" href="#id202" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Correctly serialize and deserialize null values in tuples and
 user-defined types (PYTHON-110)</p></li>
@@ -2330,11 +2393,11 @@ against Homebrew and Mac Ports installs of libev (PYTHON-112 and 804dea3)</p></l
 </ul>
 </section>
 </section>
-<section id="id200">
-<h2>2.1.0c1<a class="headerlink" href="#id200" title="Link to this heading">¶</a></h2>
+<section id="id203">
+<h2>2.1.0c1<a class="headerlink" href="#id203" title="Link to this heading">¶</a></h2>
 <p>July 25, 2014</p>
-<section id="id201">
-<h3>Bug Fixes<a class="headerlink" href="#id201" title="Link to this heading">¶</a></h3>
+<section id="id204">
+<h3>Bug Fixes<a class="headerlink" href="#id204" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Properly specify UDTs for columns in CREATE TABLE statements</p></li>
 <li><p>Avoid moving retries to a new host when using request ID zero (PYTHON-88)</p></li>
@@ -2348,8 +2411,8 @@ have extra items (PYTHON-98)</p></li>
 <li><p>Include User Defined Types in KeyspaceMetadata.export_as_string() (PYTHON-96)</p></li>
 </ul>
 </section>
-<section id="id202">
-<h3>Other<a class="headerlink" href="#id202" title="Link to this heading">¶</a></h3>
+<section id="id205">
+<h3>Other<a class="headerlink" href="#id205" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Return list collection columns as python lists instead of tuples
 now that tuples are a specific Cassandra type</p></li>
@@ -2361,8 +2424,8 @@ now that tuples are a specific Cassandra type</p></li>
 <p>July 11, 2014</p>
 <p>This release adds support for Cassandra 2.1 features, including version
 3 of the native protocol.</p>
-<section id="id203">
-<h3>Features<a class="headerlink" href="#id203" title="Link to this heading">¶</a></h3>
+<section id="id206">
+<h3>Features<a class="headerlink" href="#id206" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>When using the v3 protocol, only one connection is opened per-host, and
 throughput is improved due to reduced pooling overhead and lock contention.</p></li>
@@ -2378,8 +2441,8 @@ API is not exposed (so no Deferreds), this is just a reactor
 implementation. (github #135, PYTHON-8)</p></li>
 </ul>
 </section>
-<section id="id204">
-<h3>Bug Fixes<a class="headerlink" href="#id204" title="Link to this heading">¶</a></h3>
+<section id="id207">
+<h3>Bug Fixes<a class="headerlink" href="#id207" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Fix references to xrange that do not go through “six” in libevreactor and
 geventreactor (github #138)</p></li>
@@ -2411,11 +2474,11 @@ host is down.</p></li>
 </ul>
 </section>
 </section>
-<section id="id205">
-<h2>2.0.2<a class="headerlink" href="#id205" title="Link to this heading">¶</a></h2>
+<section id="id208">
+<h2>2.0.2<a class="headerlink" href="#id208" title="Link to this heading">¶</a></h2>
 <p>June 10, 2014</p>
-<section id="id206">
-<h3>Bug Fixes<a class="headerlink" href="#id206" title="Link to this heading">¶</a></h3>
+<section id="id209">
+<h3>Bug Fixes<a class="headerlink" href="#id209" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Add six to requirements.txt</p></li>
 <li><p>Avoid KeyError during schema refresh when a keyspace is dropped
@@ -2431,43 +2494,43 @@ destroyed (github #93)</p></li>
 </ul>
 </section>
 </section>
-<section id="id207">
-<h2>2.0.1<a class="headerlink" href="#id207" title="Link to this heading">¶</a></h2>
+<section id="id210">
+<h2>2.0.1<a class="headerlink" href="#id210" title="Link to this heading">¶</a></h2>
 <p>May 28, 2014</p>
-<section id="id208">
-<h3>Bug Fixes<a class="headerlink" href="#id208" title="Link to this heading">¶</a></h3>
+<section id="id211">
+<h3>Bug Fixes<a class="headerlink" href="#id211" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Fix check for Cluster.is_shutdown in in &#64;run_in_executor
 decorator</p></li>
 </ul>
 </section>
 </section>
-<section id="id209">
-<h2>2.0.0<a class="headerlink" href="#id209" title="Link to this heading">¶</a></h2>
+<section id="id212">
+<h2>2.0.0<a class="headerlink" href="#id212" title="Link to this heading">¶</a></h2>
 <p>May 28, 2014</p>
-<section id="id210">
-<h3>Features<a class="headerlink" href="#id210" title="Link to this heading">¶</a></h3>
+<section id="id213">
+<h3>Features<a class="headerlink" href="#id213" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Make libev C extension Python3-compatible (PYTHON-70)</p></li>
 <li><p>Support v2 protocol authentication (PYTHON-73, github #125)</p></li>
 </ul>
 </section>
-<section id="id211">
-<h3>Bug Fixes<a class="headerlink" href="#id211" title="Link to this heading">¶</a></h3>
+<section id="id214">
+<h3>Bug Fixes<a class="headerlink" href="#id214" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Fix murmur3 C extension compilation under Python3.4 (github #124)</p></li>
 </ul>
 </section>
 <section id="merged-from-1-x">
 <h3>Merged From 1.x<a class="headerlink" href="#merged-from-1-x" title="Link to this heading">¶</a></h3>
-<section id="id212">
-<h4>Features<a class="headerlink" href="#id212" title="Link to this heading">¶</a></h4>
+<section id="id215">
+<h4>Features<a class="headerlink" href="#id215" title="Link to this heading">¶</a></h4>
 <ul class="simple">
 <li><p>Add Session.default_consistency_level (PYTHON-14)</p></li>
 </ul>
 </section>
-<section id="id213">
-<h4>Bug Fixes<a class="headerlink" href="#id213" title="Link to this heading">¶</a></h4>
+<section id="id216">
+<h4>Bug Fixes<a class="headerlink" href="#id216" title="Link to this heading">¶</a></h4>
 <ul class="simple">
 <li><p>Don’t strip trailing underscores from column names when using the
 named_tuple_factory (PYTHON-56)</p></li>
@@ -2488,8 +2551,8 @@ actually changed</p></li>
 remote hosts when using the DCAwareRoundRobinPolicy) (PYTHON-75)</p></li>
 </ul>
 </section>
-<section id="id214">
-<h4>Other<a class="headerlink" href="#id214" title="Link to this heading">¶</a></h4>
+<section id="id217">
+<h4>Other<a class="headerlink" href="#id217" title="Link to this heading">¶</a></h4>
 <ul class="simple">
 <li><p>Add 1 second timeout to join() call on event loop thread during
 interpreter shutdown.  This can help to prevent the process from
@@ -2498,8 +2561,8 @@ hanging during shutdown.</p></li>
 </section>
 </section>
 </section>
-<section id="id215">
-<h2>2.0.0b1<a class="headerlink" href="#id215" title="Link to this heading">¶</a></h2>
+<section id="id218">
+<h2>2.0.0b1<a class="headerlink" href="#id218" title="Link to this heading">¶</a></h2>
 <p>May 6, 2014</p>
 <section id="upgrading-from-1-x">
 <h3>Upgrading from 1.x<a class="headerlink" href="#upgrading-from-1-x" title="Link to this heading">¶</a></h3>
@@ -2514,8 +2577,8 @@ to set your protocol version to 1.  For example:</p>
 <div><p>cluster = Cluster(…, protocol_version=1)</p>
 </div></blockquote>
 </section>
-<section id="id216">
-<h3>Features<a class="headerlink" href="#id216" title="Link to this heading">¶</a></h3>
+<section id="id219">
+<h3>Features<a class="headerlink" href="#id219" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Support v2 of Cassandra’s native protocol, which includes the following
 new features: automatic query paging support, protocol-level batch statements,
@@ -2524,15 +2587,15 @@ and lightweight transactions</p></li>
 <li><p>Allow a default query timeout to be set per-Session</p></li>
 </ul>
 </section>
-<section id="id217">
-<h3>Bug Fixes<a class="headerlink" href="#id217" title="Link to this heading">¶</a></h3>
+<section id="id220">
+<h3>Bug Fixes<a class="headerlink" href="#id220" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Avoid errors during interpreter shutdown (the driver attempts to cleanup
 daemonized worker threads before interpreter shutdown)</p></li>
 </ul>
 </section>
-<section id="id218">
-<h3>Deprecations<a class="headerlink" href="#id218" title="Link to this heading">¶</a></h3>
+<section id="id221">
+<h3>Deprecations<a class="headerlink" href="#id221" title="Link to this heading">¶</a></h3>
 <p>The following functions have moved from cassandra.decoder to cassandra.query.
 The original functions have been left in place with a DeprecationWarning for
 now:</p>
@@ -2546,18 +2609,18 @@ now:</p>
 you handle any of these exceptions, you must adjust the code accordingly.</p>
 </section>
 </section>
-<section id="id219">
-<h2>1.1.2<a class="headerlink" href="#id219" title="Link to this heading">¶</a></h2>
+<section id="id222">
+<h2>1.1.2<a class="headerlink" href="#id222" title="Link to this heading">¶</a></h2>
 <p>May 8, 2014</p>
-<section id="id220">
-<h3>Features<a class="headerlink" href="#id220" title="Link to this heading">¶</a></h3>
+<section id="id223">
+<h3>Features<a class="headerlink" href="#id223" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Allow a specific compression type to be requested for communications with
 Cassandra and prefer lz4 if available</p></li>
 </ul>
 </section>
-<section id="id221">
-<h3>Bug Fixes<a class="headerlink" href="#id221" title="Link to this heading">¶</a></h3>
+<section id="id224">
+<h3>Bug Fixes<a class="headerlink" href="#id224" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Update token metadata (for TokenAware calculations) when a node is removed
 from the ring</p></li>
@@ -2571,8 +2634,8 @@ future node up or node down handling from being executed.</p></li>
 <li><p>Handle exhausted ReconnectionPolicy schedule correctly</p></li>
 </ul>
 </section>
-<section id="id222">
-<h3>Other<a class="headerlink" href="#id222" title="Link to this heading">¶</a></h3>
+<section id="id225">
+<h3>Other<a class="headerlink" href="#id225" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Don’t log at ERROR when a connection is closed during the startup
 communications</p></li>
@@ -2580,21 +2643,21 @@ communications</p></li>
 </ul>
 </section>
 </section>
-<section id="id223">
-<h2>1.1.1<a class="headerlink" href="#id223" title="Link to this heading">¶</a></h2>
+<section id="id226">
+<h2>1.1.1<a class="headerlink" href="#id226" title="Link to this heading">¶</a></h2>
 <p>April 16, 2014</p>
-<section id="id224">
-<h3>Bug Fixes<a class="headerlink" href="#id224" title="Link to this heading">¶</a></h3>
+<section id="id227">
+<h3>Bug Fixes<a class="headerlink" href="#id227" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Fix unconditional import of nose in setup.py (github #111)</p></li>
 </ul>
 </section>
 </section>
-<section id="id225">
-<h2>1.1.0<a class="headerlink" href="#id225" title="Link to this heading">¶</a></h2>
+<section id="id228">
+<h2>1.1.0<a class="headerlink" href="#id228" title="Link to this heading">¶</a></h2>
 <p>April 16, 2014</p>
-<section id="id226">
-<h3>Features<a class="headerlink" href="#id226" title="Link to this heading">¶</a></h3>
+<section id="id229">
+<h3>Features<a class="headerlink" href="#id229" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Gevent is now supported through monkey-patching the stdlib (PYTHON-7,
 github issue #46)</p></li>
@@ -2605,8 +2668,8 @@ Cassandra 2.1. (github issue #91)</p></li>
 the new cassandra.concurrent module. (github issue #7)</p></li>
 </ul>
 </section>
-<section id="id227">
-<h3>Bug Fixes<a class="headerlink" href="#id227" title="Link to this heading">¶</a></h3>
+<section id="id230">
+<h3>Bug Fixes<a class="headerlink" href="#id230" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Correctly supply compaction and compression parameters in CREATE statements
 for tables when working with Cassandra 2.0+</p></li>
@@ -2628,8 +2691,8 @@ and rack information has been set, if possible.</p></li>
 distribution of requests</p></li>
 </ul>
 </section>
-<section id="id228">
-<h3>Other<a class="headerlink" href="#id228" title="Link to this heading">¶</a></h3>
+<section id="id231">
+<h3>Other<a class="headerlink" href="#id231" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Don’t ignore column names when parsing typestrings.  This is needed for
 user-defined type support.  (github issue #90)</p></li>
@@ -2642,11 +2705,11 @@ PYTHON-59)</p></li>
 </ul>
 </section>
 </section>
-<section id="id229">
-<h2>1.0.2<a class="headerlink" href="#id229" title="Link to this heading">¶</a></h2>
+<section id="id232">
+<h2>1.0.2<a class="headerlink" href="#id232" title="Link to this heading">¶</a></h2>
 <p>March 4, 2014</p>
-<section id="id230">
-<h3>Bug Fixes<a class="headerlink" href="#id230" title="Link to this heading">¶</a></h3>
+<section id="id233">
+<h3>Bug Fixes<a class="headerlink" href="#id233" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>With asyncorereactor, correctly handle EAGAIN/EWOULDBLOCK when the message from
 Cassandra is a multiple of the read buffer size.  Previously, if no more data
@@ -2663,8 +2726,8 @@ CREATE statements.</p></li>
 when hosts go up or down</p></li>
 </ul>
 </section>
-<section id="id231">
-<h3>Other<a class="headerlink" href="#id231" title="Link to this heading">¶</a></h3>
+<section id="id234">
+<h3>Other<a class="headerlink" href="#id234" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Remove ignored <code class="docutils literal notranslate"><span class="pre">tracing_enabled</span></code> parameter for <code class="docutils literal notranslate"><span class="pre">SimpleStatement</span></code>.  The
 correct way to trace a query is by setting the <code class="docutils literal notranslate"><span class="pre">trace</span></code> argument to <code class="docutils literal notranslate"><span class="pre">True</span></code>
@@ -2678,11 +2741,11 @@ columns</p></li>
 </ul>
 </section>
 </section>
-<section id="id232">
-<h2>1.0.1<a class="headerlink" href="#id232" title="Link to this heading">¶</a></h2>
+<section id="id235">
+<h2>1.0.1<a class="headerlink" href="#id235" title="Link to this heading">¶</a></h2>
 <p>Feb 19, 2014</p>
-<section id="id233">
-<h3>Bug Fixes<a class="headerlink" href="#id233" title="Link to this heading">¶</a></h3>
+<section id="id236">
+<h3>Bug Fixes<a class="headerlink" href="#id236" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Include table indexes in <code class="docutils literal notranslate"><span class="pre">KeyspaceMetadata.export_as_string()</span></code></p></li>
 <li><p>Fix broken token awareness on ByteOrderedPartitioner</p></li>
@@ -2702,8 +2765,8 @@ the ring and tokens that exactly match a node’s token</p></li>
 set when events complete after the main operation has already completed.</p></li>
 </ul>
 </section>
-<section id="id234">
-<h3>Other<a class="headerlink" href="#id234" title="Link to this heading">¶</a></h3>
+<section id="id237">
+<h3>Other<a class="headerlink" href="#id237" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Skip sending OPTIONS message on connection creation if compression is
 disabled or not available and a CQL version has not been explicitly
@@ -2715,8 +2778,8 @@ set</p></li>
 <section id="final">
 <h2>1.0.0 Final<a class="headerlink" href="#final" title="Link to this heading">¶</a></h2>
 <p>Jan 29, 2014</p>
-<section id="id235">
-<h3>Bug Fixes<a class="headerlink" href="#id235" title="Link to this heading">¶</a></h3>
+<section id="id238">
+<h3>Bug Fixes<a class="headerlink" href="#id238" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Prevent leak of Scheduler thread (even with proper shutdown)</p></li>
 <li><p>Correctly handle ignored hosts, which are common with the
@@ -2745,8 +2808,8 @@ reactor only)</p></li>
 becomes defunct</p></li>
 </ul>
 </section>
-<section id="id236">
-<h3>Features<a class="headerlink" href="#id236" title="Link to this heading">¶</a></h3>
+<section id="id239">
+<h3>Features<a class="headerlink" href="#id239" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Add default query timeout to <code class="docutils literal notranslate"><span class="pre">Session</span></code></p></li>
 <li><p>Add timeout parameter to <code class="docutils literal notranslate"><span class="pre">Session.execute()</span></code></p></li>
@@ -2756,8 +2819,8 @@ becomes defunct</p></li>
 configurable</p></li>
 </ul>
 </section>
-<section id="id237">
-<h3>Other<a class="headerlink" href="#id237" title="Link to this heading">¶</a></h3>
+<section id="id240">
+<h3>Other<a class="headerlink" href="#id240" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Raise Exception if <code class="docutils literal notranslate"><span class="pre">TokenAwarePolicy</span></code> is used against a cluster using the
 <code class="docutils literal notranslate"><span class="pre">Murmur3Partitioner</span></code> if the murmur3 C extension has not been compiled</p></li>
@@ -2781,16 +2844,16 @@ Python 2.7, and PyPy</p></li>
 prepared statements and node failure handling.  In particular,
 several cases where a request would never be completed (and as a
 result, leave the application hanging) have been resolved.</p>
-<section id="id238">
-<h3>Features<a class="headerlink" href="#id238" title="Link to this heading">¶</a></h3>
+<section id="id241">
+<h3>Features<a class="headerlink" href="#id241" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Add <cite>timeout</cite> kwarg to <code class="docutils literal notranslate"><span class="pre">ResponseFuture.result()</span></code></p></li>
 <li><p>Create connection pools to all hosts in parallel when initializing
 new Sesssions.</p></li>
 </ul>
 </section>
-<section id="id239">
-<h3>Bug Fixes<a class="headerlink" href="#id239" title="Link to this heading">¶</a></h3>
+<section id="id242">
+<h3>Bug Fixes<a class="headerlink" href="#id242" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Properly set exception on ResponseFuture when a query fails
 against all hosts</p></li>
@@ -2826,8 +2889,8 @@ statements were executed and unrecognized.)</p></li>
 pending message deque for libev connections</p></li>
 </ul>
 </section>
-<section id="id240">
-<h3>Other<a class="headerlink" href="#id240" title="Link to this heading">¶</a></h3>
+<section id="id243">
+<h3>Other<a class="headerlink" href="#id243" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Prepare statements in batches of 10. (When many prepared statements
 are in use, this allows the driver to start utilizing nodes that
@@ -2844,8 +2907,8 @@ up.)</p></li>
 <section id="b6">
 <h2>1.0.0b6<a class="headerlink" href="#b6" title="Link to this heading">¶</a></h2>
 <p>Oct 22, 2013</p>
-<section id="id241">
-<h3>Bug Fixes<a class="headerlink" href="#id241" title="Link to this heading">¶</a></h3>
+<section id="id244">
+<h3>Bug Fixes<a class="headerlink" href="#id244" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Use lazy string formatting when logging</p></li>
 <li><p>Avoid several deadlock scenarios, especially when nodes go down</p></li>
@@ -2853,8 +2916,8 @@ up.)</p></li>
 <li><p>Gracefully handle un-handled Exceptions when erroring callbacks</p></li>
 </ul>
 </section>
-<section id="id242">
-<h3>Other<a class="headerlink" href="#id242" title="Link to this heading">¶</a></h3>
+<section id="id245">
+<h3>Other<a class="headerlink" href="#id245" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Node state listeners (which are called when a node is added, removed,
 goes down, or comes up) should now be registered through
@@ -2866,14 +2929,14 @@ Cluster.register_listener() instead of through a host’s HealthMonitor
 <section id="b5">
 <h2>1.0.0b5<a class="headerlink" href="#b5" title="Link to this heading">¶</a></h2>
 <p>Oct 10, 2013</p>
-<section id="id243">
-<h3>Features<a class="headerlink" href="#id243" title="Link to this heading">¶</a></h3>
+<section id="id246">
+<h3>Features<a class="headerlink" href="#id246" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>SSL support</p></li>
 </ul>
 </section>
-<section id="id244">
-<h3>Bug Fixes<a class="headerlink" href="#id244" title="Link to this heading">¶</a></h3>
+<section id="id247">
+<h3>Bug Fixes<a class="headerlink" href="#id247" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Avoid KeyError when building replica map for NetworkTopologyStrategy</p></li>
 <li><p>Work around python bug which causes deadlock when a thread imports
@@ -2883,8 +2946,8 @@ the utf8 module</p></li>
 may happen automatically for new connections)</p></li>
 </ul>
 </section>
-<section id="id245">
-<h3>Other<a class="headerlink" href="#id245" title="Link to this heading">¶</a></h3>
+<section id="id248">
+<h3>Other<a class="headerlink" href="#id248" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Switch packaging from Distribute to setuptools, improved C extension
 support</p></li>
@@ -2895,16 +2958,16 @@ support</p></li>
 <section id="beta4">
 <h2>1.0.0-beta4<a class="headerlink" href="#beta4" title="Link to this heading">¶</a></h2>
 <p>Sep 24, 2013</p>
-<section id="id246">
-<h3>Features<a class="headerlink" href="#id246" title="Link to this heading">¶</a></h3>
+<section id="id249">
+<h3>Features<a class="headerlink" href="#id249" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Handle new blob syntax in Cassandra 2.0 by accepting bytearray
 objects for blob values</p></li>
 <li><p>Add cql_version kwarg to Cluster.__init__</p></li>
 </ul>
 </section>
-<section id="id247">
-<h3>Bug Fixes<a class="headerlink" href="#id247" title="Link to this heading">¶</a></h3>
+<section id="id250">
+<h3>Bug Fixes<a class="headerlink" href="#id250" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Fix KeyError when building token map with NetworkTopologyStrategy
 keyspaces (this prevented a Cluster from successfully connecting
@@ -2917,16 +2980,16 @@ when creating BoundStatements</p></li>
 <section id="beta3">
 <h2>1.0.0-beta3<a class="headerlink" href="#beta3" title="Link to this heading">¶</a></h2>
 <p>Sep 20, 2013</p>
-<section id="id248">
-<h3>Features<a class="headerlink" href="#id248" title="Link to this heading">¶</a></h3>
+<section id="id251">
+<h3>Features<a class="headerlink" href="#id251" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Support for LZ4 compression (Cassandra 2.0+)</p></li>
 <li><p>Token-aware routing will now utilize all replicas for a query instead
 of just the first replica</p></li>
 </ul>
 </section>
-<section id="id249">
-<h3>Bug Fixes<a class="headerlink" href="#id249" title="Link to this heading">¶</a></h3>
+<section id="id252">
+<h3>Bug Fixes<a class="headerlink" href="#id252" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Fix libev include path for CentOS</p></li>
 <li><p>Fix varint packing of the value 0</p></li>
@@ -2946,8 +3009,8 @@ formatting</p></li>
 <li><p>Fix export of schema as a set of CQL queries</p></li>
 </ul>
 </section>
-<section id="id250">
-<h3>Other<a class="headerlink" href="#id250" title="Link to this heading">¶</a></h3>
+<section id="id253">
+<h3>Other<a class="headerlink" href="#id253" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Use cStringIO for connection buffer for better performance</p></li>
 <li><p>Add __repr__ method for Statement classes</p></li>
@@ -2961,8 +3024,8 @@ type are used with statements</p></li>
 <section id="beta2">
 <h2>1.0.0-beta2<a class="headerlink" href="#beta2" title="Link to this heading">¶</a></h2>
 <p>Aug 19, 2013</p>
-<section id="id251">
-<h3>Bug Fixes<a class="headerlink" href="#id251" title="Link to this heading">¶</a></h3>
+<section id="id254">
+<h3>Bug Fixes<a class="headerlink" href="#id254" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Fix pip packaging</p></li>
 </ul>
@@ -3007,7 +3070,7 @@ type are used with statements</p></li>
             const themeGithubRepository = true;
             let message = 'Great! Thanks for your feedback.';
             if (themeGithubRepository && !liked) {
-                message = "Thanks for your feedback! Please don't hesitate to <a href='https://github.com/scylladb/python-driver/issues/new?title=docs:%20Issue on page CHANGELOG&&body=I%20would%20like%20to%20report%20an%20issue%20on%20page%20https://python-driver.docs.scylladb.com/3.29.13-scylla/CHANGELOG%0A%0A%23%23%23%20Problem%0A%0A%23%23%23%20%20Suggest%20a%20fix&labels=documentation'>create an issue</a> if you have any suggestions on how we can improve.";
+                message = "Thanks for your feedback! Please don't hesitate to <a href='https://github.com/scylladb/python-driver/issues/new?title=docs:%20Issue on page CHANGELOG&&body=I%20would%20like%20to%20report%20an%20issue%20on%20page%20https://python-driver.docs.scylladb.com/3.29.14-scylla/CHANGELOG%0A%0A%23%23%23%20Problem%0A%0A%23%23%23%20%20Suggest%20a%20fix&labels=documentation'>create an issue</a> if you have any suggestions on how we can improve.";
             }
             feedbackMessage.innerHTML = message;
         }
@@ -3063,7 +3126,7 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
     
     <ul class="contribute">
         <li class="contribute__item">
-            <a class="button button-sm" href="https://github.com/scylladb/python-driver/issues/new?title=docs:%20Issue on page CHANGELOG&&body=I%20would%20like%20to%20report%20an%20issue%20on%20page%20https://python-driver.docs.scylladb.com/3.29.13-scylla/CHANGELOG%0A%0A%23%23%23%20Problem%0A%0A%23%23%23%20%20Suggest%20a%20fix&labels=documentation"
+            <a class="button button-sm" href="https://github.com/scylladb/python-driver/issues/new?title=docs:%20Issue on page CHANGELOG&&body=I%20would%20like%20to%20report%20an%20issue%20on%20page%20https://python-driver.docs.scylladb.com/3.29.14-scylla/CHANGELOG%0A%0A%23%23%23%20Problem%0A%0A%23%23%23%20%20Suggest%20a%20fix&labels=documentation"
                target="_blank">
                 <i class="icon-github" aria-hidden="true"></i>Create an issue
             </a>
@@ -3083,443 +3146,449 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             <p class="topic-title">On this page</p>
             <ul>
 <li><a class="reference internal" href="#">CHANGELOG</a><ul>
-<li><a class="reference internal" href="#id1">3.29.13</a><ul>
-<li><a class="reference internal" href="#features">Features</a></li>
+<li><a class="reference internal" href="#unreleased">Unreleased</a></li>
+<li><a class="reference internal" href="#id1">3.29.14</a><ul>
 <li><a class="reference internal" href="#bug-fixes">Bug Fixes</a></li>
 <li><a class="reference internal" href="#behavior-changes">Behavior Changes</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#id2">3.29.13</a><ul>
+<li><a class="reference internal" href="#features">Features</a></li>
+<li><a class="reference internal" href="#id3">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id4">Behavior Changes</a></li>
 <li><a class="reference internal" href="#performance-improvements">Performance Improvements</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id2">3.29.12</a><ul>
-<li><a class="reference internal" href="#id3">Features</a></li>
+<li><a class="reference internal" href="#id5">3.29.12</a><ul>
+<li><a class="reference internal" href="#id6">Features</a></li>
 <li><a class="reference internal" href="#compatibility-changes">Compatibility Changes</a></li>
-<li><a class="reference internal" href="#id4">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id7">Bug Fixes</a></li>
 <li><a class="reference internal" href="#others">Others</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id5">3.29.11</a><ul>
-<li><a class="reference internal" href="#id6">Features</a></li>
-<li><a class="reference internal" href="#id7">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id8">3.29.11</a><ul>
+<li><a class="reference internal" href="#id9">Features</a></li>
+<li><a class="reference internal" href="#id10">Bug Fixes</a></li>
 <li><a class="reference internal" href="#testing-ci">Testing / CI</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id8">3.29.10</a><ul>
-<li><a class="reference internal" href="#id9">Features</a></li>
-<li><a class="reference internal" href="#id10">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id11">Others</a></li>
+<li><a class="reference internal" href="#id11">3.29.10</a><ul>
+<li><a class="reference internal" href="#id12">Features</a></li>
+<li><a class="reference internal" href="#id13">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id14">Others</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id12">3.29.9</a><ul>
-<li><a class="reference internal" href="#id13">Features</a></li>
-<li><a class="reference internal" href="#id14">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id15">Others</a></li>
+<li><a class="reference internal" href="#id15">3.29.9</a><ul>
+<li><a class="reference internal" href="#id16">Features</a></li>
+<li><a class="reference internal" href="#id17">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id18">Others</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id16">3.29.8</a><ul>
-<li><a class="reference internal" href="#id17">Features</a></li>
-<li><a class="reference internal" href="#id18">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id19">Others</a></li>
-</ul>
-</li>
-<li><a class="reference internal" href="#id20">3.29.7</a><ul>
+<li><a class="reference internal" href="#id19">3.29.8</a><ul>
+<li><a class="reference internal" href="#id20">Features</a></li>
 <li><a class="reference internal" href="#id21">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id22">Others</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id22">3.29.6</a></li>
-<li><a class="reference internal" href="#id23">3.29.5</a><ul>
+<li><a class="reference internal" href="#id23">3.29.7</a><ul>
 <li><a class="reference internal" href="#id24">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id25">Others</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id26">3.29.4</a><ul>
-<li><a class="reference internal" href="#id27">Features</a></li>
-<li><a class="reference internal" href="#id28">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id29">Others</a></li>
+<li><a class="reference internal" href="#id25">3.29.6</a></li>
+<li><a class="reference internal" href="#id26">3.29.5</a><ul>
+<li><a class="reference internal" href="#id27">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id28">Others</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id30">3.29.3</a><ul>
+<li><a class="reference internal" href="#id29">3.29.4</a><ul>
+<li><a class="reference internal" href="#id30">Features</a></li>
 <li><a class="reference internal" href="#id31">Bug Fixes</a></li>
 <li><a class="reference internal" href="#id32">Others</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id33">3.29.2</a><ul>
-<li><a class="reference internal" href="#id34">Features</a></li>
-<li><a class="reference internal" href="#id35">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id36">Others</a></li>
+<li><a class="reference internal" href="#id33">3.29.3</a><ul>
+<li><a class="reference internal" href="#id34">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id35">Others</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id37">3.29.1</a><ul>
+<li><a class="reference internal" href="#id36">3.29.2</a><ul>
+<li><a class="reference internal" href="#id37">Features</a></li>
 <li><a class="reference internal" href="#id38">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id39">Others</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id39">3.29.0</a><ul>
-<li><a class="reference internal" href="#id40">Features</a></li>
-<li><a class="reference internal" href="#id41">Others</a></li>
+<li><a class="reference internal" href="#id40">3.29.1</a><ul>
+<li><a class="reference internal" href="#id41">Bug Fixes</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id42">3.28.0</a><ul>
+<li><a class="reference internal" href="#id42">3.29.0</a><ul>
 <li><a class="reference internal" href="#id43">Features</a></li>
-<li><a class="reference internal" href="#id44">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id45">Others</a></li>
+<li><a class="reference internal" href="#id44">Others</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id46">3.27.0</a><ul>
-<li><a class="reference internal" href="#id47">Features</a></li>
+<li><a class="reference internal" href="#id45">3.28.0</a><ul>
+<li><a class="reference internal" href="#id46">Features</a></li>
+<li><a class="reference internal" href="#id47">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id48">Others</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id48">3.26.0</a><ul>
-<li><a class="reference internal" href="#id49">Features</a></li>
-<li><a class="reference internal" href="#id50">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id51">Others</a></li>
+<li><a class="reference internal" href="#id49">3.27.0</a><ul>
+<li><a class="reference internal" href="#id50">Features</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#id51">3.26.0</a><ul>
+<li><a class="reference internal" href="#id52">Features</a></li>
+<li><a class="reference internal" href="#id53">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id54">Others</a></li>
 <li><a class="reference internal" href="#deprecations">Deprecations</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id52">3.25.0</a><ul>
-<li><a class="reference internal" href="#id53">Features</a></li>
-<li><a class="reference internal" href="#id54">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id55">Others</a></li>
+<li><a class="reference internal" href="#id55">3.25.0</a><ul>
+<li><a class="reference internal" href="#id56">Features</a></li>
+<li><a class="reference internal" href="#id57">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id58">Others</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id56">3.24.0</a><ul>
-<li><a class="reference internal" href="#id57">Features</a></li>
-<li><a class="reference internal" href="#id58">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id59">Others</a></li>
+<li><a class="reference internal" href="#id59">3.24.0</a><ul>
+<li><a class="reference internal" href="#id60">Features</a></li>
+<li><a class="reference internal" href="#id61">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id62">Others</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id60">3.23.0</a><ul>
-<li><a class="reference internal" href="#id61">Features</a></li>
-<li><a class="reference internal" href="#id62">Bug Fixes</a></li>
-</ul>
-</li>
-<li><a class="reference internal" href="#id63">3.22.0</a><ul>
+<li><a class="reference internal" href="#id63">3.23.0</a><ul>
 <li><a class="reference internal" href="#id64">Features</a></li>
 <li><a class="reference internal" href="#id65">Bug Fixes</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id66">3.21.0</a><ul>
+<li><a class="reference internal" href="#id66">3.22.0</a><ul>
 <li><a class="reference internal" href="#id67">Features</a></li>
 <li><a class="reference internal" href="#id68">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id69">Others</a></li>
-<li><a class="reference internal" href="#id70">Deprecations</a></li>
-<li><a class="reference internal" href="#id71">Features</a></li>
-<li><a class="reference internal" href="#id72">Bug Fixes</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#id69">3.21.0</a><ul>
+<li><a class="reference internal" href="#id70">Features</a></li>
+<li><a class="reference internal" href="#id71">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id72">Others</a></li>
+<li><a class="reference internal" href="#id73">Deprecations</a></li>
+<li><a class="reference internal" href="#id74">Features</a></li>
+<li><a class="reference internal" href="#id75">Bug Fixes</a></li>
 <li><a class="reference internal" href="#other">Other</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id73">3.20.2</a><ul>
-<li><a class="reference internal" href="#id74">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id76">3.20.2</a><ul>
+<li><a class="reference internal" href="#id77">Bug Fixes</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id75">3.20.1</a><ul>
-<li><a class="reference internal" href="#id76">Bug Fixes</a></li>
-</ul>
-</li>
-<li><a class="reference internal" href="#id77">3.20.0</a><ul>
-<li><a class="reference internal" href="#id78">Features</a></li>
+<li><a class="reference internal" href="#id78">3.20.1</a><ul>
 <li><a class="reference internal" href="#id79">Bug Fixes</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id80">3.19.0</a><ul>
+<li><a class="reference internal" href="#id80">3.20.0</a><ul>
 <li><a class="reference internal" href="#id81">Features</a></li>
 <li><a class="reference internal" href="#id82">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id83">Other</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id84">3.18.0</a><ul>
-<li><a class="reference internal" href="#id85">Features</a></li>
-<li><a class="reference internal" href="#id86">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id83">3.19.0</a><ul>
+<li><a class="reference internal" href="#id84">Features</a></li>
+<li><a class="reference internal" href="#id85">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id86">Other</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id87">3.17.1</a><ul>
-<li><a class="reference internal" href="#id88">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id87">3.18.0</a><ul>
+<li><a class="reference internal" href="#id88">Features</a></li>
+<li><a class="reference internal" href="#id89">Bug Fixes</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id89">3.17.0</a><ul>
-<li><a class="reference internal" href="#id90">Features</a></li>
+<li><a class="reference internal" href="#id90">3.17.1</a><ul>
 <li><a class="reference internal" href="#id91">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id92">Other</a></li>
-<li><a class="reference internal" href="#id93">Deprecations</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id94">3.16.0</a><ul>
-<li><a class="reference internal" href="#id95">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id96">Other</a></li>
+<li><a class="reference internal" href="#id92">3.17.0</a><ul>
+<li><a class="reference internal" href="#id93">Features</a></li>
+<li><a class="reference internal" href="#id94">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id95">Other</a></li>
+<li><a class="reference internal" href="#id96">Deprecations</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id97">3.15.1</a><ul>
+<li><a class="reference internal" href="#id97">3.16.0</a><ul>
 <li><a class="reference internal" href="#id98">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id99">Other</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id99">3.15.0</a><ul>
-<li><a class="reference internal" href="#id100">Features</a></li>
+<li><a class="reference internal" href="#id100">3.15.1</a><ul>
 <li><a class="reference internal" href="#id101">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id102">Other</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id103">3.14.0</a><ul>
-<li><a class="reference internal" href="#id104">Features</a></li>
+<li><a class="reference internal" href="#id102">3.15.0</a><ul>
+<li><a class="reference internal" href="#id103">Features</a></li>
+<li><a class="reference internal" href="#id104">Bug Fixes</a></li>
 <li><a class="reference internal" href="#id105">Other</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id106">3.13.0</a><ul>
+<li><a class="reference internal" href="#id106">3.14.0</a><ul>
 <li><a class="reference internal" href="#id107">Features</a></li>
-<li><a class="reference internal" href="#id108">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id109">Other</a></li>
+<li><a class="reference internal" href="#id108">Other</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id110">3.12.0</a><ul>
-<li><a class="reference internal" href="#id111">Features</a></li>
-<li><a class="reference internal" href="#id112">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id113">Other</a></li>
+<li><a class="reference internal" href="#id109">3.13.0</a><ul>
+<li><a class="reference internal" href="#id110">Features</a></li>
+<li><a class="reference internal" href="#id111">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id112">Other</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id114">3.11.0</a><ul>
-<li><a class="reference internal" href="#id115">Features</a></li>
-<li><a class="reference internal" href="#id116">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id117">Other</a></li>
+<li><a class="reference internal" href="#id113">3.12.0</a><ul>
+<li><a class="reference internal" href="#id114">Features</a></li>
+<li><a class="reference internal" href="#id115">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id116">Other</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id118">3.10.0</a><ul>
-<li><a class="reference internal" href="#id119">Features</a></li>
-<li><a class="reference internal" href="#id120">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id121">Other</a></li>
+<li><a class="reference internal" href="#id117">3.11.0</a><ul>
+<li><a class="reference internal" href="#id118">Features</a></li>
+<li><a class="reference internal" href="#id119">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id120">Other</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id122">3.9.0</a><ul>
-<li><a class="reference internal" href="#id123">Features</a></li>
-<li><a class="reference internal" href="#id124">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id125">Other</a></li>
+<li><a class="reference internal" href="#id121">3.10.0</a><ul>
+<li><a class="reference internal" href="#id122">Features</a></li>
+<li><a class="reference internal" href="#id123">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id124">Other</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id126">3.8.1</a><ul>
+<li><a class="reference internal" href="#id125">3.9.0</a><ul>
+<li><a class="reference internal" href="#id126">Features</a></li>
 <li><a class="reference internal" href="#id127">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id128">Other</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id128">3.8.0</a><ul>
-<li><a class="reference internal" href="#id129">Features</a></li>
+<li><a class="reference internal" href="#id129">3.8.1</a><ul>
 <li><a class="reference internal" href="#id130">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id131">Other</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id132">3.7.1</a><ul>
+<li><a class="reference internal" href="#id131">3.8.0</a><ul>
+<li><a class="reference internal" href="#id132">Features</a></li>
 <li><a class="reference internal" href="#id133">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id134">Other</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id134">3.7.0</a><ul>
-<li><a class="reference internal" href="#id135">Features</a></li>
+<li><a class="reference internal" href="#id135">3.7.1</a><ul>
 <li><a class="reference internal" href="#id136">Bug Fixes</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id137">3.6.0</a><ul>
+<li><a class="reference internal" href="#id137">3.7.0</a><ul>
 <li><a class="reference internal" href="#id138">Features</a></li>
 <li><a class="reference internal" href="#id139">Bug Fixes</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id140">3.5.0</a><ul>
+<li><a class="reference internal" href="#id140">3.6.0</a><ul>
 <li><a class="reference internal" href="#id141">Features</a></li>
 <li><a class="reference internal" href="#id142">Bug Fixes</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id143">3.4.1</a><ul>
-<li><a class="reference internal" href="#id144">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id143">3.5.0</a><ul>
+<li><a class="reference internal" href="#id144">Features</a></li>
+<li><a class="reference internal" href="#id145">Bug Fixes</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id145">3.4.0</a><ul>
-<li><a class="reference internal" href="#id146">Features</a></li>
+<li><a class="reference internal" href="#id146">3.4.1</a><ul>
 <li><a class="reference internal" href="#id147">Bug Fixes</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id148">3.3.0</a><ul>
+<li><a class="reference internal" href="#id148">3.4.0</a><ul>
 <li><a class="reference internal" href="#id149">Features</a></li>
 <li><a class="reference internal" href="#id150">Bug Fixes</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id151">3.2.2</a></li>
-<li><a class="reference internal" href="#id152">3.2.1</a></li>
-<li><a class="reference internal" href="#id153">3.2.0</a><ul>
-<li><a class="reference internal" href="#id154">Features</a></li>
-<li><a class="reference internal" href="#id155">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id151">3.3.0</a><ul>
+<li><a class="reference internal" href="#id152">Features</a></li>
+<li><a class="reference internal" href="#id153">Bug Fixes</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id156">3.1.1</a><ul>
-<li><a class="reference internal" href="#id157">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id154">3.2.2</a></li>
+<li><a class="reference internal" href="#id155">3.2.1</a></li>
+<li><a class="reference internal" href="#id156">3.2.0</a><ul>
+<li><a class="reference internal" href="#id157">Features</a></li>
+<li><a class="reference internal" href="#id158">Bug Fixes</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id158">3.1.0</a><ul>
-<li><a class="reference internal" href="#id159">Features</a></li>
+<li><a class="reference internal" href="#id159">3.1.1</a><ul>
 <li><a class="reference internal" href="#id160">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id161">Other</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id162">3.0.0</a><ul>
-<li><a class="reference internal" href="#id163">Features</a></li>
-<li><a class="reference internal" href="#id164">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id161">3.1.0</a><ul>
+<li><a class="reference internal" href="#id162">Features</a></li>
+<li><a class="reference internal" href="#id163">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id164">Other</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#id165">3.0.0</a><ul>
+<li><a class="reference internal" href="#id166">Features</a></li>
+<li><a class="reference internal" href="#id167">Bug Fixes</a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#rc1">3.0.0rc1</a><ul>
-<li><a class="reference internal" href="#id165">Features</a></li>
-<li><a class="reference internal" href="#id166">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id168">Features</a></li>
+<li><a class="reference internal" href="#id169">Bug Fixes</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id167">2.7.2</a><ul>
-<li><a class="reference internal" href="#id168">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id170">2.7.2</a><ul>
+<li><a class="reference internal" href="#id171">Bug Fixes</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id169">2.7.1</a><ul>
-<li><a class="reference internal" href="#id170">Bug Fixes</a></li>
-</ul>
-</li>
-<li><a class="reference internal" href="#id171">2.7.0</a><ul>
-<li><a class="reference internal" href="#id172">Features</a></li>
+<li><a class="reference internal" href="#id172">2.7.1</a><ul>
 <li><a class="reference internal" href="#id173">Bug Fixes</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id174">2.6.0</a><ul>
-<li><a class="reference internal" href="#id175">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id174">2.7.0</a><ul>
+<li><a class="reference internal" href="#id175">Features</a></li>
+<li><a class="reference internal" href="#id176">Bug Fixes</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#id177">2.6.0</a><ul>
+<li><a class="reference internal" href="#id178">Bug Fixes</a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#c2">2.6.0c2</a><ul>
-<li><a class="reference internal" href="#id176">Features</a></li>
-<li><a class="reference internal" href="#id177">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id179">Features</a></li>
+<li><a class="reference internal" href="#id180">Bug Fixes</a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#c1">2.6.0c1</a><ul>
-<li><a class="reference internal" href="#id178">Features</a></li>
-<li><a class="reference internal" href="#id179">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id181">Features</a></li>
+<li><a class="reference internal" href="#id182">Bug Fixes</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id180">2.5.1</a><ul>
-<li><a class="reference internal" href="#id181">Bug Fixes</a></li>
-</ul>
-</li>
-<li><a class="reference internal" href="#id182">2.5.0</a><ul>
-<li><a class="reference internal" href="#id183">Features</a></li>
+<li><a class="reference internal" href="#id183">2.5.1</a><ul>
 <li><a class="reference internal" href="#id184">Bug Fixes</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id185">2.1.4</a><ul>
+<li><a class="reference internal" href="#id185">2.5.0</a><ul>
 <li><a class="reference internal" href="#id186">Features</a></li>
 <li><a class="reference internal" href="#id187">Bug Fixes</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id188">2.1.3</a><ul>
+<li><a class="reference internal" href="#id188">2.1.4</a><ul>
 <li><a class="reference internal" href="#id189">Features</a></li>
 <li><a class="reference internal" href="#id190">Bug Fixes</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id191">2.1.2</a><ul>
+<li><a class="reference internal" href="#id191">2.1.3</a><ul>
 <li><a class="reference internal" href="#id192">Features</a></li>
 <li><a class="reference internal" href="#id193">Bug Fixes</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id194">2.1.1</a><ul>
+<li><a class="reference internal" href="#id194">2.1.2</a><ul>
 <li><a class="reference internal" href="#id195">Features</a></li>
 <li><a class="reference internal" href="#id196">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id197">Other</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id198">2.1.0</a><ul>
+<li><a class="reference internal" href="#id197">2.1.1</a><ul>
+<li><a class="reference internal" href="#id198">Features</a></li>
 <li><a class="reference internal" href="#id199">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id200">Other</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id200">2.1.0c1</a><ul>
-<li><a class="reference internal" href="#id201">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id202">Other</a></li>
+<li><a class="reference internal" href="#id201">2.1.0</a><ul>
+<li><a class="reference internal" href="#id202">Bug Fixes</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#id203">2.1.0c1</a><ul>
+<li><a class="reference internal" href="#id204">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id205">Other</a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#b1">2.1.0b1</a><ul>
-<li><a class="reference internal" href="#id203">Features</a></li>
-<li><a class="reference internal" href="#id204">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id206">Features</a></li>
+<li><a class="reference internal" href="#id207">Bug Fixes</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id205">2.0.2</a><ul>
-<li><a class="reference internal" href="#id206">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id208">2.0.2</a><ul>
+<li><a class="reference internal" href="#id209">Bug Fixes</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id207">2.0.1</a><ul>
-<li><a class="reference internal" href="#id208">Bug Fixes</a></li>
-</ul>
-</li>
-<li><a class="reference internal" href="#id209">2.0.0</a><ul>
-<li><a class="reference internal" href="#id210">Features</a></li>
+<li><a class="reference internal" href="#id210">2.0.1</a><ul>
 <li><a class="reference internal" href="#id211">Bug Fixes</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#id212">2.0.0</a><ul>
+<li><a class="reference internal" href="#id213">Features</a></li>
+<li><a class="reference internal" href="#id214">Bug Fixes</a></li>
 <li><a class="reference internal" href="#merged-from-1-x">Merged From 1.x</a><ul>
-<li><a class="reference internal" href="#id212">Features</a></li>
-<li><a class="reference internal" href="#id213">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id214">Other</a></li>
+<li><a class="reference internal" href="#id215">Features</a></li>
+<li><a class="reference internal" href="#id216">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id217">Other</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id215">2.0.0b1</a><ul>
+<li><a class="reference internal" href="#id218">2.0.0b1</a><ul>
 <li><a class="reference internal" href="#upgrading-from-1-x">Upgrading from 1.x</a></li>
-<li><a class="reference internal" href="#id216">Features</a></li>
-<li><a class="reference internal" href="#id217">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id218">Deprecations</a></li>
+<li><a class="reference internal" href="#id219">Features</a></li>
+<li><a class="reference internal" href="#id220">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id221">Deprecations</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id219">1.1.2</a><ul>
-<li><a class="reference internal" href="#id220">Features</a></li>
-<li><a class="reference internal" href="#id221">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id222">Other</a></li>
-</ul>
-</li>
-<li><a class="reference internal" href="#id223">1.1.1</a><ul>
+<li><a class="reference internal" href="#id222">1.1.2</a><ul>
+<li><a class="reference internal" href="#id223">Features</a></li>
 <li><a class="reference internal" href="#id224">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id225">Other</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id225">1.1.0</a><ul>
-<li><a class="reference internal" href="#id226">Features</a></li>
+<li><a class="reference internal" href="#id226">1.1.1</a><ul>
 <li><a class="reference internal" href="#id227">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id228">Other</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id229">1.0.2</a><ul>
+<li><a class="reference internal" href="#id228">1.1.0</a><ul>
+<li><a class="reference internal" href="#id229">Features</a></li>
 <li><a class="reference internal" href="#id230">Bug Fixes</a></li>
 <li><a class="reference internal" href="#id231">Other</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#id232">1.0.1</a><ul>
+<li><a class="reference internal" href="#id232">1.0.2</a><ul>
 <li><a class="reference internal" href="#id233">Bug Fixes</a></li>
 <li><a class="reference internal" href="#id234">Other</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#final">1.0.0 Final</a><ul>
-<li><a class="reference internal" href="#id235">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id236">Features</a></li>
+<li><a class="reference internal" href="#id235">1.0.1</a><ul>
+<li><a class="reference internal" href="#id236">Bug Fixes</a></li>
 <li><a class="reference internal" href="#id237">Other</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#b7">1.0.0b7</a><ul>
-<li><a class="reference internal" href="#id238">Features</a></li>
-<li><a class="reference internal" href="#id239">Bug Fixes</a></li>
+<li><a class="reference internal" href="#final">1.0.0 Final</a><ul>
+<li><a class="reference internal" href="#id238">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id239">Features</a></li>
 <li><a class="reference internal" href="#id240">Other</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#b6">1.0.0b6</a><ul>
-<li><a class="reference internal" href="#id241">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id242">Other</a></li>
+<li><a class="reference internal" href="#b7">1.0.0b7</a><ul>
+<li><a class="reference internal" href="#id241">Features</a></li>
+<li><a class="reference internal" href="#id242">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id243">Other</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#b5">1.0.0b5</a><ul>
-<li><a class="reference internal" href="#id243">Features</a></li>
+<li><a class="reference internal" href="#b6">1.0.0b6</a><ul>
 <li><a class="reference internal" href="#id244">Bug Fixes</a></li>
 <li><a class="reference internal" href="#id245">Other</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#beta4">1.0.0-beta4</a><ul>
+<li><a class="reference internal" href="#b5">1.0.0b5</a><ul>
 <li><a class="reference internal" href="#id246">Features</a></li>
 <li><a class="reference internal" href="#id247">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id248">Other</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#beta4">1.0.0-beta4</a><ul>
+<li><a class="reference internal" href="#id249">Features</a></li>
+<li><a class="reference internal" href="#id250">Bug Fixes</a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#beta3">1.0.0-beta3</a><ul>
-<li><a class="reference internal" href="#id248">Features</a></li>
-<li><a class="reference internal" href="#id249">Bug Fixes</a></li>
-<li><a class="reference internal" href="#id250">Other</a></li>
+<li><a class="reference internal" href="#id251">Features</a></li>
+<li><a class="reference internal" href="#id252">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id253">Other</a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#beta2">1.0.0-beta2</a><ul>
-<li><a class="reference internal" href="#id251">Bug Fixes</a></li>
+<li><a class="reference internal" href="#id254">Bug Fixes</a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#beta">1.0.0-beta</a></li>
@@ -3571,7 +3640,7 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
     <li class="scylla-dropdown__item">
         <a class="scylla-dropdown__title" href="#">
             
-                3.29.13
+                3.29.14
             
             <i class="chevron icon-docs-chevron-right"></i>
         </a>
@@ -3583,6 +3652,14 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
                 
                     <li>
                         <a href="CHANGELOG.html">
+                            3.29.14
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../3.29.13-scylla/CHANGELOG.html">
                             3.29.13
                         </a>
                     </li>

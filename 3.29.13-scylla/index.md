@@ -14,54 +14,54 @@ Scylla Driver is a fork from [DataStax Python Driver](http://github.com/datastax
 
 ## Contents
 
-[Installation](https://python-driver.docs.scylladb.com/stable/installation.md)
+[Installation](https://python-driver.docs.scylladb.com/3.29.13-scylla/installation.md)
 : How to install the driver.
 
-[Getting Started](https://python-driver.docs.scylladb.com/stable/getting-started.md)
+[Getting Started](https://python-driver.docs.scylladb.com/3.29.13-scylla/getting-started.md)
 : A guide through the first steps of connecting to Scylla and executing queries
 
-[Connectivity](https://python-driver.docs.scylladb.com/stable/connectivity.md)
+[Connectivity](https://python-driver.docs.scylladb.com/3.29.13-scylla/connectivity.md)
 : Configuring direct and private-network connections to a cluster
 
-[Scylla Specific Features](https://python-driver.docs.scylladb.com/stable/scylla-specific.md)
+[Scylla Specific Features](https://python-driver.docs.scylladb.com/3.29.13-scylla/scylla-specific.md)
 : A list of feature available only on `scylla-driver`
 
-[Execution Profiles](https://python-driver.docs.scylladb.com/stable/execution-profiles.md)
+[Execution Profiles](https://python-driver.docs.scylladb.com/3.29.13-scylla/execution-profiles.md)
 : An introduction to a more flexible way of configuring request execution
 
-[Lightweight Transactions (Compare-and-set)](https://python-driver.docs.scylladb.com/stable/lwt.md)
+[Lightweight Transactions (Compare-and-set)](https://python-driver.docs.scylladb.com/3.29.13-scylla/lwt.md)
 : Working with results of conditional requests
 
-[Object Mapper](https://python-driver.docs.scylladb.com/stable/object-mapper.md)
+[Object Mapper](https://python-driver.docs.scylladb.com/3.29.13-scylla/object-mapper.md)
 : Introduction to the integrated object mapper, cqlengine (in maintenance mode, see [coodie](https://github.com/scylladb/coodie) for new projects)
 
-[Performance Notes](https://python-driver.docs.scylladb.com/stable/performance.md)
+[Performance Notes](https://python-driver.docs.scylladb.com/3.29.13-scylla/performance.md)
 : Tips for getting good performance.
 
-[Paging Large Queries](https://python-driver.docs.scylladb.com/stable/query-paging.md)
+[Paging Large Queries](https://python-driver.docs.scylladb.com/3.29.13-scylla/query-paging.md)
 : Notes on paging large query results
 
-[Security](https://python-driver.docs.scylladb.com/stable/security.md)
+[Security](https://python-driver.docs.scylladb.com/3.29.13-scylla/security.md)
 : An overview of the security features of the driver
 
-[User Defined Types](https://python-driver.docs.scylladb.com/stable/user-defined-types.md)
+[User Defined Types](https://python-driver.docs.scylladb.com/3.29.13-scylla/user-defined-types.md)
 : Working with Scylla’s user-defined types (UDT)
 
-[Working with Dates and Times](https://python-driver.docs.scylladb.com/stable/dates-and-times.md)
+[Working with Dates and Times](https://python-driver.docs.scylladb.com/3.29.13-scylla/dates-and-times.md)
 : Some discussion on the driver’s approach to working with timestamp, date, time types
 
-[ScyllaDB Cloud](https://python-driver.docs.scylladb.com/stable/scylla-cloud.md)
+[ScyllaDB Cloud](https://python-driver.docs.scylladb.com/3.29.13-scylla/scylla-cloud.md)
 : Connect to ScyllaDB Cloud
 
-[Frequently Asked Questions](https://python-driver.docs.scylladb.com/stable/faq.md)
+[Frequently Asked Questions](https://python-driver.docs.scylladb.com/3.29.13-scylla/faq.md)
 : A collection of Frequently Asked Questions
 
-[API Documentation](https://python-driver.docs.scylladb.com/stable/api/index.md)
+[API Documentation](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/index.md)
 : The API documentation.
 
 ## Getting Help
 
-Visit the [FAQ section](https://python-driver.docs.scylladb.com/stable/faq.md) in this documentation.
+Visit the [FAQ section](https://python-driver.docs.scylladb.com/3.29.13-scylla/faq.md) in this documentation.
 
 Please send questions to [ScyllaDB Community Forum](https://forum.scylladb.com/)
 and the Scylla Users [Slack channel](https://scylladb-users.slack.com).

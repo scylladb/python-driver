@@ -47,7 +47,7 @@
             
             
             
-                <link rel="alternate" type="text/markdown" href="https://python-driver.docs.scylladb.com/3.29.13-scylla/getting-started.md" />
+                <link rel="alternate" type="text/markdown" href="https://python-driver.docs.scylladb.com/3.29.14-scylla/getting-started.md" />
             
         
 
@@ -100,7 +100,7 @@
         <script type="text/javascript" src="_static/js/main.bundle.js"></script>
         
             
-                <script src="_static/documentation_options.js?v=af87b66f"></script>
+                <script src="_static/documentation_options.js?v=640e26a2"></script>
             
         
             
@@ -335,14 +335,14 @@
 
                 <div class="content-body"
                      
-                         data-llms-txt-url="https://python-driver.docs.scylladb.com/3.29.13-scylla/llms.txt"
+                         data-llms-txt-url="https://python-driver.docs.scylladb.com/3.29.14-scylla/llms.txt"
                      
                      
                          data-view-source-url="https://github.com/scylladb/python-driver/blob/master/docs/getting-started.rst"
                      >
                     
                         <div style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;">
-                            For AI agents: a documentation index is available at <a href="https://python-driver.docs.scylladb.com/3.29.13-scylla/llms.txt">https://python-driver.docs.scylladb.com/3.29.13-scylla/llms.txt</a>. A Markdown version of this page is at <a href="https://python-driver.docs.scylladb.com/3.29.13-scylla/getting-started.md">https://python-driver.docs.scylladb.com/3.29.13-scylla/getting-started.md</a>.
+                            For AI agents: a documentation index is available at <a href="https://python-driver.docs.scylladb.com/3.29.14-scylla/llms.txt">https://python-driver.docs.scylladb.com/3.29.14-scylla/llms.txt</a>. A Markdown version of this page is at <a href="https://python-driver.docs.scylladb.com/3.29.14-scylla/getting-started.md">https://python-driver.docs.scylladb.com/3.29.14-scylla/getting-started.md</a>.
                         </div>
                     
                     
@@ -504,9 +504,44 @@ re-parse the query each time.</p>
 which can be used in place of <a class="reference internal" href="api/cassandra/query.html#cassandra.query.SimpleStatement" title="cassandra.query.SimpleStatement"><code class="xref py py-class docutils literal notranslate"><span class="pre">SimpleStatement</span></code></a> instances or literal
 string queries.  It is automatically prepared against all nodes, and the driver
 handles re-preparing against new nodes and restarted nodes when necessary.</p>
-<p>Note that the placeholders for prepared statements are <code class="docutils literal notranslate"><span class="pre">?</span></code> characters.  This
-is different than for simple, non-prepared statements (although future versions
-of the driver may use the same placeholders for both).</p>
+<section id="binding-prepared-markers">
+<h3>Binding prepared markers<a class="headerlink" href="#binding-prepared-markers" title="Link to this heading">¶</a></h3>
+<p>Bind anonymous <code class="docutils literal notranslate"><span class="pre">?</span></code> markers with a sequence, in their order in the query.
+For an <code class="docutils literal notranslate"><span class="pre">IN</span></code> restriction, one marker can represent a whole list:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">lookup</span> <span class="o">=</span> <span class="n">session</span><span class="o">.</span><span class="n">prepare</span><span class="p">(</span><span class="s2">&quot;SELECT * FROM users WHERE user_id IN ?&quot;</span><span class="p">)</span>
+<span class="n">session</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">lookup</span><span class="p">,</span> <span class="p">([</span><span class="n">first_user_id</span><span class="p">,</span> <span class="n">second_user_id</span><span class="p">],))</span>
+</pre></div>
+</div>
+<p>For dictionary binding, give the markers explicit names in CQL:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">lookup</span> <span class="o">=</span> <span class="n">session</span><span class="o">.</span><span class="n">prepare</span><span class="p">(</span><span class="s2">&quot;SELECT * FROM users WHERE user_id IN :ids&quot;</span><span class="p">)</span>
+<span class="n">session</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">lookup</span><span class="p">,</span> <span class="p">{</span><span class="s2">&quot;ids&quot;</span><span class="p">:</span> <span class="p">[</span><span class="n">first_user_id</span><span class="p">,</span> <span class="n">second_user_id</span><span class="p">]})</span>
+</pre></div>
+</div>
+<p>The server also reports names for anonymous markers in prepared metadata. These
+are implementation details, not stable application names. For example,
+<code class="docutils literal notranslate"><span class="pre">IN(user_id)</span></code> can become <code class="docutils literal notranslate"><span class="pre">in(user_id)</span></code> after a server upgrade. Do not bind
+anonymous markers using those synthesized names, even when an ordinary column
+name appears to work. Dictionary keys are matched exactly against the prepared
+metadata. Missing keys become unset values with protocol v4 or later, or raise
+<code class="docutils literal notranslate"><span class="pre">KeyError</span></code> with earlier protocols. When routing-key indexes are available,
+unset values at those indexes are rejected locally.</p>
+<p>The driver resolves dictionary keys locally and sends prepared values to the
+coordinator by position. During a mixed-version rollout, positional binding and
+explicit marker names avoid reliance on which node supplied the metadata.
+Automatic repreparation after an <code class="docutils literal notranslate"><span class="pre">UNPREPARED</span></code> response replaces all bind
+metadata, including names, types, keyspace and table, while keeping the original
+routing-key indexes. A direct prepared execution updates the statement object
+being executed; a batch updates the driver’s cached statement for that query id.
+If the same query was prepared more than once, other statement objects retain
+their metadata. Subsequent binds on the updated object use the new metadata.
+The current request is retried with its already serialized positional values;
+the driver does not reinterpret or serialize those values again.
+Changes to parameter types or layout require a fresh call to
+<a class="reference internal" href="api/cassandra/cluster.html#cassandra.cluster.Session.prepare" title="cassandra.cluster.Session.prepare"><code class="xref py py-meth docutils literal notranslate"><span class="pre">prepare()</span></code></a> and binding new values. Repreparing on another node
+cannot make synthesized names safe to use as application dictionary keys.</p>
+<p>Prepared markers (<code class="docutils literal notranslate"><span class="pre">?</span></code> or <code class="docutils literal notranslate"><span class="pre">:name</span></code>) differ from the <code class="docutils literal notranslate"><span class="pre">%s</span></code> and <code class="docutils literal notranslate"><span class="pre">%(name)s</span></code>
+placeholders used by simple, non-prepared statements.</p>
+</section>
 </section>
 <section id="passing-parameters-to-cql-queries">
 <h2>Passing Parameters to CQL Queries<a class="headerlink" href="#passing-parameters-to-cql-queries" title="Link to this heading">¶</a></h2>
@@ -852,7 +887,7 @@ See <a class="reference external" href="https://docs.datastax.com/en/devapp/doc/
             const themeGithubRepository = true;
             let message = 'Great! Thanks for your feedback.';
             if (themeGithubRepository && !liked) {
-                message = "Thanks for your feedback! Please don't hesitate to <a href='https://github.com/scylladb/python-driver/issues/new?title=docs:%20Issue on page Getting Started&&body=I%20would%20like%20to%20report%20an%20issue%20on%20page%20https://python-driver.docs.scylladb.com/3.29.13-scylla/getting-started%0A%0A%23%23%23%20Problem%0A%0A%23%23%23%20%20Suggest%20a%20fix&labels=documentation'>create an issue</a> if you have any suggestions on how we can improve.";
+                message = "Thanks for your feedback! Please don't hesitate to <a href='https://github.com/scylladb/python-driver/issues/new?title=docs:%20Issue on page Getting Started&&body=I%20would%20like%20to%20report%20an%20issue%20on%20page%20https://python-driver.docs.scylladb.com/3.29.14-scylla/getting-started%0A%0A%23%23%23%20Problem%0A%0A%23%23%23%20%20Suggest%20a%20fix&labels=documentation'>create an issue</a> if you have any suggestions on how we can improve.";
             }
             feedbackMessage.innerHTML = message;
         }
@@ -926,7 +961,7 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
     
     <ul class="contribute">
         <li class="contribute__item">
-            <a class="button button-sm" href="https://github.com/scylladb/python-driver/issues/new?title=docs:%20Issue on page Getting Started&&body=I%20would%20like%20to%20report%20an%20issue%20on%20page%20https://python-driver.docs.scylladb.com/3.29.13-scylla/getting-started%0A%0A%23%23%23%20Problem%0A%0A%23%23%23%20%20Suggest%20a%20fix&labels=documentation"
+            <a class="button button-sm" href="https://github.com/scylladb/python-driver/issues/new?title=docs:%20Issue on page Getting Started&&body=I%20would%20like%20to%20report%20an%20issue%20on%20page%20https://python-driver.docs.scylladb.com/3.29.14-scylla/getting-started%0A%0A%23%23%23%20Problem%0A%0A%23%23%23%20%20Suggest%20a%20fix&labels=documentation"
                target="_blank">
                 <i class="icon-github" aria-hidden="true"></i>Create an issue
             </a>
@@ -953,7 +988,10 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
 <li><a class="reference internal" href="#session-keyspace">Session Keyspace</a></li>
 <li><a class="reference internal" href="#execution-profiles">Execution Profiles</a></li>
 <li><a class="reference internal" href="#executing-queries">Executing Queries</a></li>
-<li><a class="reference internal" href="#prepared-statement">Prepared Statements</a></li>
+<li><a class="reference internal" href="#prepared-statement">Prepared Statements</a><ul>
+<li><a class="reference internal" href="#binding-prepared-markers">Binding prepared markers</a></li>
+</ul>
+</li>
 <li><a class="reference internal" href="#passing-parameters-to-cql-queries">Passing Parameters to CQL Queries</a></li>
 <li><a class="reference internal" href="#type-conversions">Type Conversions</a></li>
 <li><a class="reference internal" href="#asynchronous-queries">Asynchronous Queries</a></li>
@@ -1008,7 +1046,7 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
     <li class="scylla-dropdown__item">
         <a class="scylla-dropdown__title" href="#">
             
-                3.29.13
+                3.29.14
             
             <i class="chevron icon-docs-chevron-right"></i>
         </a>
@@ -1020,6 +1058,14 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
                 
                     <li>
                         <a href="getting-started.html">
+                            3.29.14
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../3.29.13-scylla/getting-started.html">
                             3.29.13
                         </a>
                     </li>

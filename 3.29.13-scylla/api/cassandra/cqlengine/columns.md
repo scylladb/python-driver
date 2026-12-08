@@ -60,7 +60,7 @@ of inherited models.
 
 Should only be set on a column of an abstract model being used for inheritance.
 
-There may only be one discriminator column per model. See [`__discriminator_value__`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cqlengine/models.md#cassandra.cqlengine.models.Model.__discriminator_value__)
+There may only be one discriminator column per model. See [`__discriminator_value__`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cqlengine/models.md#cassandra.cqlengine.models.Model.__discriminator_value__)
 for how to specify the value of this column on specialized models.
 
 #### static *= False*
@@ -223,12 +223,12 @@ User Defined Type column
 
 [http://www.datastax.com/documentation/cql/3.1/cql/cql_using/cqlUseUDT.html](http://www.datastax.com/documentation/cql/3.1/cql/cql_using/cqlUseUDT.html)
 
-These columns are represented by a specialization of [`cassandra.cqlengine.usertype.UserType`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cqlengine/usertype.md#cassandra.cqlengine.usertype.UserType).
+These columns are represented by a specialization of [`cassandra.cqlengine.usertype.UserType`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cqlengine/usertype.md#cassandra.cqlengine.usertype.UserType).
 
-Please see [User Defined Types](https://python-driver.docs.scylladb.com/stable/cqlengine/models.md#user-types) for examples and discussion.
+Please see [User Defined Types](https://python-driver.docs.scylladb.com/3.29.13-scylla/cqlengine/models.md#user-types) for examples and discussion.
 
 * **Parameters:**
-  **user_type** (*type*) – specifies the [`UserType`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cqlengine/usertype.md#cassandra.cqlengine.usertype.UserType) model of the column
+  **user_type** (*type*) – specifies the [`UserType`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cqlengine/usertype.md#cassandra.cqlengine.usertype.UserType) model of the column
 
 ### *class* cassandra.cqlengine.columns.UUID(\*\*kwargs)
 

@@ -46,7 +46,7 @@ in a timeout.
 
 A `IntStat` count of write or read requests that
 failed due to an insufficient number of replicas being alive to meet
-the requested [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/stable/api/cassandra.md#cassandra.ConsistencyLevel).
+the requested [`ConsistencyLevel`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra.md#cassandra.ConsistencyLevel).
 
 #### other_errors *= None*
 
@@ -57,12 +57,12 @@ overloaded nodes, etc.
 #### retries *= None*
 
 A `IntStat` count of the number of times a
-request was retried based on the [`RetryPolicy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.RetryPolicy) decision.
+request was retried based on the [`RetryPolicy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/policies.md#cassandra.policies.RetryPolicy) decision.
 
 #### ignores *= None*
 
 A `IntStat` count of the number of times a
-failed request was ignored based on the [`RetryPolicy`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.RetryPolicy) decision.
+failed request was ignored based on the [`RetryPolicy`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/policies.md#cassandra.policies.RetryPolicy) decision.
 
 #### known_hosts *= None*
 

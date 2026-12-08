@@ -8,9 +8,9 @@ load-balancing policy may use. The route can be local, public, or private.
 Common private-network examples include applications in the same VPC, VPC
 peering, AWS Transit Gateway, and routed VPN connections.
 
-Direct connectivity uses the regular [`Cluster`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster)
+Direct connectivity uses the regular [`Cluster`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster)
 configuration. It does not require
-[`ClientRoutesConfig`](https://python-driver.docs.scylladb.com/stable/api/cassandra/client-routes.md#cassandra.client_routes.ClientRoutesConfig): contact points bootstrap
+[`ClientRoutesConfig`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/client-routes.md#cassandra.client_routes.ClientRoutesConfig): contact points bootstrap
 topology discovery, then the driver connects to the discovered node addresses.
 
 ## Prepare the network
@@ -76,12 +76,12 @@ nc -vz 10.20.0.13 19042
 ```
 
 A successful TCP check proves network reachability, not authentication or TLS
-configuration. Configure those separately as described in [Security](https://python-driver.docs.scylladb.com/stable/security.md).
+configuration. Configure those separately as described in [Security](https://python-driver.docs.scylladb.com/3.29.13-scylla/security.md).
 Unlike a Client Routes proxy connection, a direct connection can keep TLS
 hostname verification enabled. By default, certificates are verified against
 the endpoint’s connection address: the resolved IP address for a DNS contact
 point, and the advertised address after applying the configured
-[`AddressTranslator`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.AddressTranslator) for a discovered node. Node
+[`AddressTranslator`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/policies.md#cassandra.policies.AddressTranslator) for a discovered node. Node
 certificates must include those verification targets in their subject
 alternative names.
 
@@ -143,9 +143,9 @@ their advertised addresses are missing routes or blocked by network policy.
 
 Fix routing or the nodes’ advertised native transport addresses when possible.
 For a stable one-to-one mapping between advertised and reachable addresses, a
-custom [`AddressTranslator`](https://python-driver.docs.scylladb.com/stable/api/cassandra/policies.md#cassandra.policies.AddressTranslator) can translate discovered
+custom [`AddressTranslator`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/policies.md#cassandra.policies.AddressTranslator) can translate discovered
 node addresses. It does not translate ports or the initial contact points, and
 different nodes must not translate to the same endpoint.
 
 If nodes are reachable only through per-node proxy endpoints whose mappings can
-change, use [Client Routes (Private Networking)](https://python-driver.docs.scylladb.com/stable/connectivity/client-routes.md) instead.
+change, use [Client Routes (Private Networking)](https://python-driver.docs.scylladb.com/3.29.13-scylla/connectivity/client-routes.md) instead.

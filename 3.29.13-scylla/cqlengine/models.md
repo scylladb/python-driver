@@ -7,7 +7,7 @@ Columns in your models map to columns in your CQL table. You define CQL columns 
 For a model to be valid it needs at least one primary key column and one non-primary key column. Just as in CQL, the order you define
 your columns in is important, and is the same order they are defined in on a model’s corresponding table.
 
-Some basic examples defining models are shown below. Consult the [Model API docs](https://python-driver.docs.scylladb.com/stable/api/cassandra/cqlengine/models.md) and [Column API docs](https://python-driver.docs.scylladb.com/stable/api/cassandra/cqlengine/columns.md) for complete details.
+Some basic examples defining models are shown below. Consult the [Model API docs](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cqlengine/models.md) and [Column API docs](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cqlengine/columns.md) for complete details.
 
 ## Example Definitions
 
@@ -66,9 +66,9 @@ sync_table(Comment)
 ```
 
 \*Note: synchronizing models causes schema changes, and should be done with caution.
-Please see the discussion in [cassandra.cqlengine.management](https://python-driver.docs.scylladb.com/stable/api/cassandra/cqlengine/management.md) for considerations.
+Please see the discussion in [cassandra.cqlengine.management](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cqlengine/management.md) for considerations.
 
-For examples on manipulating data and creating queries, see [Making Queries](https://python-driver.docs.scylladb.com/stable/cqlengine/queryset.md)
+For examples on manipulating data and creating queries, see [Making Queries](https://python-driver.docs.scylladb.com/3.29.13-scylla/cqlengine/queryset.md)
 
 ## Manipulating model instances as dictionaries
 
@@ -198,11 +198,11 @@ print(user.name, user.addr)
 # Joe address(street=u'Easy St.', zipcode=99999)
 ```
 
-UDTs are modeled by inheriting [`UserType`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cqlengine/usertype.md#cassandra.cqlengine.usertype.UserType), and setting column type attributes. Types are then used in defining
-models by declaring a column of type [`UserDefinedType`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cqlengine/columns.md#cassandra.cqlengine.columns.UserDefinedType), with the `UserType` class as a parameter.
+UDTs are modeled by inheriting [`UserType`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cqlengine/usertype.md#cassandra.cqlengine.usertype.UserType), and setting column type attributes. Types are then used in defining
+models by declaring a column of type [`UserDefinedType`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cqlengine/columns.md#cassandra.cqlengine.columns.UserDefinedType), with the `UserType` class as a parameter.
 
 `sync_table` will implicitly
-synchronize any types contained in the table. Alternatively [`sync_type()`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cqlengine/management.md#cassandra.cqlengine.management.sync_type) can be used to create/alter types
+synchronize any types contained in the table. Alternatively [`sync_type()`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cqlengine/management.md#cassandra.cqlengine.management.sync_type) can be used to create/alter types
 explicitly.
 
 Upon declaration, types are automatically registered with the driver, so query results return instances of your `UserType`

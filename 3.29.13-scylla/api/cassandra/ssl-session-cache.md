@@ -9,7 +9,7 @@ session established earlier with the same peer (RFC 5077 session tickets
 for TLS 1.2, RFC 8446 pre-shared keys for TLS 1.3).  OpenSSL never does
 this on its own – the client has to hold on to the session and offer it
 on the next connection – so the driver keeps one of these caches per
-[`Cluster`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster) and reuses sessions across every connection it opens,
+[`Cluster`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster) and reuses sessions across every connection it opens,
 most importantly the burst of per-shard connections opened to a node at
 once.
 
@@ -28,7 +28,7 @@ Instances are safe to use from multiple threads, and may be shared
 between clusters – which is what makes sessions outlive the cluster that
 established them, so that a cluster replacing an earlier one resumes
 instead of handshaking in full.  A cache the driver created for a cluster
-lives and dies with it; one supplied to [`Cluster`](https://python-driver.docs.scylladb.com/stable/api/cassandra/cluster.md#cassandra.cluster.Cluster) belongs to
+lives and dies with it; one supplied to [`Cluster`](https://python-driver.docs.scylladb.com/3.29.13-scylla/api/cassandra/cluster.md#cassandra.cluster.Cluster) belongs to
 whoever supplied it, and the driver removes an entry from it only to
 replace it, because its lifetime ran out, or to make room.  Note that an
 entry keeps the `SSLContext` its session was established with alive –
