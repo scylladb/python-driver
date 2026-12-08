@@ -8,14 +8,14 @@ import argparse
 from fnmatch import fnmatchcase
 import re
 
+import release
+
 
 def concrete_branch(name):
     return bool(re.fullmatch(r"master|branch-[a-zA-Z0-9._/-]+", name)) and all(
         part not in ("", ".", "..") and not part.endswith(".lock")
         for part in name.split("/")
     ) and ".." not in name and not name.endswith(".")
-
-import release
 
 
 def check(branches):
@@ -128,10 +128,13 @@ def check(branches):
             and not refs["exclude"]
         ):
             tag_rulesets.append(ruleset)
+    creation_rulesets = [
+        ruleset for ruleset in tag_rulesets
+        if any(rule["type"] == "creation" for rule in ruleset["rules"])
+    ]
     expect(
-        any(
-            any(rule["type"] == "creation" for rule in ruleset["rules"])
-            and release.ADMIN_BYPASS in ruleset["bypass_actors"]
+        bool(creation_rulesets) and all(
+            release.ADMIN_BYPASS in ruleset["bypass_actors"]
             and all(
                 actor == release.ADMIN_BYPASS
                 or actor == {
@@ -141,9 +144,9 @@ def check(branches):
                 }
                 for actor in ruleset["bypass_actors"]
             )
-            for ruleset in tag_rulesets
+            for ruleset in creation_rulesets
         ),
-        "Restrict release-publish-* tag creation to administrators.",
+        "Restrict release-publish-* tag creation to administrators in every matching ruleset.",
     )
     expect(
         any(
