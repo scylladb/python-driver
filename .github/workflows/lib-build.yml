@@ -209,6 +209,22 @@ jobs:
           conan profile detect --force
           conan install conanfile.py
 
+      - name: Configure OpenSSL for Windows test dependencies
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # PyPy builds cryptography from source. Use the MSVC libraries
+          # installed with OpenSSL on the Windows runner image.
+          $openssl = "$env:ProgramFiles\OpenSSL"
+          $libraries = "$openssl\lib\VC\x64\MD"
+          foreach ($file in @("$openssl\include\openssl\ssl.h", "$libraries\libssl.lib", "$libraries\libcrypto.lib")) {
+            if (!(Test-Path $file)) { throw "Missing OpenSSL development file: $file" }
+          }
+          "OPENSSL_DIR=$openssl" >> $env:GITHUB_ENV
+          "OPENSSL_LIB_DIR=$libraries" >> $env:GITHUB_ENV
+          "OPENSSL_STATIC=0" >> $env:GITHUB_ENV
+          "$openssl\bin" >> $env:GITHUB_PATH
+
       - name: Install libev and lz4 for MacOS
         if: runner.os == 'MacOs'
         run: |
