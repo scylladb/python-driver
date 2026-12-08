@@ -1,6 +1,10 @@
 Unreleased
 ==========
 
+3.29.14
+=======
+2026-12-02
+
 Bug Fixes
 ---------
 * Avoid deadlocks when setting the keyspace on a new or replacement pool
@@ -52,7 +56,6 @@ Behavior Changes
   to the default handlers inherit the new safety checks. The overridden
   timeout handlers in ``DowngradingConsistencyRetryPolicy`` and the overridden
   handlers in ``ExponentialBackoffRetryPolicy`` retain their legacy behavior.
-
 
 3.29.13
 ========
