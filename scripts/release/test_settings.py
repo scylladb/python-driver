@@ -1,6 +1,7 @@
 """Check the administrator audit against incomplete production setups."""
 
 from copy import deepcopy
+import argparse
 import unittest
 from unittest.mock import patch
 
@@ -95,7 +96,7 @@ class SettingsTests(unittest.TestCase):
             ],
         }
 
-    def audit(self, inherited=None):
+    def audit(self, inherited=None, publisher_actors=()):
         with (
             patch.object(
                 release,
@@ -109,7 +110,7 @@ class SettingsTests(unittest.TestCase):
             ),
             patch.object(release, "gh", return_value=inherited) as gh,
         ):
-            errors = check_settings.check(["master", "branch-3.29.x"])
+            errors = check_settings.check(["master", "branch-3.29.x"], publisher_actors)
         if inherited is None:
             gh.assert_not_called()
         else:
@@ -129,6 +130,28 @@ class SettingsTests(unittest.TestCase):
         self.values["rulesets/6"] = deepcopy(self.values["rulesets/2"])
         self.values["rulesets/6"]["bypass_actors"] = []
         self.assertIn("every matching ruleset", "\n".join(self.audit()))
+
+    def test_explicit_publisher_creation_bypass_is_optional_and_exact(self):
+        for kind in ("Team", "Integration"):
+            with self.subTest(kind=kind):
+                actor = check_settings.publisher_actor(f"{kind}:42")
+                self.values["rulesets/2"]["bypass_actors"] = [
+                    dict(release.ADMIN_BYPASS), actor,
+                ]
+                self.assertTrue(self.audit())
+                self.assertEqual(self.audit(publisher_actors=[actor]), [])
+                other = check_settings.publisher_actor(f"{kind}:43")
+                self.assertTrue(self.audit(publisher_actors=[other]))
+                self.values["rulesets/3"]["bypass_actors"] = [actor]
+                self.assertIn("without bypass", "\n".join(
+                    self.audit(publisher_actors=[actor])))
+                self.values["rulesets/3"]["bypass_actors"] = []
+
+    def test_publisher_actor_rejects_broad_roles_and_invalid_ids(self):
+        for value in ("RepositoryRole:4", "Team:0", "Team:-1", "Team:x", "User:42"):
+            with self.subTest(value=value):
+                with self.assertRaises(argparse.ArgumentTypeError):
+                    check_settings.publisher_actor(value)
 
     def test_literal_slash_branch_is_supported(self):
         self.lists["environments/release/deployment-branch-policies"].append(
