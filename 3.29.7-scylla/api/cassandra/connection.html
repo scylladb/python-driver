@@ -379,9 +379,6 @@ or the connection was already closed or defunct.</p>
 <dt class="sig sig-object py" id="cassandra.connection.ConnectionShutdown">
 <span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.connection.</span></span><span class="sig-name descname"><span class="pre">ConnectionShutdown</span></span><a class="headerlink" href="#cassandra.connection.ConnectionShutdown" title="Link to this definition">¶</a></dt>
 <dd><p>Raised when a connection has been marked as defunct or has been closed.</p>
-<p>When an error, such as a socket error, marks a connection as defunct, the
-requests pending on it fail with a <code class="docutils literal notranslate"><span class="pre">ConnectionShutdown</span></code> whose
-<code class="docutils literal notranslate"><span class="pre">__cause__</span></code> is that error.</p>
 </dd></dl>
 
 <dl class="py exception">
@@ -425,20 +422,6 @@ was already at the max number of in-flight operations.</p>
 <dd><p>The socket family of the endpoint.</p>
 </dd></dl>
 
-<dl class="py property">
-<dt class="sig sig-object py" id="cassandra.connection.EndPoint.tls_session_cache_key">
-<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">tls_session_cache_key</span></span><a class="headerlink" href="#cassandra.connection.EndPoint.tls_session_cache_key" title="Link to this definition">¶</a></dt>
-<dd><p>A hashable value identifying the TLS peer this endpoint connects to,
-used to look up cached TLS sessions (see
-<code class="xref py py-class docutils literal notranslate"><span class="pre">SSLSessionCache</span></code>).  Two endpoints
-may share a key only if a
-TLS session established with one is valid for the other.</p>
-<p>An endpoint built to reach a node that another one already describes –
-an alternate listener of the same server – carries that node’s key
-here, so both share one cached session.  Subclasses give their own
-identity in <code class="xref py py-meth docutils literal notranslate"><span class="pre">_default_tls_session_cache_key()</span></code>.</p>
-</dd></dl>
-
 <dl class="py method">
 <dt class="sig sig-object py" id="cassandra.connection.EndPoint.resolve">
 <span class="sig-name descname"><span class="pre">resolve</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.connection.EndPoint.resolve" title="Link to this definition">¶</a></dt>
@@ -467,7 +450,7 @@ only on socket connection.</p>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="cassandra.connection.SniEndPoint">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.connection.</span></span><span class="sig-name descname"><span class="pre">SniEndPoint</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">proxy_address</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">server_name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">port</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">9042</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">init_index</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.connection.SniEndPoint" title="Link to this definition">¶</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.connection.</span></span><span class="sig-name descname"><span class="pre">SniEndPoint</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">proxy_address</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">server_name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">port</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">9042</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.connection.SniEndPoint" title="Link to this definition">¶</a></dt>
 <dd><p>SNI Proxy EndPoint implementation.</p>
 </dd></dl>
 
@@ -619,7 +602,6 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
 <li><a class="reference internal" href="#cassandra.connection.EndPoint.port"><code class="docutils literal notranslate"><span class="pre">EndPoint.port</span></code></a></li>
 <li><a class="reference internal" href="#cassandra.connection.EndPoint.ssl_options"><code class="docutils literal notranslate"><span class="pre">EndPoint.ssl_options</span></code></a></li>
 <li><a class="reference internal" href="#cassandra.connection.EndPoint.socket_family"><code class="docutils literal notranslate"><span class="pre">EndPoint.socket_family</span></code></a></li>
-<li><a class="reference internal" href="#cassandra.connection.EndPoint.tls_session_cache_key"><code class="docutils literal notranslate"><span class="pre">EndPoint.tls_session_cache_key</span></code></a></li>
 <li><a class="reference internal" href="#cassandra.connection.EndPoint.resolve"><code class="docutils literal notranslate"><span class="pre">EndPoint.resolve()</span></code></a></li>
 </ul>
 </li>
@@ -692,6 +674,38 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
                     <li>
                         <a href="../../../stable/api/cassandra/connection.html">
                             3.29.13
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.12-scylla/api/cassandra/connection.html">
+                            3.29.12
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.11-scylla/api/cassandra/connection.html">
+                            3.29.11
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.10-scylla/api/cassandra/connection.html">
+                            3.29.10
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.9-scylla/api/cassandra/connection.html">
+                            3.29.9
                         </a>
                     </li>
                 
@@ -802,8 +816,8 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             
                 
                     <li>
-                        <a href="../../../3.25.4-scylla/api/cassandra/connection.html">
-                            3.25.4
+                        <a href="../../../3.24.8-scylla/api/cassandra/connection.html">
+                            3.24.8
                         </a>
                     </li>
                 

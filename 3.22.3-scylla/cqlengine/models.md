@@ -199,7 +199,7 @@ print user.name, user.addr
 ```
 
 UDTs are modeled by inheriting `UserType`, and setting column type attributes. Types are then used in defining
-models by declaring a column of type `UserDefinedType`, with the `UserType` class as a parameter.
+models by declaring a column of type [`UserDefinedType`](../api/cassandra/cqlengine/columns.md#cassandra.cqlengine.columns.UserDefinedType), with the `UserType` class as a parameter.
 
 `sync_table` will implicitly
 synchronize any types contained in the table. Alternatively `sync_type()` can be used to create/alter types

@@ -374,7 +374,7 @@ you have the Graph requirements are properly <a class="reference internal" href=
 understand the basics of creating a graph and its schema.</p>
 <section id="graph-traversal-queries">
 <h2>Graph Traversal Queries<a class="headerlink" href="#graph-traversal-queries" title="Link to this heading">¶</a></h2>
-<p>The driver provides <code class="xref py py-meth docutils literal notranslate"><span class="pre">Session.execute_graph()</span></code>, which allows users to execute traversal
+<p>The driver provides <a class="reference internal" href="api/cassandra/cluster.html#cassandra.cluster.Session.execute_graph" title="cassandra.cluster.Session.execute_graph"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Session.execute_graph()</span></code></a>, which allows users to execute traversal
 query strings. Here is a simple example:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">session</span><span class="o">.</span><span class="n">execute_graph</span><span class="p">(</span><span class="s2">&quot;g.addV(&#39;genre&#39;).property(&#39;genreId&#39;, 1).property(&#39;name&#39;, &#39;Action&#39;).next();&quot;</span><span class="p">)</span>
 </pre></div>
@@ -528,7 +528,7 @@ the same execution profile (for different graphs):</p>
 <p>DSE Graph supports batch queries using a <code class="xref py py-class docutils literal notranslate"><span class="pre">TraversalBatch</span></code> object
 instantiated with <code class="xref py py-meth docutils literal notranslate"><span class="pre">DseGraph.batch</span></code>. A <code class="xref py py-class docutils literal notranslate"><span class="pre">TraversalBatch</span></code> allows
 you to execute multiple graph traversals in a single atomic transaction. A
-traversal batch is executed with <code class="xref py py-meth docutils literal notranslate"><span class="pre">Session.execute_graph()</span></code> or using
+traversal batch is executed with <a class="reference internal" href="api/cassandra/cluster.html#cassandra.cluster.Session.execute_graph" title="cassandra.cluster.Session.execute_graph"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Session.execute_graph()</span></code></a> or using
 <code class="xref py py-meth docutils literal notranslate"><span class="pre">TraversalBatch.execute</span></code> if bounded to a DSE session.</p>
 <p>Either way you choose to execute the traversal batch, you need to configure
 the execution profile accordingly. Here is a example:</p>
@@ -542,7 +542,7 @@ the execution profile accordingly. Here is a example:</p>
 <span class="n">g</span> <span class="o">=</span> <span class="n">DseGraph</span><span class="o">.</span><span class="n">traversal_source</span><span class="p">()</span>
 </pre></div>
 </div>
-<p>To execute the batch using <code class="xref py py-meth docutils literal notranslate"><span class="pre">Session.execute_graph()</span></code>, you need to convert
+<p>To execute the batch using <a class="reference internal" href="api/cassandra/cluster.html#cassandra.cluster.Session.execute_graph" title="cassandra.cluster.Session.execute_graph"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Session.execute_graph()</span></code></a>, you need to convert
 the batch to a GraphStatement:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">batch</span> <span class="o">=</span> <span class="n">DseGraph</span><span class="o">.</span><span class="n">batch</span><span class="p">()</span>
 
@@ -896,6 +896,38 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             
                 
                     <li>
+                        <a href="../3.29.12-scylla/index.html">
+                            3.29.12
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../3.29.11-scylla/index.html">
+                            3.29.11
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../3.29.10-scylla/index.html">
+                            3.29.10
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../3.29.9-scylla/index.html">
+                            3.29.9
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
                         <a href="../3.29.8-scylla/index.html">
                             3.29.8
                         </a>
@@ -1000,8 +1032,8 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             
                 
                     <li>
-                        <a href="../3.25.4-scylla/graph_fluent.html">
-                            3.25.4
+                        <a href="../3.24.8-scylla/graph_fluent.html">
+                            3.24.8
                         </a>
                     </li>
                 

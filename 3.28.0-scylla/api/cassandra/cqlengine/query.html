@@ -535,7 +535,7 @@ The methods here are used to filter, order, and constrain results.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="cassandra.cqlengine.query.ModelQuerySet.allow_filtering">
 <span class="sig-name descname"><span class="pre">allow_filtering</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.cqlengine.query.ModelQuerySet.allow_filtering" title="Link to this definition">¶</a></dt>
-<dd><p>Enables the (usually) unwise practice of querying on a clustering key without also defining a partition key</p>
+<dd><p>Enables the (usually) unwise practive of querying on a clustering key without also defining a partition key</p>
 </dd></dl>
 
 <dl class="py method">
@@ -692,8 +692,8 @@ A callback, thus, is an “on batch success” handler.</p>
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>fn</strong> (<em>callable</em>) – Callable object</p></li>
-<li><p><strong>args</strong> – Positional arguments to be passed to the callback at the time of execution</p></li>
-<li><p><strong>kwargs</strong> – Named arguments to be passed to the callback at the time of execution</p></li>
+<li><p><strong>*args</strong> – Positional arguments to be passed to the callback at the time of execution</p></li>
+<li><p><strong>**kwargs</strong> – Named arguments to be passed to the callback at the time of execution</p></li>
 </ul>
 </dd>
 </dl>
@@ -709,8 +709,8 @@ specifies a keyspace for model IO.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>args</strong> – One or more models. A model should be a class type, not an instance.</p></li>
-<li><p><strong>kwargs</strong> – (optional) Context parameters: can be <em>keyspace</em> or <em>connection</em></p></li>
+<li><p><strong>*args</strong> – One or more models. A model should be a class type, not an instance.</p></li>
+<li><p><strong>**kwargs</strong> – (optional) Context parameters: can be <em>keyspace</em> or <em>connection</em></p></li>
 </ul>
 </dd>
 </dl>
@@ -986,6 +986,38 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             
                 
                     <li>
+                        <a href="../../../../3.29.12-scylla/api/cassandra/cqlengine/query.html">
+                            3.29.12
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../../3.29.11-scylla/api/cassandra/cqlengine/query.html">
+                            3.29.11
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../../3.29.10-scylla/api/cassandra/cqlengine/query.html">
+                            3.29.10
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../../3.29.9-scylla/api/cassandra/cqlengine/query.html">
+                            3.29.9
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
                         <a href="../../../../3.29.8-scylla/api/cassandra/cqlengine/query.html">
                             3.29.8
                         </a>
@@ -1090,8 +1122,8 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             
                 
                     <li>
-                        <a href="../../../../3.25.4-scylla/api/cassandra/cqlengine/query.html">
-                            3.25.4
+                        <a href="../../../../3.24.8-scylla/api/cassandra/cqlengine/query.html">
+                            3.24.8
                         </a>
                     </li>
                 

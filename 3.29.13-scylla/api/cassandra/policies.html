@@ -1275,9 +1275,7 @@ any of those responses contained data (as opposed to just a digest).</p>
 <p><cite>retry_num</cite> counts how many times the operation has been retried, so
 the first time this method is called, <cite>retry_num</cite> will be 0.</p>
 <p>By default, operations will be retried at most once, and only if
-a sufficient number of replicas responded (with data digests). The retry
-keeps the effective outgoing consistency, even if the server reports a
-different consistency in the timeout response.</p>
+a sufficient number of replicas responded (with data digests).</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1298,9 +1296,7 @@ write before the coordinator timed out the request.</p>
 the first time this method is called, <cite>retry_num</cite> will be 0.</p>
 <p>By default, failed write operations will be retried at most once, and
 will only be retried if the <cite>write_type</cite> was
-<a class="reference internal" href="#cassandra.policies.WriteType.BATCH_LOG" title="cassandra.policies.WriteType.BATCH_LOG"><code class="xref py py-attr docutils literal notranslate"><span class="pre">BATCH_LOG</span></code></a> and <cite>query</cite> is marked
-<a class="reference internal" href="query.html#cassandra.query.Statement.is_idempotent" title="cassandra.query.Statement.is_idempotent"><code class="xref py py-attr docutils literal notranslate"><span class="pre">is_idempotent</span></code></a>. The retry keeps the effective outgoing
-consistency. Other write timeouts are not retried.</p>
+<a class="reference internal" href="#cassandra.policies.WriteType.BATCH_LOG" title="cassandra.policies.WriteType.BATCH_LOG"><code class="xref py py-attr docutils literal notranslate"><span class="pre">BATCH_LOG</span></code></a>.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1340,20 +1336,8 @@ attempted at.</p>
 <p><cite>error</cite> the instance of the exception.</p>
 <p><cite>retry_num</cite> counts how many times the operation has been retried, so
 the first time this method is called, <cite>retry_num</cite> will be 0.</p>
-<p>By default, server errors and connection failures (including a failed
-push that may have queued request bytes) are retried on the next host
-only when <cite>query</cite> is marked <a class="reference internal" href="query.html#cassandra.query.Statement.is_idempotent" title="cassandra.query.Statement.is_idempotent"><code class="xref py py-attr docutils literal notranslate"><span class="pre">is_idempotent</span></code></a>. Their
-outcome can be unknown. Internal PREPARE requests use <cite>query=None</cite>
-and remain retryable because preparing does not execute the statement.
-Client-side <a class="reference internal" href="../cassandra.html#cassandra.OperationTimedOut" title="cassandra.OperationTimedOut"><code class="xref py py-exc docutils literal notranslate"><span class="pre">OperationTimedOut</span></code></a> deadlines are terminal.</p>
-<p>Bootstrapping responses retain their next-host retry behavior because the
-node rejects application queries before execution. Overloaded responses
-require an idempotent statement: the error alone does not establish
-nonexecution on all server versions, notably for counters and LWTs.
-Custom policies can explicitly select different retry behavior,
-including for unmarked statements. Subclasses delegating to this method
-inherit its idempotency requirement. A retry keeps the effective
-outgoing consistency level.</p>
+<p>By default, it triggers a retry on the next host in the query plan
+with the same consistency level.</p>
 </dd></dl>
 
 </dd></dl>
@@ -1382,9 +1366,7 @@ any of those responses contained data (as opposed to just a digest).</p>
 <p><cite>retry_num</cite> counts how many times the operation has been retried, so
 the first time this method is called, <cite>retry_num</cite> will be 0.</p>
 <p>By default, operations will be retried at most once, and only if
-a sufficient number of replicas responded (with data digests). The retry
-keeps the effective outgoing consistency, even if the server reports a
-different consistency in the timeout response.</p>
+a sufficient number of replicas responded (with data digests).</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1405,9 +1387,7 @@ write before the coordinator timed out the request.</p>
 the first time this method is called, <cite>retry_num</cite> will be 0.</p>
 <p>By default, failed write operations will be retried at most once, and
 will only be retried if the <cite>write_type</cite> was
-<a class="reference internal" href="#cassandra.policies.WriteType.BATCH_LOG" title="cassandra.policies.WriteType.BATCH_LOG"><code class="xref py py-attr docutils literal notranslate"><span class="pre">BATCH_LOG</span></code></a> and <cite>query</cite> is marked
-<a class="reference internal" href="query.html#cassandra.query.Statement.is_idempotent" title="cassandra.query.Statement.is_idempotent"><code class="xref py py-attr docutils literal notranslate"><span class="pre">is_idempotent</span></code></a>. The retry keeps the effective outgoing
-consistency. Other write timeouts are not retried.</p>
+<a class="reference internal" href="#cassandra.policies.WriteType.BATCH_LOG" title="cassandra.policies.WriteType.BATCH_LOG"><code class="xref py py-attr docutils literal notranslate"><span class="pre">BATCH_LOG</span></code></a>.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1447,20 +1427,8 @@ attempted at.</p>
 <p><cite>error</cite> the instance of the exception.</p>
 <p><cite>retry_num</cite> counts how many times the operation has been retried, so
 the first time this method is called, <cite>retry_num</cite> will be 0.</p>
-<p>By default, server errors and connection failures (including a failed
-push that may have queued request bytes) are retried on the next host
-only when <cite>query</cite> is marked <a class="reference internal" href="query.html#cassandra.query.Statement.is_idempotent" title="cassandra.query.Statement.is_idempotent"><code class="xref py py-attr docutils literal notranslate"><span class="pre">is_idempotent</span></code></a>. Their
-outcome can be unknown. Internal PREPARE requests use <cite>query=None</cite>
-and remain retryable because preparing does not execute the statement.
-Client-side <a class="reference internal" href="../cassandra.html#cassandra.OperationTimedOut" title="cassandra.OperationTimedOut"><code class="xref py py-exc docutils literal notranslate"><span class="pre">OperationTimedOut</span></code></a> deadlines are terminal.</p>
-<p>Bootstrapping responses retain their next-host retry behavior because the
-node rejects application queries before execution. Overloaded responses
-require an idempotent statement: the error alone does not establish
-nonexecution on all server versions, notably for counters and LWTs.
-Custom policies can explicitly select different retry behavior,
-including for unmarked statements. Subclasses delegating to this method
-inherit its idempotency requirement. A retry keeps the effective
-outgoing consistency level.</p>
+<p>By default, it triggers a retry on the next host in the query plan
+with the same consistency level.</p>
 </dd></dl>
 
 </dd></dl>
@@ -1480,10 +1448,8 @@ policy unless you have understood the cases where this can happen and
 are ok with that. It is also recommended to subclass this class so
 that queries that required a consistency level downgrade can be
 recorded (so that repairs can be made later, etc.).</p>
-<p>This policy inherits request-error handling from <a class="reference internal" href="#cassandra.policies.RetryPolicy" title="cassandra.policies.RetryPolicy"><code class="xref py py-class docutils literal notranslate"><span class="pre">RetryPolicy</span></code></a>,
-including its idempotency checks. Its timeout handlers retain their legacy
-behavior: batch-log timeouts can retry unmarked statements, and retries can
-use the consistency reported by the server. It also handles these cases:</p>
+<p>This policy implements the same retries as <a class="reference internal" href="#cassandra.policies.RetryPolicy" title="cassandra.policies.RetryPolicy"><code class="xref py py-class docutils literal notranslate"><span class="pre">RetryPolicy</span></code></a>,
+but on top of that, it also retries in the following cases:</p>
 <ul class="simple">
 <li><p>On a read timeout: if the number of replicas that responded is
 greater than one but lower than is required by the requested
@@ -1532,9 +1498,7 @@ any of those responses contained data (as opposed to just a digest).</p>
 <p><cite>retry_num</cite> counts how many times the operation has been retried, so
 the first time this method is called, <cite>retry_num</cite> will be 0.</p>
 <p>By default, operations will be retried at most once, and only if
-a sufficient number of replicas responded (with data digests). The retry
-keeps the effective outgoing consistency, even if the server reports a
-different consistency in the timeout response.</p>
+a sufficient number of replicas responded (with data digests).</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1555,9 +1519,7 @@ write before the coordinator timed out the request.</p>
 the first time this method is called, <cite>retry_num</cite> will be 0.</p>
 <p>By default, failed write operations will be retried at most once, and
 will only be retried if the <cite>write_type</cite> was
-<a class="reference internal" href="#cassandra.policies.WriteType.BATCH_LOG" title="cassandra.policies.WriteType.BATCH_LOG"><code class="xref py py-attr docutils literal notranslate"><span class="pre">BATCH_LOG</span></code></a> and <cite>query</cite> is marked
-<a class="reference internal" href="query.html#cassandra.query.Statement.is_idempotent" title="cassandra.query.Statement.is_idempotent"><code class="xref py py-attr docutils literal notranslate"><span class="pre">is_idempotent</span></code></a>. The retry keeps the effective outgoing
-consistency. Other write timeouts are not retried.</p>
+<a class="reference internal" href="#cassandra.policies.WriteType.BATCH_LOG" title="cassandra.policies.WriteType.BATCH_LOG"><code class="xref py py-attr docutils literal notranslate"><span class="pre">BATCH_LOG</span></code></a>.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -2000,6 +1962,38 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             
                 
                     <li>
+                        <a href="../../../3.29.12-scylla/api/cassandra/policies.html">
+                            3.29.12
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.11-scylla/api/cassandra/policies.html">
+                            3.29.11
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.10-scylla/api/cassandra/policies.html">
+                            3.29.10
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.9-scylla/api/cassandra/policies.html">
+                            3.29.9
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
                         <a href="../../../3.29.8-scylla/api/cassandra/policies.html">
                             3.29.8
                         </a>
@@ -2104,8 +2098,8 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             
                 
                     <li>
-                        <a href="../../../3.25.4-scylla/api/cassandra/policies.html">
-                            3.25.4
+                        <a href="../../../3.24.8-scylla/api/cassandra/policies.html">
+                            3.24.8
                         </a>
                     </li>
                 

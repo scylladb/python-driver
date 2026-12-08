@@ -404,8 +404,8 @@ server. This challenge/response negotiation will continue until the server
 responds that authentication is successful (or an <a class="reference internal" href="../cassandra.html#cassandra.AuthenticationFailed" title="cassandra.AuthenticationFailed"><code class="xref py py-exc docutils literal notranslate"><span class="pre">AuthenticationFailed</span></code></a>
 is raised).</p>
 <p>3) When the server indicates that authentication is successful,
-<a class="reference internal" href="#cassandra.auth.Authenticator.on_authentication_success" title="cassandra.auth.Authenticator.on_authentication_success"><code class="xref py py-meth docutils literal notranslate"><span class="pre">on_authentication_success()</span></code></a> will be called with a token string that
-the server may optionally have sent.</p>
+<a class="reference internal" href="#cassandra.auth.Authenticator.on_authentication_success" title="cassandra.auth.Authenticator.on_authentication_success"><code class="xref py py-meth docutils literal notranslate"><span class="pre">on_authentication_success()</span></code></a> will be called a token string that
+that the server may optionally have sent.</p>
 <p>The exact nature of the negotiation between the client and server is specific
 to the authentication mechanism configured server-side.</p>
 <div class="versionadded">
@@ -420,7 +420,7 @@ to the authentication mechanism configured server-side.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="cassandra.auth.Authenticator.initial_response">
 <span class="sig-name descname"><span class="pre">initial_response</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.auth.Authenticator.initial_response" title="Link to this definition">¶</a></dt>
-<dd><p>Returns a message to send to the server to initiate the SASL handshake.
+<dd><p>Returns an message to send to the server to initiate the SASL handshake.
 <code class="xref py py-const docutils literal notranslate"><span class="pre">None</span></code> may be returned to send an empty message.</p>
 </dd></dl>
 
@@ -519,7 +519,7 @@ of <a class="reference internal" href="#cassandra.auth.Authenticator" title="cas
 <dl class="py method">
 <dt class="sig sig-object py" id="cassandra.auth.SaslAuthenticator.initial_response">
 <span class="sig-name descname"><span class="pre">initial_response</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.auth.SaslAuthenticator.initial_response" title="Link to this definition">¶</a></dt>
-<dd><p>Returns a message to send to the server to initiate the SASL handshake.
+<dd><p>Returns an message to send to the server to initiate the SASL handshake.
 <code class="xref py py-const docutils literal notranslate"><span class="pre">None</span></code> may be returned to send an empty message.</p>
 </dd></dl>
 
@@ -756,6 +756,38 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             
                 
                     <li>
+                        <a href="../../../3.29.12-scylla/api/cassandra/auth.html">
+                            3.29.12
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.11-scylla/api/cassandra/auth.html">
+                            3.29.11
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.10-scylla/api/cassandra/auth.html">
+                            3.29.10
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.9-scylla/api/cassandra/auth.html">
+                            3.29.9
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
                         <a href="../../../3.29.8-scylla/api/cassandra/auth.html">
                             3.29.8
                         </a>
@@ -860,8 +892,8 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             
                 
                     <li>
-                        <a href="../../../3.25.4-scylla/api/cassandra/auth.html">
-                            3.25.4
+                        <a href="../../../3.24.8-scylla/api/cassandra/auth.html">
+                            3.24.8
                         </a>
                     </li>
                 

@@ -362,13 +362,13 @@
                     <section id="datastax-graph-queries">
 <h1>DataStax Graph Queries<a class="headerlink" href="#datastax-graph-queries" title="Link to this heading">¶</a></h1>
 <p>The Cassandra driver executes graph queries over the Cassandra native protocol. Use
-<code class="xref py py-meth docutils literal notranslate"><span class="pre">Session.execute_graph()</span></code> or <code class="xref py py-meth docutils literal notranslate"><span class="pre">Session.execute_graph_async()</span></code> for
+<a class="reference internal" href="api/cassandra/cluster.html#cassandra.cluster.Session.execute_graph" title="cassandra.cluster.Session.execute_graph"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Session.execute_graph()</span></code></a> or <a class="reference internal" href="api/cassandra/cluster.html#cassandra.cluster.Session.execute_graph_async" title="cassandra.cluster.Session.execute_graph_async"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Session.execute_graph_async()</span></code></a> for
 executing gremlin queries in DSE Graph.</p>
 <p>Three Execution Profiles are provided suitable for graph execution:</p>
 <ul class="simple">
-<li><p><code class="xref py py-data docutils literal notranslate"><span class="pre">EXEC_PROFILE_GRAPH_DEFAULT</span></code></p></li>
-<li><p><code class="xref py py-data docutils literal notranslate"><span class="pre">EXEC_PROFILE_GRAPH_SYSTEM_DEFAULT</span></code></p></li>
-<li><p><code class="xref py py-data docutils literal notranslate"><span class="pre">EXEC_PROFILE_GRAPH_ANALYTICS_DEFAULT</span></code></p></li>
+<li><p><a class="reference internal" href="api/cassandra/cluster.html#cassandra.cluster.EXEC_PROFILE_GRAPH_DEFAULT" title="cassandra.cluster.EXEC_PROFILE_GRAPH_DEFAULT"><code class="xref py py-data docutils literal notranslate"><span class="pre">EXEC_PROFILE_GRAPH_DEFAULT</span></code></a></p></li>
+<li><p><a class="reference internal" href="api/cassandra/cluster.html#cassandra.cluster.EXEC_PROFILE_GRAPH_SYSTEM_DEFAULT" title="cassandra.cluster.EXEC_PROFILE_GRAPH_SYSTEM_DEFAULT"><code class="xref py py-data docutils literal notranslate"><span class="pre">EXEC_PROFILE_GRAPH_SYSTEM_DEFAULT</span></code></a></p></li>
+<li><p><a class="reference internal" href="api/cassandra/cluster.html#cassandra.cluster.EXEC_PROFILE_GRAPH_ANALYTICS_DEFAULT" title="cassandra.cluster.EXEC_PROFILE_GRAPH_ANALYTICS_DEFAULT"><code class="xref py py-data docutils literal notranslate"><span class="pre">EXEC_PROFILE_GRAPH_ANALYTICS_DEFAULT</span></code></a></p></li>
 </ul>
 <p>See <a class="reference internal" href="getting_started.html"><span class="doc">Getting Started</span></a> and <a class="reference internal" href="execution_profiles.html"><span class="doc">Execution Profiles</span></a>
 for more detail on working with profiles.</p>
@@ -593,9 +593,9 @@ for the schema creation:</p>
 </section>
 <section id="graph-row-factory">
 <h2>Graph Row Factory<a class="headerlink" href="#graph-row-factory" title="Link to this heading">¶</a></h2>
-<p>By default (with <code class="xref py py-class docutils literal notranslate"><span class="pre">GraphExecutionProfile.row_factory</span></code> set to <code class="xref py py-func docutils literal notranslate"><span class="pre">datastax.graph.graph_object_row_factory()</span></code>), known graph result
-types are unpacked and returned as specialized types (<code class="xref py py-class docutils literal notranslate"><span class="pre">Vertex</span></code>, <code class="xref py py-class docutils literal notranslate"><span class="pre">Edge</span></code>). If the result is not one of these
-types, a <code class="xref py py-class docutils literal notranslate"><span class="pre">datastax.graph.Result</span></code> is returned, containing the graph result parsed from JSON and removed from its outer dict.
+<p>By default (with <code class="xref py py-class docutils literal notranslate"><span class="pre">GraphExecutionProfile.row_factory</span></code> set to <a class="reference internal" href="api/cassandra/datastax/graph/index.html#cassandra.datastax.graph.graph_object_row_factory" title="cassandra.datastax.graph.graph_object_row_factory"><code class="xref py py-func docutils literal notranslate"><span class="pre">datastax.graph.graph_object_row_factory()</span></code></a>), known graph result
+types are unpacked and returned as specialized types (<a class="reference internal" href="api/cassandra/datastax/graph/index.html#cassandra.datastax.graph.Vertex" title="cassandra.datastax.graph.Vertex"><code class="xref py py-class docutils literal notranslate"><span class="pre">Vertex</span></code></a>, <a class="reference internal" href="api/cassandra/datastax/graph/index.html#cassandra.datastax.graph.Edge" title="cassandra.datastax.graph.Edge"><code class="xref py py-class docutils literal notranslate"><span class="pre">Edge</span></code></a>). If the result is not one of these
+types, a <a class="reference internal" href="api/cassandra/datastax/graph/index.html#cassandra.datastax.graph.Result" title="cassandra.datastax.graph.Result"><code class="xref py py-class docutils literal notranslate"><span class="pre">datastax.graph.Result</span></code></a> is returned, containing the graph result parsed from JSON and removed from its outer dict.
 The class has some accessor convenience methods for accessing top-level properties by name (<cite>type</cite>, <cite>properties</cite> above),
 or lists by index:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="c1"># dicts with `__getattr__` or `__getitem__`</span>
@@ -615,15 +615,15 @@ or lists by index:</p>
 </pre></div>
 </div>
 <p>You can use a different row factory by setting <a class="reference internal" href="api/cassandra/cluster.html#cassandra.cluster.ExecutionProfile.row_factory" title="cassandra.cluster.ExecutionProfile.row_factory"><code class="xref py py-attr docutils literal notranslate"><span class="pre">cluster.ExecutionProfile.row_factory</span></code></a> or passing it to
-<code class="xref py py-meth docutils literal notranslate"><span class="pre">cluster.Session.execute_graph()</span></code>. For example, <code class="xref py py-func docutils literal notranslate"><span class="pre">datastax.graph.single_object_row_factory()</span></code> returns the JSON result string,
-unparsed. <code class="xref py py-func docutils literal notranslate"><span class="pre">datastax.graph.graph_result_row_factory()</span></code> returns parsed, but unmodified results (such that all metadata is retained,
-unlike <code class="xref py py-func docutils literal notranslate"><span class="pre">datastax.graph.graph_object_row_factory()</span></code>, which sheds some as attributes and properties are unpacked). These results
-also provide convenience methods for converting to known types (<code class="xref py py-meth docutils literal notranslate"><span class="pre">datastax.graph.Result.as_vertex()</span></code>, <code class="xref py py-meth docutils literal notranslate"><span class="pre">datastax.graph.Result.as_edge()</span></code>,</p>
+<code class="xref py py-meth docutils literal notranslate"><span class="pre">cluster.Session.execute_graph()</span></code>. For example, <a class="reference internal" href="api/cassandra/datastax/graph/index.html#cassandra.datastax.graph.single_object_row_factory" title="cassandra.datastax.graph.single_object_row_factory"><code class="xref py py-func docutils literal notranslate"><span class="pre">datastax.graph.single_object_row_factory()</span></code></a> returns the JSON result string,
+unparsed. <a class="reference internal" href="api/cassandra/datastax/graph/index.html#cassandra.datastax.graph.graph_result_row_factory" title="cassandra.datastax.graph.graph_result_row_factory"><code class="xref py py-func docutils literal notranslate"><span class="pre">datastax.graph.graph_result_row_factory()</span></code></a> returns parsed, but unmodified results (such that all metadata is retained,
+unlike <a class="reference internal" href="api/cassandra/datastax/graph/index.html#cassandra.datastax.graph.graph_object_row_factory" title="cassandra.datastax.graph.graph_object_row_factory"><code class="xref py py-func docutils literal notranslate"><span class="pre">datastax.graph.graph_object_row_factory()</span></code></a>, which sheds some as attributes and properties are unpacked). These results
+also provide convenience methods for converting to known types (<a class="reference internal" href="api/cassandra/datastax/graph/index.html#cassandra.datastax.graph.Result.as_vertex" title="cassandra.datastax.graph.Result.as_vertex"><code class="xref py py-meth docutils literal notranslate"><span class="pre">datastax.graph.Result.as_vertex()</span></code></a>, <a class="reference internal" href="api/cassandra/datastax/graph/index.html#cassandra.datastax.graph.Result.as_edge" title="cassandra.datastax.graph.Result.as_edge"><code class="xref py py-meth docutils literal notranslate"><span class="pre">datastax.graph.Result.as_edge()</span></code></a>,</p>
 <blockquote>
-<div><p><code class="xref py py-meth docutils literal notranslate"><span class="pre">datastax.graph.Result.as_path()</span></code>).</p>
+<div><p><a class="reference internal" href="api/cassandra/datastax/graph/index.html#cassandra.datastax.graph.Result.as_path" title="cassandra.datastax.graph.Result.as_path"><code class="xref py py-meth docutils literal notranslate"><span class="pre">datastax.graph.Result.as_path()</span></code></a>).</p>
 </div></blockquote>
 <p>Vertex and Edge properties are never unpacked since their types are unknown. If you know your graph schema and want to
-deserialize properties, use the <code class="xref py py-class docutils literal notranslate"><span class="pre">datastax.graph.GraphSON1Deserializer</span></code>. It provides convenient methods to deserialize by types (e.g.
+deserialize properties, use the <a class="reference internal" href="api/cassandra/datastax/graph/index.html#cassandra.datastax.graph.GraphSON1Deserializer" title="cassandra.datastax.graph.GraphSON1Deserializer"><code class="xref py py-class docutils literal notranslate"><span class="pre">datastax.graph.GraphSON1Deserializer</span></code></a>. It provides convenient methods to deserialize by types (e.g.
 deserialize_date, deserialize_uuid, deserialize_polygon etc.) Example:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="c1"># ...</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">cassandra.datastax.graph</span><span class="w"> </span><span class="kn">import</span> <span class="n">GraphSON1Deserializer</span>
@@ -639,7 +639,7 @@ deserialize_date, deserialize_uuid, deserialize_polygon etc.) Example:</p>
 </section>
 <section id="named-parameters">
 <h2>Named Parameters<a class="headerlink" href="#named-parameters" title="Link to this heading">¶</a></h2>
-<p>Named parameters are passed in a dict to <code class="xref py py-meth docutils literal notranslate"><span class="pre">cluster.Session.execute_graph()</span></code>:</p>
+<p>Named parameters are passed in a dict to <a class="reference internal" href="api/cassandra/cluster.html#cassandra.cluster.Session.execute_graph" title="cassandra.cluster.Session.execute_graph"><code class="xref py py-meth docutils literal notranslate"><span class="pre">cluster.Session.execute_graph()</span></code></a>:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">result_set</span> <span class="o">=</span> <span class="n">session</span><span class="o">.</span><span class="n">execute_graph</span><span class="p">(</span><span class="s1">&#39;[a, b]&#39;</span><span class="p">,</span> <span class="p">{</span><span class="s1">&#39;a&#39;</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s1">&#39;b&#39;</span><span class="p">:</span> <span class="mi">2</span><span class="p">},</span> <span class="n">execution_profile</span><span class="o">=</span><span class="n">EXEC_PROFILE_GRAPH_SYSTEM_DEFAULT</span><span class="p">)</span>
 <span class="p">[</span><span class="n">r</span><span class="o">.</span><span class="n">value</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">result_set</span><span class="p">]</span>  <span class="c1"># [1, 2]</span>
 </pre></div>
@@ -900,6 +900,38 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             
                 
                     <li>
+                        <a href="../3.29.12-scylla/index.html">
+                            3.29.12
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../3.29.11-scylla/index.html">
+                            3.29.11
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../3.29.10-scylla/index.html">
+                            3.29.10
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../3.29.9-scylla/index.html">
+                            3.29.9
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
                         <a href="../3.29.8-scylla/index.html">
                             3.29.8
                         </a>
@@ -1004,8 +1036,8 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             
                 
                     <li>
-                        <a href="../3.25.4-scylla/graph.html">
-                            3.25.4
+                        <a href="../3.24.8-scylla/graph.html">
+                            3.24.8
                         </a>
                     </li>
                 

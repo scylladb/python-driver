@@ -22,9 +22,9 @@ previously input from the noted attributes:
 
 - load_balancing_policy - `Cluster.load_balancing_policy`
 - request_timeout - `Session.default_timeout`, optional `Session.execute()` parameter
-- retry_policy - `Cluster.default_retry_policy`, optional `Statement.retry_policy` attribute
-- consistency_level - `Session.default_consistency_level`, optional `Statement.consistency_level` attribute
-- serial_consistency_level - `Session.default_serial_consistency_level`, optional `Statement.serial_consistency_level` attribute
+- retry_policy - `Cluster.default_retry_policy`, optional [`Statement.retry_policy`](api/cassandra/query.md#cassandra.query.Statement.retry_policy) attribute
+- consistency_level - `Session.default_consistency_level`, optional [`Statement.consistency_level`](api/cassandra/query.md#cassandra.query.Statement.consistency_level) attribute
+- serial_consistency_level - `Session.default_serial_consistency_level`, optional [`Statement.serial_consistency_level`](api/cassandra/query.md#cassandra.query.Statement.serial_consistency_level) attribute
 - row_factory - `Session.row_factory` attribute
 
 When using the new API, these parameters can be defined by instances of `cluster.ExecutionProfile`.

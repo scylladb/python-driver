@@ -18,9 +18,9 @@ a warning when prepend is used. Subsequent versions will have this warning remov
 ### Date Column Type
 
 The Date column type in legacy cqlengine used a `timestamp` CQL type and truncated the time.
-Going forward, the `Date` type represents a `date` for Cassandra 2.2+
+Going forward, the [`Date`](../api/cassandra/cqlengine/columns.md#cassandra.cqlengine.columns.Date) type represents a `date` for Cassandra 2.2+
 ([PYTHON-245](https://datastax-oss.atlassian.net/browse/PYTHON-245)).
-Users of the legacy functionality should convert models to use `DateTime` (which
+Users of the legacy functionality should convert models to use [`DateTime`](../api/cassandra/cqlengine/columns.md#cassandra.cqlengine.columns.DateTime) (which
 uses `timestamp` internally), and use the build-in `datetime.date` for input values.
 
 ## Remove cqlengine
@@ -92,7 +92,7 @@ warnings. Future releases will remove these features in favor of the alternative
 ### Float/Double Overload
 
 Previously there was no `Double` column type. Doubles were modeled by specifying `Float(double_precision=True)`.
-This inititializer parameter is now deprecated. Applications should use `Double` for CQL `double`, and `Float`
+This inititializer parameter is now deprecated. Applications should use [`Double`](../api/cassandra/cqlengine/columns.md#cassandra.cqlengine.columns.Double) for CQL `double`, and [`Float`](../api/cassandra/cqlengine/columns.md#cassandra.cqlengine.columns.Float)
 for CQL `float`.
 
 ### Schema Management
@@ -110,7 +110,7 @@ intent is simply to make the function match the CQL verb it invokes.
 
 The names for class attributes controlling model inheritance are changing. Changes are as follows:
 
-- Replace ‘polymorphic_key’ in the base class Column definition with `discriminator_column`
+- Replace ‘polymorphic_key’ in the base class Column definition with [`discriminator_column`](../api/cassandra/cqlengine/columns.md#cassandra.cqlengine.columns.Column.discriminator_column)
 - Replace the ‘_\_polymorphic_key_\_’ class attribute the derived classes with `__discriminator_value__`
 
 The functionality is unchanged – the intent here is to make the names and language around these attributes more precise.
@@ -155,4 +155,4 @@ class Dog(Pet):
 
 ### TimeUUID.from_datetime
 
-This function is deprecated in favor of the core utility function `uuid_from_time()`.
+This function is deprecated in favor of the core utility function [`uuid_from_time()`](../api/cassandra/util.md#cassandra.util.uuid_from_time).

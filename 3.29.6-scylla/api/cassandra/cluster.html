@@ -386,7 +386,7 @@ separate Cassandra cluster that your application interacts with.</p>
 <p><code class="docutils literal notranslate"><span class="pre">Cluster</span></code> and <code class="docutils literal notranslate"><span class="pre">Session</span></code> also provide context management functions
 which implicitly handle shutdown when leaving scope.</p>
 <p><code class="docutils literal notranslate"><span class="pre">executor_threads</span></code> defines the number of threads in a pool for handling asynchronous tasks such as
-establishing connection pools or refreshing metadata.</p>
+extablishing connection pools or refreshing metadata.</p>
 <p>Any of the mutable Cluster attributes may be set as keyword arguments to the constructor.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="cassandra.cluster.Cluster.contact_points">
@@ -433,16 +433,14 @@ cluster is upgraded.</p>
 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="cassandra.cluster.Cluster.compression">
-<span class="sig-name descname"><span class="pre">compression</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">True</span></span><a class="headerlink" href="#cassandra.cluster.Cluster.compression" title="Link to this definition">¶</a></dt>
+<span class="sig-name descname"><span class="pre">compression</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">True</span></span><a class="headerlink" href="#cassandra.cluster.Cluster.compression" title="Link to this definition">¶</a></dt>
 <dd><p>Controls compression for communications between the driver and Cassandra.
 If left as the default of <code class="xref py py-const docutils literal notranslate"><span class="pre">True</span></code>, either lz4 or snappy compression
 may be used, depending on what is supported by both the driver
-and Cassandra.  If both are fully supported, lz4 will be preferred.
-lz4 is chosen this way only when the <code class="docutils literal notranslate"><span class="pre">lz4</span></code> package is installed; the
-built-in Cython LZ4 codec alone is used only when ‘lz4’ is requested.</p>
+and Cassandra.  If both are fully supported, lz4 will be preferred.</p>
 <p>You may also set this to ‘snappy’ or ‘lz4’ to request that specific
 compression type.</p>
-<p>Setting this to <code class="xref py py-const docutils literal notranslate"><span class="pre">False</span></code> or <code class="xref py py-const docutils literal notranslate"><span class="pre">None</span></code> disables compression.</p>
+<p>Setting this to <code class="xref py py-const docutils literal notranslate"><span class="pre">False</span></code> disables compression.</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -504,13 +502,13 @@ to driver connection addresses.</p>
 <dt class="sig sig-object py" id="cassandra.cluster.Cluster.metrics_enabled">
 <span class="sig-name descname"><span class="pre">metrics_enabled</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></span><a class="headerlink" href="#cassandra.cluster.Cluster.metrics_enabled" title="Link to this definition">¶</a></dt>
 <dd><p>Whether or not metric collection is enabled.  If enabled, <a class="reference internal" href="#cassandra.cluster.Cluster.metrics" title="cassandra.cluster.Cluster.metrics"><code class="xref py py-attr docutils literal notranslate"><span class="pre">metrics</span></code></a>
-will be an instance of <a class="reference internal" href="metrics.html#cassandra.metrics.Metrics" title="cassandra.metrics.Metrics"><code class="xref py py-class docutils literal notranslate"><span class="pre">Metrics</span></code></a>.</p>
+will be an instance of <code class="xref py py-class docutils literal notranslate"><span class="pre">Metrics</span></code>.</p>
 </dd></dl>
 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="cassandra.cluster.Cluster.metrics">
 <span class="sig-name descname"><span class="pre">metrics</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#cassandra.cluster.Cluster.metrics" title="Link to this definition">¶</a></dt>
-<dd><p>An instance of <a class="reference internal" href="metrics.html#cassandra.metrics.Metrics" title="cassandra.metrics.Metrics"><code class="xref py py-class docutils literal notranslate"><span class="pre">cassandra.metrics.Metrics</span></code></a> if <a class="reference internal" href="#cassandra.cluster.Cluster.metrics_enabled" title="cassandra.cluster.Cluster.metrics_enabled"><code class="xref py py-attr docutils literal notranslate"><span class="pre">metrics_enabled</span></code></a> is
+<dd><p>An instance of <code class="xref py py-class docutils literal notranslate"><span class="pre">cassandra.metrics.Metrics</span></code> if <a class="reference internal" href="#cassandra.cluster.Cluster.metrics_enabled" title="cassandra.cluster.Cluster.metrics_enabled"><code class="xref py py-attr docutils literal notranslate"><span class="pre">metrics_enabled</span></code></a> is
 <code class="xref py py-const docutils literal notranslate"><span class="pre">True</span></code>, else <code class="xref py py-const docutils literal notranslate"><span class="pre">None</span></code>.</p>
 </dd></dl>
 
@@ -531,8 +529,8 @@ be used as kwargs for <code class="docutils literal notranslate"><span class="pr
 <span class="sig-name descname"><span class="pre">ssl_options</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#cassandra.cluster.Cluster.ssl_options" title="Link to this definition">¶</a></dt>
 <dd><p>Using ssl_options without ssl_context is deprecated and will be removed in the
 next major release.</p>
-<p>An optional dict which will be used as kwargs for <code class="docutils literal notranslate"><span class="pre">ssl.SSLContext.wrap_socket</span></code>
-when new sockets are created. This should be used when client encryption is enabled
+<p>An optional dict which will be used as kwargs for <code class="docutils literal notranslate"><span class="pre">ssl.SSLContext.wrap_socket</span></code> 
+when new sockets are created. This should be used when client encryption is enabled 
 in Cassandra.</p>
 <p>The following documentation only applies when ssl_options is used without ssl_context.</p>
 <p>By default, a <code class="docutils literal notranslate"><span class="pre">ca_certs</span></code> value should be supplied (the value should be
@@ -587,11 +585,16 @@ I/O with Cassandra.  These are the current options:</p>
 <ul class="simple">
 <li><p><a class="reference internal" href="io/asyncorereactor.html#cassandra.io.asyncorereactor.AsyncoreConnection" title="cassandra.io.asyncorereactor.AsyncoreConnection"><code class="xref py py-class docutils literal notranslate"><span class="pre">cassandra.io.asyncorereactor.AsyncoreConnection</span></code></a></p></li>
 <li><p><a class="reference internal" href="io/libevreactor.html#cassandra.io.libevreactor.LibevConnection" title="cassandra.io.libevreactor.LibevConnection"><code class="xref py py-class docutils literal notranslate"><span class="pre">cassandra.io.libevreactor.LibevConnection</span></code></a></p></li>
+<li><p><code class="xref py py-class docutils literal notranslate"><span class="pre">cassandra.io.eventletreactor.EventletConnection</span></code> (requires monkey-patching - see doc for details)</p></li>
+<li><p><code class="xref py py-class docutils literal notranslate"><span class="pre">cassandra.io.geventreactor.GeventConnection</span></code> (requires monkey-patching - see doc for details)</p></li>
+<li><p><a class="reference internal" href="io/twistedreactor.html#cassandra.io.twistedreactor.TwistedConnection" title="cassandra.io.twistedreactor.TwistedConnection"><code class="xref py py-class docutils literal notranslate"><span class="pre">cassandra.io.twistedreactor.TwistedConnection</span></code></a></p></li>
 <li><p>EXPERIMENTAL: <a class="reference internal" href="io/asyncioreactor.html#cassandra.io.asyncioreactor.AsyncioConnection" title="cassandra.io.asyncioreactor.AsyncioConnection"><code class="xref py py-class docutils literal notranslate"><span class="pre">cassandra.io.asyncioreactor.AsyncioConnection</span></code></a></p></li>
 </ul>
 <p>By default, <code class="docutils literal notranslate"><span class="pre">AsyncoreConnection</span></code> will be used, which uses
 the <code class="docutils literal notranslate"><span class="pre">asyncore</span></code> module in the Python standard library.</p>
 <p>If <code class="docutils literal notranslate"><span class="pre">libev</span></code> is installed, <code class="docutils literal notranslate"><span class="pre">LibevConnection</span></code> will be used instead.</p>
+<p>If <code class="docutils literal notranslate"><span class="pre">gevent</span></code> or <code class="docutils literal notranslate"><span class="pre">eventlet</span></code> monkey-patching is detected, the corresponding
+connection class will be used automatically.</p>
 <p><code class="docutils literal notranslate"><span class="pre">AsyncioConnection</span></code>, which uses the <code class="docutils literal notranslate"><span class="pre">asyncio</span></code> module in the Python
 standard library, is also available, but currently experimental. Note that
 it requires <code class="docutils literal notranslate"><span class="pre">asyncio</span></code> features that were only introduced in the 3.4 line
@@ -774,7 +777,7 @@ statements may not encode parameters for this type correctly.</p>
 <p><cite>user_type</cite> is the string name of the UDT to register the mapping
 for.</p>
 <p><cite>klass</cite> should be a class with attributes whose names match the
-fields of the user-defined type.  The constructor must accept kwargs
+fields of the user-defined type.  The constructor must accepts kwargs
 for each of the fields in the UDT.</p>
 <p>This method should only be called after the type has been created
 within Cassandra.</p>
@@ -893,12 +896,7 @@ to the table.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="cassandra.cluster.Cluster.refresh_nodes">
 <span class="sig-name descname"><span class="pre">refresh_nodes</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">force_token_rebuild</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.cluster.Cluster.refresh_nodes" title="Link to this definition">¶</a></dt>
-<dd><p>Synchronously publish refreshed node-list and token metadata.</p>
-<p>DC/rack location transitions and lifecycle notifications are delivered
-in order outside metadata locks.
-If another notification is running (including this call from a
-listener), this method can return before the queued notifications run.
-A newer accepted refresh supersedes an older in-flight snapshot.</p>
+<dd><p>Synchronously refresh the node list and token metadata</p>
 <p><cite>force_token_rebuild</cite> can be used to rebuild the token map metadata, even if no new nodes are discovered.</p>
 <p>An Exception is raised if node refresh fails for any reason.</p>
 </dd></dl>
@@ -943,10 +941,8 @@ topology changes or schema updates.</p>
 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="cassandra.cluster.ExecutionProfile.serial_consistency_level">
-<span class="sig-name descname"><span class="pre">serial_consistency_level</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">9</span></span><a class="headerlink" href="#cassandra.cluster.ExecutionProfile.serial_consistency_level" title="Link to this definition">¶</a></dt>
-<dd><p>Serial <a class="reference internal" href="../cassandra.html#cassandra.ConsistencyLevel" title="cassandra.ConsistencyLevel"><code class="xref py py-class docutils literal notranslate"><span class="pre">ConsistencyLevel</span></code></a> used when not specified on a <a class="reference internal" href="query.html#cassandra.query.Statement" title="cassandra.query.Statement"><code class="xref py py-class docutils literal notranslate"><span class="pre">Statement</span></code></a> (for LWT conditional statements).
-Defaults to <a class="reference internal" href="../cassandra.html#cassandra.ConsistencyLevel.LOCAL_SERIAL" title="cassandra.ConsistencyLevel.LOCAL_SERIAL"><code class="xref py py-attr docutils literal notranslate"><span class="pre">ConsistencyLevel.LOCAL_SERIAL</span></code></a>. Set to <code class="xref py py-const docutils literal notranslate"><span class="pre">None</span></code> to
-omit the serial consistency field and use the server’s <code class="docutils literal notranslate"><span class="pre">SERIAL</span></code> default.</p>
+<span class="sig-name descname"><span class="pre">serial_consistency_level</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#cassandra.cluster.ExecutionProfile.serial_consistency_level" title="Link to this definition">¶</a></dt>
+<dd><p>Serial <a class="reference internal" href="../cassandra.html#cassandra.ConsistencyLevel" title="cassandra.ConsistencyLevel"><code class="xref py py-class docutils literal notranslate"><span class="pre">ConsistencyLevel</span></code></a> used when not specified on a <a class="reference internal" href="query.html#cassandra.query.Statement" title="cassandra.query.Statement"><code class="xref py py-class docutils literal notranslate"><span class="pre">Statement</span></code></a> (for LWT conditional statements).</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -990,12 +986,72 @@ to constrain page size and rate.</p>
 
 </dd></dl>
 
+<dl class="py class">
+<dt class="sig sig-object py" id="cassandra.cluster.GraphExecutionProfile">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.cluster.</span></span><span class="sig-name descname"><span class="pre">GraphExecutionProfile</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">load_balancing_policy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">_NOT_SET</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">retry_policy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">consistency_level</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">ConsistencyLevel.LOCAL_ONE</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">serial_consistency_level</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">request_timeout</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">30.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">row_factory</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">graph_options</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">continuous_paging_options</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">_NOT_SET</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.cluster.GraphExecutionProfile" title="Link to this definition">¶</a></dt>
+<dd><p>Default execution profile for graph execution.</p>
+<p>See <a class="reference internal" href="#cassandra.cluster.ExecutionProfile" title="cassandra.cluster.ExecutionProfile"><code class="xref py py-class docutils literal notranslate"><span class="pre">ExecutionProfile</span></code></a> for base attributes. Note that if not explicitly set,
+the row_factory and graph_options.graph_protocol are resolved during the query execution.
+These options will resolve to graph_graphson3_row_factory and GraphProtocol.GRAPHSON_3_0
+for the core graph engine (DSE 6.8+), otherwise graph_object_row_factory and GraphProtocol.GRAPHSON_1_0</p>
+<p>In addition to default parameters shown in the signature, this profile also defaults <code class="docutils literal notranslate"><span class="pre">retry_policy</span></code> to
+<code class="xref py py-class docutils literal notranslate"><span class="pre">cassandra.policies.NeverRetryPolicy</span></code>.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="cassandra.cluster.GraphExecutionProfile.graph_options">
+<span class="sig-name descname"><span class="pre">graph_options</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#cassandra.cluster.GraphExecutionProfile.graph_options" title="Link to this definition">¶</a></dt>
+<dd><p><code class="xref py py-class docutils literal notranslate"><span class="pre">cassandra.graph.GraphOptions</span></code> to use with this execution</p>
+<p>Default options for graph queries, initialized as follows by default:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">GraphOptions</span><span class="p">(</span><span class="n">graph_language</span><span class="o">=</span><span class="sa">b</span><span class="s1">&#39;gremlin-groovy&#39;</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>See cassandra.graph.GraphOptions</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="cassandra.cluster.GraphAnalyticsExecutionProfile">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.cluster.</span></span><span class="sig-name descname"><span class="pre">GraphAnalyticsExecutionProfile</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">load_balancing_policy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">retry_policy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">consistency_level</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">ConsistencyLevel.LOCAL_ONE</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">serial_consistency_level</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">request_timeout</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">3600.</span> <span class="pre">*</span> <span class="pre">24.</span> <span class="pre">*</span> <span class="pre">7.</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">row_factory</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">graph_options</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.cluster.GraphAnalyticsExecutionProfile" title="Link to this definition">¶</a></dt>
+<dd><p>Execution profile with timeout and load balancing appropriate for graph analytics queries.</p>
+<p>See also <code class="xref py py-class docutils literal notranslate"><span class="pre">GraphExecutionPolicy</span></code>.</p>
+<p>In addition to default parameters shown in the signature, this profile also defaults <code class="docutils literal notranslate"><span class="pre">retry_policy</span></code> to
+<code class="xref py py-class docutils literal notranslate"><span class="pre">cassandra.policies.NeverRetryPolicy</span></code>, and <code class="docutils literal notranslate"><span class="pre">load_balancing_policy</span></code> to one that targets the current Spark
+master.</p>
+<p>Note: The graph_options.graph_source is set automatically to b’a’ (analytics)
+when using GraphAnalyticsExecutionProfile. This is mandatory to target analytics nodes.</p>
+</dd></dl>
+
 <dl class="py data">
 <dt class="sig sig-object py" id="cassandra.cluster.EXEC_PROFILE_DEFAULT">
 <span class="sig-prename descclassname"><span class="pre">cassandra.cluster.</span></span><span class="sig-name descname"><span class="pre">EXEC_PROFILE_DEFAULT</span></span><a class="headerlink" href="#cassandra.cluster.EXEC_PROFILE_DEFAULT" title="Link to this definition">¶</a></dt>
 <dd><p>Key for the <code class="docutils literal notranslate"><span class="pre">Cluster</span></code> default execution profile, used when no other profile is selected in
 <code class="docutils literal notranslate"><span class="pre">Session.execute(execution_profile)</span></code>.</p>
 <p>Use this as the key in <code class="docutils literal notranslate"><span class="pre">Cluster(execution_profiles)</span></code> to override the default profile.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="cassandra.cluster.EXEC_PROFILE_GRAPH_DEFAULT">
+<span class="sig-prename descclassname"><span class="pre">cassandra.cluster.</span></span><span class="sig-name descname"><span class="pre">EXEC_PROFILE_GRAPH_DEFAULT</span></span><a class="headerlink" href="#cassandra.cluster.EXEC_PROFILE_GRAPH_DEFAULT" title="Link to this definition">¶</a></dt>
+<dd><p>Key for the default graph execution profile, used when no other profile is selected in
+<code class="docutils literal notranslate"><span class="pre">Session.execute_graph(execution_profile)</span></code>.</p>
+<p>Use this as the key in <a class="reference internal" href="../../execution-profiles.html"><span class="doc">Cluster(execution_profiles)</span></a>
+to override the default graph profile.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="cassandra.cluster.EXEC_PROFILE_GRAPH_SYSTEM_DEFAULT">
+<span class="sig-prename descclassname"><span class="pre">cassandra.cluster.</span></span><span class="sig-name descname"><span class="pre">EXEC_PROFILE_GRAPH_SYSTEM_DEFAULT</span></span><a class="headerlink" href="#cassandra.cluster.EXEC_PROFILE_GRAPH_SYSTEM_DEFAULT" title="Link to this definition">¶</a></dt>
+<dd><p>Key for the default graph system execution profile. This can be used for graph statements using the DSE graph
+system API.</p>
+<p>Selected using <code class="docutils literal notranslate"><span class="pre">Session.execute_graph(execution_profile=EXEC_PROFILE_GRAPH_SYSTEM_DEFAULT)</span></code>.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="cassandra.cluster.EXEC_PROFILE_GRAPH_ANALYTICS_DEFAULT">
+<span class="sig-prename descclassname"><span class="pre">cassandra.cluster.</span></span><span class="sig-name descname"><span class="pre">EXEC_PROFILE_GRAPH_ANALYTICS_DEFAULT</span></span><a class="headerlink" href="#cassandra.cluster.EXEC_PROFILE_GRAPH_ANALYTICS_DEFAULT" title="Link to this definition">¶</a></dt>
+<dd><p>Key for the default graph analytics execution profile. This can be used for graph statements intended to
+use Spark/analytics as the traversal source.</p>
+<p>Selected using <code class="docutils literal notranslate"><span class="pre">Session.execute_graph(execution_profile=EXEC_PROFILE_GRAPH_ANALYTICS_DEFAULT)</span></code>.</p>
 </dd></dl>
 
 <dl class="py class">
@@ -1033,8 +1089,7 @@ effect of this timeout.</p>
 <dd><p><em>Deprecated:</em> use execution profiles instead
 The default <code class="xref py py-class docutils literal notranslate"><span class="pre">ConsistencyLevel</span></code> for operations executed through
 this session.  This default may be overridden by setting the
-<a class="reference internal" href="query.html#cassandra.query.Statement.consistency_level" title="cassandra.query.Statement.consistency_level"><code class="xref py py-attr docutils literal notranslate"><span class="pre">consistency_level</span></code></a> on individual statements.
-Defaults to <code class="xref py py-attr docutils literal notranslate"><span class="pre">LOCAL_QUORUM</span></code>.</p>
+<a class="reference internal" href="query.html#cassandra.query.Statement.consistency_level" title="cassandra.query.Statement.consistency_level"><code class="xref py py-attr docutils literal notranslate"><span class="pre">consistency_level</span></code></a> on individual statements.</p>
 <div class="versionadded">
 <p><span class="versionmodified added">Added in version 1.2.0.</span></p>
 </div>
@@ -1048,10 +1103,7 @@ Defaults to <code class="xref py py-attr docutils literal notranslate"><span cla
 <span class="sig-name descname"><span class="pre">default_serial_consistency_level</span></span><span class="property"><span class="w"> </span><span class="pre">=</span> <span class="pre">None</span></span><a class="headerlink" href="#cassandra.cluster.Session.default_serial_consistency_level" title="Link to this definition">¶</a></dt>
 <dd><p>The default <code class="xref py py-class docutils literal notranslate"><span class="pre">ConsistencyLevel</span></code> for serial phase of  conditional updates executed through
 this session.  This default may be overridden by setting the
-<a class="reference internal" href="query.html#cassandra.query.Statement.serial_consistency_level" title="cassandra.query.Statement.serial_consistency_level"><code class="xref py py-attr docutils literal notranslate"><span class="pre">serial_consistency_level</span></code></a> on individual statements.
-Defaults to <code class="xref py py-attr docutils literal notranslate"><span class="pre">LOCAL_SERIAL</span></code>. Set to <code class="xref py py-const docutils literal notranslate"><span class="pre">None</span></code>
-to omit the serial consistency field and use the server’s <code class="docutils literal notranslate"><span class="pre">SERIAL</span></code>
-default.</p>
+<a class="reference internal" href="query.html#cassandra.query.Statement.serial_consistency_level" title="cassandra.query.Statement.serial_consistency_level"><code class="xref py py-attr docutils literal notranslate"><span class="pre">serial_consistency_level</span></code></a> on individual statements.</p>
 <p>Only valid for <code class="docutils literal notranslate"><span class="pre">protocol_version</span> <span class="pre">&gt;=</span> <span class="pre">2</span></code>.</p>
 </dd></dl>
 
@@ -1178,13 +1230,7 @@ will be a union of the two, with the values specified here taking precedence.</p
 via <a class="reference internal" href="#cassandra.cluster.Cluster.add_execution_profile" title="cassandra.cluster.Cluster.add_execution_profile"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Cluster.add_execution_profile()</span></code></a> or an instance (from <a class="reference internal" href="#cassandra.cluster.Session.execution_profile_clone_update" title="cassandra.cluster.Session.execution_profile_clone_update"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Session.execution_profile_clone_update()</span></code></a>,
 for example</p>
 <p><cite>paging_state</cite> is an optional paging state, reused from a previous <a class="reference internal" href="#cassandra.cluster.ResultSet" title="cassandra.cluster.ResultSet"><code class="xref py py-class docutils literal notranslate"><span class="pre">ResultSet</span></code></a>.</p>
-<p><cite>host</cite> is the <a class="reference internal" href="pool.html#cassandra.pool.Host" title="cassandra.pool.Host"><code class="xref py py-class docutils literal notranslate"><span class="pre">cassandra.pool.Host</span></code></a> that should handle the
-query.
-It is resolved by <code class="docutils literal notranslate"><span class="pre">host_id</span></code> against this cluster’s current metadata,
-so a cached Host from a previous Cluster or endpoint can be reused.
-The current host and its current endpoint are used. An unknown host ID
-fails with <a class="reference internal" href="#cassandra.cluster.NoHostAvailable" title="cassandra.cluster.NoHostAvailable"><code class="xref py py-class docutils literal notranslate"><span class="pre">NoHostAvailable</span></code></a>, without targeting another node.
-If the resolved current host is down or
+<p><cite>host</cite> is the <a class="reference internal" href="pool.html#cassandra.pool.Host" title="cassandra.pool.Host"><code class="xref py py-class docutils literal notranslate"><span class="pre">cassandra.pool.Host</span></code></a> that should handle the query. If the host specified is down or
 not yet connected, the query will fail with <a class="reference internal" href="#cassandra.cluster.NoHostAvailable" title="cassandra.cluster.NoHostAvailable"><code class="xref py py-class docutils literal notranslate"><span class="pre">NoHostAvailable</span></code></a>. Using this is
 discouraged except in a few cases, e.g., querying node-local tables and applying schema changes.</p>
 <p><cite>execute_as</cite> the user that will be used on the server to execute the request. This is only available
@@ -1224,6 +1270,25 @@ any time.</p>
 <span class="gp">... </span>    <span class="n">log</span><span class="o">.</span><span class="n">exception</span><span class="p">(</span><span class="s2">&quot;Operation failed:&quot;</span><span class="p">)</span>
 </pre></div>
 </div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="cassandra.cluster.Session.execute_graph">
+<span class="sig-name descname"><span class="pre">execute_graph</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="pre">statement[,</span> <span class="pre">parameters][,</span> <span class="pre">trace][,</span> <span class="pre">execution_profile=EXEC_PROFILE_GRAPH_DEFAULT][,</span> <span class="pre">execute_as]</span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.cluster.Session.execute_graph" title="Link to this definition">¶</a></dt>
+<dd><p>Executes a Gremlin query string or GraphStatement synchronously,
+and returns a ResultSet from this execution.</p>
+<p><cite>parameters</cite> is dict of named parameters to bind. The values must be
+JSON-serializable.</p>
+<p><cite>execution_profile</cite>: Selects an execution profile for the request.</p>
+<p><cite>execute_as</cite> the user that will be used on the server to execute the request.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="cassandra.cluster.Session.execute_graph_async">
+<span class="sig-name descname"><span class="pre">execute_graph_async</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="pre">statement[,</span> <span class="pre">parameters][,</span> <span class="pre">trace][,</span> <span class="pre">execution_profile=EXEC_PROFILE_GRAPH_DEFAULT][,</span> <span class="pre">execute_as]</span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.cluster.Session.execute_graph_async" title="Link to this definition">¶</a></dt>
+<dd><p>Execute the graph query and return a <a class="reference internal" href="#cassandra.cluster.ResponseFuture" title="cassandra.cluster.ResponseFuture"><code class="xref py py-class docutils literal notranslate"><span class="pre">ResponseFuture</span></code></a>
+object which callbacks may be attached to for asynchronous response delivery. You may also call <code class="docutils literal notranslate"><span class="pre">ResponseFuture.result()</span></code> to synchronously block for
+results at any time.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1279,9 +1344,6 @@ for any purpose after being shutdown.</p>
 <span class="sig-name descname"><span class="pre">set_keyspace</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">keyspace</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.cluster.Session.set_keyspace" title="Link to this definition">¶</a></dt>
 <dd><p>Set the default keyspace for all queries made through this Session.
 This operation blocks until complete.</p>
-<p>On the control-connection fallback path, raises
-<a class="reference internal" href="../cassandra.html#cassandra.InvalidRequest" title="cassandra.InvalidRequest"><code class="xref py py-class docutils literal notranslate"><span class="pre">InvalidRequest</span></code></a> if another Session is using the shared
-connection or another keyspace change is in progress.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1405,7 +1467,7 @@ set by Cassandra servers implementing a custom QueryHandler, and only
 for protocol_version 4+.</p>
 <p>Ensure the future is complete before trying to access this property
 (call <a class="reference internal" href="#cassandra.cluster.ResponseFuture.result" title="cassandra.cluster.ResponseFuture.result"><code class="xref py py-meth docutils literal notranslate"><span class="pre">result()</span></code></a>, or after callback is invoked).
-Otherwise, it may throw if the response has not been received.</p>
+Otherwise it may throw if the response has not been received.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference internal" href="protocol.html#custom-payload"><span class="std std-ref">Custom Payloads</span></a>.</p>
@@ -1440,7 +1502,7 @@ set for protocol_version 4+.</p>
 or too many tombstones in slice queries.</p>
 <p>Ensure the future is complete before trying to access this property
 (call <a class="reference internal" href="#cassandra.cluster.ResponseFuture.result" title="cassandra.cluster.ResponseFuture.result"><code class="xref py py-meth docutils literal notranslate"><span class="pre">result()</span></code></a>, or after callback is invoked).
-Otherwise, it may throw if the response has not been received.</p>
+Otherwise it may throw if the response has not been received.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1600,7 +1662,7 @@ See <a class="reference internal" href="#cassandra.cluster.ResponseFuture.get_al
 <p>Result is indeterminate if called on a result that was not an LWT request or on
 a <a class="reference internal" href="query.html#cassandra.query.BatchStatement" title="cassandra.query.BatchStatement"><code class="xref py py-class docutils literal notranslate"><span class="pre">query.BatchStatement</span></code></a> containing LWT. In the latter case either all the batch
 succeeds or fails.</p>
-<p>Only valid when one of the internal row factories is in use.</p>
+<p>Only valid when one of the of the internal row factories is in use.</p>
 </dd></dl>
 
 <dl class="py property">
@@ -1632,11 +1694,9 @@ busy, defunct, closed, or resulted in errors when used.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="cassandra.cluster.NoHostAvailable.errors">
 <span class="sig-name descname"><span class="pre">errors</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#cassandra.cluster.NoHostAvailable.errors" title="Link to this definition">¶</a></dt>
-<dd><p>A map from hosts or connection-candidate labels to the exceptions that
-prevented their use. Keys may be <a class="reference internal" href="pool.html#cassandra.pool.Host" title="cassandra.pool.Host"><code class="xref py py-class docutils literal notranslate"><span class="pre">cassandra.pool.Host</span></code></a> objects,
-endpoint strings, or host-ID labels for unresolved policy candidates.
-If all initial pools fail with control fallback disabled, it is instead
-a list of the host addresses that could not be connected.</p>
+<dd><p>A map of the form <code class="docutils literal notranslate"><span class="pre">{ip:</span> <span class="pre">exception}</span></code> which details the particular
+Exception that was caught for each host the operation was attempted
+against.</p>
 </dd></dl>
 
 </dd></dl>
@@ -1840,7 +1900,15 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
 <li><a class="reference internal" href="#cassandra.cluster.ExecutionProfile.continuous_paging_options"><code class="docutils literal notranslate"><span class="pre">ExecutionProfile.continuous_paging_options</span></code></a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#cassandra.cluster.GraphExecutionProfile"><code class="docutils literal notranslate"><span class="pre">GraphExecutionProfile</span></code></a><ul>
+<li><a class="reference internal" href="#cassandra.cluster.GraphExecutionProfile.graph_options"><code class="docutils literal notranslate"><span class="pre">GraphExecutionProfile.graph_options</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#cassandra.cluster.GraphAnalyticsExecutionProfile"><code class="docutils literal notranslate"><span class="pre">GraphAnalyticsExecutionProfile</span></code></a></li>
 <li><a class="reference internal" href="#cassandra.cluster.EXEC_PROFILE_DEFAULT"><code class="docutils literal notranslate"><span class="pre">EXEC_PROFILE_DEFAULT</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.cluster.EXEC_PROFILE_GRAPH_DEFAULT"><code class="docutils literal notranslate"><span class="pre">EXEC_PROFILE_GRAPH_DEFAULT</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.cluster.EXEC_PROFILE_GRAPH_SYSTEM_DEFAULT"><code class="docutils literal notranslate"><span class="pre">EXEC_PROFILE_GRAPH_SYSTEM_DEFAULT</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.cluster.EXEC_PROFILE_GRAPH_ANALYTICS_DEFAULT"><code class="docutils literal notranslate"><span class="pre">EXEC_PROFILE_GRAPH_ANALYTICS_DEFAULT</span></code></a></li>
 <li><a class="reference internal" href="#cassandra.cluster.Session"><code class="docutils literal notranslate"><span class="pre">Session</span></code></a><ul>
 <li><a class="reference internal" href="#cassandra.cluster.Session.default_timeout"><code class="docutils literal notranslate"><span class="pre">Session.default_timeout</span></code></a></li>
 <li><a class="reference internal" href="#cassandra.cluster.Session.default_consistency_level"><code class="docutils literal notranslate"><span class="pre">Session.default_consistency_level</span></code></a></li>
@@ -1853,6 +1921,8 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
 <li><a class="reference internal" href="#cassandra.cluster.Session.client_protocol_handler"><code class="docutils literal notranslate"><span class="pre">Session.client_protocol_handler</span></code></a></li>
 <li><a class="reference internal" href="#cassandra.cluster.Session.execute"><code class="docutils literal notranslate"><span class="pre">Session.execute()</span></code></a></li>
 <li><a class="reference internal" href="#cassandra.cluster.Session.execute_async"><code class="docutils literal notranslate"><span class="pre">Session.execute_async()</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.cluster.Session.execute_graph"><code class="docutils literal notranslate"><span class="pre">Session.execute_graph()</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.cluster.Session.execute_graph_async"><code class="docutils literal notranslate"><span class="pre">Session.execute_graph_async()</span></code></a></li>
 <li><a class="reference internal" href="#cassandra.cluster.Session.prepare"><code class="docutils literal notranslate"><span class="pre">Session.prepare()</span></code></a></li>
 <li><a class="reference internal" href="#cassandra.cluster.Session.shutdown"><code class="docutils literal notranslate"><span class="pre">Session.shutdown()</span></code></a></li>
 <li><a class="reference internal" href="#cassandra.cluster.Session.set_keyspace"><code class="docutils literal notranslate"><span class="pre">Session.set_keyspace()</span></code></a></li>
@@ -1956,6 +2026,38 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
                     <li>
                         <a href="../../../stable/api/cassandra/cluster.html">
                             3.29.13
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.12-scylla/api/cassandra/cluster.html">
+                            3.29.12
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.11-scylla/api/cassandra/cluster.html">
+                            3.29.11
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.10-scylla/api/cassandra/cluster.html">
+                            3.29.10
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.9-scylla/api/cassandra/cluster.html">
+                            3.29.9
                         </a>
                     </li>
                 
@@ -2066,8 +2168,8 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             
                 
                     <li>
-                        <a href="../../../3.25.4-scylla/api/cassandra/cluster.html">
-                            3.25.4
+                        <a href="../../../3.24.8-scylla/api/cassandra/cluster.html">
+                            3.24.8
                         </a>
                     </li>
                 

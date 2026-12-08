@@ -373,25 +373,21 @@
 <dd><p>Executes a sequence of (statement, parameters) tuples concurrently.  Each
 <code class="docutils literal notranslate"><span class="pre">parameters</span></code> item must be a sequence or <code class="xref py py-const docutils literal notranslate"><span class="pre">None</span></code>.</p>
 <p>The <cite>concurrency</cite> parameter controls how many statements will be executed
-concurrently. It must be an integer greater than zero.</p>
+concurrently.</p>
 <p>If <cite>raise_on_first_error</cite> is left as <code class="xref py py-const docutils literal notranslate"><span class="pre">True</span></code>, execution will stop
-scheduling new statements after the first failed statement and the
-corresponding exception will be raised. With <cite>results_generator</cite>, earlier
-results are yielded first and the exception is raised when iteration
-reaches the failed statement.</p>
+after the first failed statement and the corresponding exception will be
+raised.</p>
 <p><cite>results_generator</cite> controls how the results are returned.</p>
 <ul class="simple">
 <li><p>If <code class="xref py py-const docutils literal notranslate"><span class="pre">False</span></code>, the results are returned only after all requests have completed.</p></li>
-<li><p>If <code class="xref py py-const docutils literal notranslate"><span class="pre">True</span></code>, an iterator is returned. Using a generator results in a constrained
+<li><p>If <code class="xref py py-const docutils literal notranslate"><span class="pre">True</span></code>, a generator expression is returned. Using a generator results in a constrained
 memory footprint when the results set will be large – results are yielded
 as they return instead of materializing the entire list at once. The trade for lower memory
 footprint is marginal CPU overhead (more thread coordination and sorting out-of-order results
 on-the-fly).</p></li>
 </ul>
 <p><cite>execution_profile</cite> argument is the execution profile to use for this
-request, and is passed directly to <code class="xref py py-meth docutils literal notranslate"><span class="pre">Session.execute_async()</span></code>. In
-legacy configuration mode, each request uses <code class="docutils literal notranslate"><span class="pre">Session.default_timeout</span></code>;
-otherwise it uses the selected execution profile’s <code class="docutils literal notranslate"><span class="pre">request_timeout</span></code>.</p>
+request, it is passed directly to <code class="xref py py-meth docutils literal notranslate"><span class="pre">Session.execute_async()</span></code>.</p>
 <p>A sequence of <code class="docutils literal notranslate"><span class="pre">ExecutionResult(success,</span> <span class="pre">result_or_exc)</span></code> namedtuples is returned
 in the same order that the statements were passed in.  If <code class="docutils literal notranslate"><span class="pre">success</span></code> is <code class="xref py py-const docutils literal notranslate"><span class="pre">False</span></code>,
 there was an error executing the statement, and <code class="docutils literal notranslate"><span class="pre">result_or_exc</span></code> will be
@@ -631,6 +627,38 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             
                 
                     <li>
+                        <a href="../../../3.29.12-scylla/api/cassandra/concurrent.html">
+                            3.29.12
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.11-scylla/api/cassandra/concurrent.html">
+                            3.29.11
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.10-scylla/api/cassandra/concurrent.html">
+                            3.29.10
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.9-scylla/api/cassandra/concurrent.html">
+                            3.29.9
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
                         <a href="../../../3.29.8-scylla/api/cassandra/concurrent.html">
                             3.29.8
                         </a>
@@ -735,8 +763,8 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             
                 
                     <li>
-                        <a href="../../../3.25.4-scylla/api/cassandra/concurrent.html">
-                            3.25.4
+                        <a href="../../../3.24.8-scylla/api/cassandra/concurrent.html">
+                            3.24.8
                         </a>
                     </li>
                 

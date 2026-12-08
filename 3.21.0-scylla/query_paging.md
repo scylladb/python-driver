@@ -11,7 +11,7 @@ automatically paged.
 
 By default, `Session.default_fetch_size` controls how many rows will
 be fetched per page.  This can be overridden per-query by setting
-`fetch_size` on a `Statement`.  By default, each page
+[`fetch_size`](api/cassandra/query.md#cassandra.query.Statement.fetch_size) on a [`Statement`](api/cassandra/query.md#cassandra.query.Statement).  By default, each page
 will contain at most 5000 rows.
 
 ## Handling Paged Results

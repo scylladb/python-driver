@@ -372,7 +372,7 @@
 <dl class="py function">
 <dt class="sig sig-object py" id="cassandra.cqlengine.management.create_keyspace_simple">
 <span class="sig-prename descclassname"><span class="pre">cassandra.cqlengine.management.</span></span><span class="sig-name descname"><span class="pre">create_keyspace_simple</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">replication_factor</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">durable_writes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">connections</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.cqlengine.management.create_keyspace_simple" title="Link to this definition">¶</a></dt>
-<dd><p>Creates a keyspace with NetworkTopologyStrategy for replica placement</p>
+<dd><p>Creates a keyspace with SimpleStrategy for replica placement</p>
 <p>If the keyspace already exists, it will not be modified.</p>
 <p><strong>This function should be used with caution, especially in production environments.
 Take care to execute schema modifications in a single context (i.e. not concurrently with other clients).</strong></p>
@@ -381,7 +381,7 @@ Take care to execute schema modifications in a single context (i.e. not concurre
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>name</strong> (<em>str</em>) – name of keyspace to create</p></li>
-<li><p><strong>replication_factor</strong> (<em>int</em>) – keyspace replication factor, used with <code class="xref py py-attr docutils literal notranslate"><span class="pre">NetworkTopologyStrategy</span></code></p></li>
+<li><p><strong>replication_factor</strong> (<em>int</em>) – keyspace replication factor, used with <code class="xref py py-attr docutils literal notranslate"><span class="pre">SimpleStrategy</span></code></p></li>
 <li><p><strong>durable_writes</strong> (<em>bool</em>) – Write log is bypassed if set to False</p></li>
 <li><p><strong>connections</strong> (<em>list</em>) – List of connection names</p></li>
 </ul>
@@ -667,6 +667,38 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             
                 
                     <li>
+                        <a href="../../../../3.29.12-scylla/api/cassandra/cqlengine/management.html">
+                            3.29.12
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../../3.29.11-scylla/api/cassandra/cqlengine/management.html">
+                            3.29.11
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../../3.29.10-scylla/api/cassandra/cqlengine/management.html">
+                            3.29.10
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../../3.29.9-scylla/api/cassandra/cqlengine/management.html">
+                            3.29.9
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
                         <a href="management.html">
                             3.29.8
                         </a>
@@ -771,8 +803,8 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             
                 
                     <li>
-                        <a href="../../../../3.25.4-scylla/api/cassandra/cqlengine/management.html">
-                            3.25.4
+                        <a href="../../../../3.24.8-scylla/api/cassandra/cqlengine/management.html">
+                            3.24.8
                         </a>
                     </li>
                 

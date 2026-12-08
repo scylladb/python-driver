@@ -206,9 +206,9 @@ Here are the supported graph types with their python representations:
 
 ## Graph Row Factory
 
-By default (with `GraphExecutionProfile.row_factory` set to `datastax.graph.graph_object_row_factory()`), known graph result
-types are unpacked and returned as specialized types (`Vertex`, `Edge`). If the result is not one of these
-types, a `datastax.graph.Result` is returned, containing the graph result parsed from JSON and removed from its outer dict.
+By default (with `GraphExecutionProfile.row_factory` set to [`datastax.graph.graph_object_row_factory()`](api/cassandra/datastax/graph/index.md#cassandra.datastax.graph.graph_object_row_factory)), known graph result
+types are unpacked and returned as specialized types ([`Vertex`](api/cassandra/datastax/graph/index.md#cassandra.datastax.graph.Vertex), [`Edge`](api/cassandra/datastax/graph/index.md#cassandra.datastax.graph.Edge)). If the result is not one of these
+types, a [`datastax.graph.Result`](api/cassandra/datastax/graph/index.md#cassandra.datastax.graph.Result) is returned, containing the graph result parsed from JSON and removed from its outer dict.
 The class has some accessor convenience methods for accessing top-level properties by name (type, properties above),
 or lists by index:
 
@@ -230,15 +230,15 @@ result[1]  # 1 (list[1])
 ```
 
 You can use a different row factory by setting `cluster.ExecutionProfile.row_factory` or passing it to
-`cluster.Session.execute_graph()`. For example, `datastax.graph.single_object_row_factory()` returns the JSON result string,
-unparsed. `datastax.graph.graph_result_row_factory()` returns parsed, but unmodified results (such that all metadata is retained,
-unlike `datastax.graph.graph_object_row_factory()`, which sheds some as attributes and properties are unpacked). These results
-also provide convenience methods for converting to known types (`datastax.graph.Result.as_vertex()`, `datastax.graph.Result.as_edge()`,
+`cluster.Session.execute_graph()`. For example, [`datastax.graph.single_object_row_factory()`](api/cassandra/datastax/graph/index.md#cassandra.datastax.graph.single_object_row_factory) returns the JSON result string,
+unparsed. [`datastax.graph.graph_result_row_factory()`](api/cassandra/datastax/graph/index.md#cassandra.datastax.graph.graph_result_row_factory) returns parsed, but unmodified results (such that all metadata is retained,
+unlike [`datastax.graph.graph_object_row_factory()`](api/cassandra/datastax/graph/index.md#cassandra.datastax.graph.graph_object_row_factory), which sheds some as attributes and properties are unpacked). These results
+also provide convenience methods for converting to known types ([`datastax.graph.Result.as_vertex()`](api/cassandra/datastax/graph/index.md#cassandra.datastax.graph.Result.as_vertex), [`datastax.graph.Result.as_edge()`](api/cassandra/datastax/graph/index.md#cassandra.datastax.graph.Result.as_edge),
 
-> `datastax.graph.Result.as_path()`).
+> [`datastax.graph.Result.as_path()`](api/cassandra/datastax/graph/index.md#cassandra.datastax.graph.Result.as_path)).
 
 Vertex and Edge properties are never unpacked since their types are unknown. If you know your graph schema and want to
-deserialize properties, use the `datastax.graph.GraphSON1Deserializer`. It provides convenient methods to deserialize by types (e.g.
+deserialize properties, use the [`datastax.graph.GraphSON1Deserializer`](api/cassandra/datastax/graph/index.md#cassandra.datastax.graph.GraphSON1Deserializer). It provides convenient methods to deserialize by types (e.g.
 deserialize_date, deserialize_uuid, deserialize_polygon etc.) Example:
 
 ```default

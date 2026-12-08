@@ -169,8 +169,8 @@ for user_id in user_ids_to_query:
     users.append(user)
 ```
 
-`prepare()` returns a `PreparedStatement` instance
-which can be used in place of `SimpleStatement` instances or literal
+`prepare()` returns a [`PreparedStatement`](api/cassandra/query.md#cassandra.query.PreparedStatement) instance
+which can be used in place of [`SimpleStatement`](api/cassandra/query.md#cassandra.query.SimpleStatement) instances or literal
 string queries.  It is automatically prepared against all nodes, and the driver
 handles re-preparing against new nodes and restarted nodes when necessary.
 
@@ -355,7 +355,7 @@ By default, [`ConsistencyLevel.LOCAL_ONE`](api/cassandra.md#cassandra.Consistenc
 You can specify a different default by setting the `ExecutionProfile.consistency_level`
 for the execution profile with key `EXEC_PROFILE_DEFAULT`.
 To specify a different consistency level per request, wrap queries
-in a `SimpleStatement`:
+in a [`SimpleStatement`](api/cassandra/query.md#cassandra.query.SimpleStatement):
 
 ```python
 from cassandra import ConsistencyLevel
@@ -387,8 +387,8 @@ user1 = session.execute(user_lookup_stmt, [user_id1])[0]
 user2 = session.execute(user_lookup_stmt, [user_id2])[0]
 ```
 
-The second option is to create a `BoundStatement` from the
-`PreparedStatement` and binding parameters and set a consistency
+The second option is to create a [`BoundStatement`](api/cassandra/query.md#cassandra.query.BoundStatement) from the
+[`PreparedStatement`](api/cassandra/query.md#cassandra.query.PreparedStatement) and binding parameters and set a consistency
 level on that:
 
 ```python

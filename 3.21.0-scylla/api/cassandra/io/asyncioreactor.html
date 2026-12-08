@@ -367,27 +367,6 @@
 
                     <section id="module-cassandra.io.asyncioreactor">
 <span id="cassandra-io-asyncioreactor-asyncio-event-loop"></span><h1><code class="docutils literal notranslate"><span class="pre">cassandra.io.asyncioreactor</span></code> - <code class="docutils literal notranslate"><span class="pre">asyncio</span></code> Event Loop<a class="headerlink" href="#module-cassandra.io.asyncioreactor" title="Link to this heading">¶</a></h1>
-<dl class="py class">
-<dt class="sig sig-object py" id="cassandra.io.asyncioreactor.AsyncioConnection">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.io.asyncioreactor.</span></span><span class="sig-name descname"><span class="pre">AsyncioConnection</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.io.asyncioreactor.AsyncioConnection" title="Link to this definition">¶</a></dt>
-<dd><p>An implementation of <code class="xref py py-class docutils literal notranslate"><span class="pre">Connection</span></code> that uses the <code class="docutils literal notranslate"><span class="pre">asyncio</span></code>
-module in the Python standard library for its event loop.</p>
-<p>Supports SSL connections via asyncio’s native TLS transport, which
-avoids the incompatibility between <code class="docutils literal notranslate"><span class="pre">ssl.SSLSocket</span></code> and asyncio’s
-low-level socket methods (<code class="docutils literal notranslate"><span class="pre">sock_sendall</span></code>, <code class="docutils literal notranslate"><span class="pre">sock_recv</span></code>).</p>
-<p>TLS session resumption (<code class="xref py py-attr docutils literal notranslate"><span class="pre">Cluster.ssl_session_cache</span></code>) is not
-available on this reactor: the handshake happens inside
-<code class="docutils literal notranslate"><span class="pre">loop.create_connection(...,</span> <span class="pre">ssl=...)</span></code>, which offers no point at which
-a cached session could be restored.</p>
-<dl class="py method">
-<dt class="sig sig-object py" id="cassandra.io.asyncioreactor.AsyncioConnection.initialize_reactor">
-<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">initialize_reactor</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.io.asyncioreactor.AsyncioConnection.initialize_reactor" title="Link to this definition">¶</a></dt>
-<dd><p>Called once by Cluster.connect().  This should be used by implementations
-to set up any resources that will be shared across connections.</p>
-</dd></dl>
-
-</dd></dl>
-
 </section>
 
                 </div>
@@ -512,20 +491,6 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
     </ul>
 
     
-        <div class="secondary-side-nav__content">
-            <p class="topic-title">On this page</p>
-            <ul>
-<li><a class="reference internal" href="#"><code class="docutils literal notranslate"><span class="pre">cassandra.io.asyncioreactor</span></code> - <code class="docutils literal notranslate"><span class="pre">asyncio</span></code> Event Loop</a><ul>
-<li><a class="reference internal" href="#cassandra.io.asyncioreactor.AsyncioConnection"><code class="docutils literal notranslate"><span class="pre">AsyncioConnection</span></code></a><ul>
-<li><a class="reference internal" href="#cassandra.io.asyncioreactor.AsyncioConnection.initialize_reactor"><code class="docutils literal notranslate"><span class="pre">AsyncioConnection.initialize_reactor()</span></code></a></li>
-</ul>
-</li>
-</ul>
-</li>
-</ul>
-
-        </div>
-    
 </div>
                     </div>
                     </div>
@@ -581,6 +546,38 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
                     <li>
                         <a href="../../../../stable/api/cassandra/io/asyncioreactor.html">
                             3.29.13
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../../3.29.12-scylla/api/cassandra/io/asyncioreactor.html">
+                            3.29.12
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../../3.29.11-scylla/api/cassandra/io/asyncioreactor.html">
+                            3.29.11
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../../3.29.10-scylla/api/cassandra/io/asyncioreactor.html">
+                            3.29.10
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../../3.29.9-scylla/api/cassandra/io/asyncioreactor.html">
+                            3.29.9
                         </a>
                     </li>
                 
@@ -691,8 +688,8 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             
                 
                     <li>
-                        <a href="../../../../3.25.4-scylla/api/cassandra/io/asyncioreactor.html">
-                            3.25.4
+                        <a href="../../../../3.24.8-scylla/api/cassandra/io/asyncioreactor.html">
+                            3.24.8
                         </a>
                     </li>
                 

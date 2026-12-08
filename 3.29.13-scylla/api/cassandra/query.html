@@ -537,15 +537,8 @@ These may be created directly or through <a class="reference internal" href="#ca
 and returns this instance.  Note that <cite>values</cite> <em>must</em> be:</p>
 <ul class="simple">
 <li><p>a sequence, even if you are only binding one value, or</p></li>
-<li><p>a dict that maps prepared marker names to values</p></li>
+<li><p>a dict that relates 1-to-1 between dict keys and columns</p></li>
 </ul>
-<p>Bind anonymous <code class="docutils literal notranslate"><span class="pre">?</span></code> markers with a sequence, in marker order. The server
-supplies names for anonymous markers (for example, <code class="docutils literal notranslate"><span class="pre">IN(column)</span></code>), but
-those names can change between server versions. Dictionary keys are
-matched exactly against prepared metadata, so relying on synthesized
-names can fail during an upgrade. Use explicit <code class="docutils literal notranslate"><span class="pre">:name</span></code> markers when
-dictionary binding is needed. Dictionary lookup happens locally; values
-are always sent to the coordinator positionally.</p>
 <div class="versionchanged">
 <p><span class="versionmodified changed">Changed in version 2.6.0: </span><a class="reference internal" href="#cassandra.query.UNSET_VALUE" title="cassandra.query.UNSET_VALUE"><code class="xref py py-data docutils literal notranslate"><span class="pre">UNSET_VALUE</span></code></a> was introduced. These can be bound as positional parameters
 in a sequence, or by name in a dict. Additionally, when using protocol v4+:</p>
@@ -638,10 +631,7 @@ in the profile load balancing policy.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="cassandra.query.Statement.is_idempotent">
 <span class="sig-name descname"><span class="pre">is_idempotent</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></span><a class="headerlink" href="#cassandra.query.Statement.is_idempotent" title="Link to this definition">¶</a></dt>
-<dd><p>Flag indicating whether this statement is safe to run multiple times.
-Enables speculative execution and default-policy retries after uncertain
-server, overload, connection and failed-push errors, and batch-log timeouts.
-Explicit custom retry policies can make different decisions.</p>
+<dd><p>Flag indicating whether this statement is safe to run multiple times in speculative execution.</p>
 </dd></dl>
 
 <dl class="py property">
@@ -1225,6 +1215,38 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             
                 
                     <li>
+                        <a href="../../../3.29.12-scylla/api/cassandra/query.html">
+                            3.29.12
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.11-scylla/api/cassandra/query.html">
+                            3.29.11
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.10-scylla/api/cassandra/query.html">
+                            3.29.10
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.9-scylla/api/cassandra/query.html">
+                            3.29.9
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
                         <a href="../../../3.29.8-scylla/api/cassandra/query.html">
                             3.29.8
                         </a>
@@ -1329,8 +1351,8 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             
                 
                     <li>
-                        <a href="../../../3.25.4-scylla/api/cassandra/query.html">
-                            3.25.4
+                        <a href="../../../3.24.8-scylla/api/cassandra/query.html">
+                            3.24.8
                         </a>
                     </li>
                 

@@ -75,7 +75,7 @@ With prepared statements, the replicas are obtained by `routing_key`, based on c
 ## How does the driver manage request retries?
 
 By default, retries are managed by the `Cluster.default_retry_policy` set on the session Cluster. It can also
-be specialized per statement by setting `Statement.retry_policy`.
+be specialized per statement by setting [`Statement.retry_policy`](api/cassandra/query.md#cassandra.query.Statement.retry_policy).
 
 Retries are presently attempted on the same coordinator, but this may change in the future.
 

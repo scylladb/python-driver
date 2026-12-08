@@ -4,7 +4,7 @@ This section shows how to query and work with the geometric types provided by DS
 
 These types are enabled implicitly by creating the Session from `cassandra.cluster.Cluster`.
 This module implicitly registers these types for use in the driver. This extension provides
-some simple representative types in `cassandra.util` for inserting and retrieving data:
+some simple representative types in [`cassandra.util`](api/cassandra/util.md#module-cassandra.util) for inserting and retrieving data:
 
 ```default
 from cassandra.cluster import Cluster

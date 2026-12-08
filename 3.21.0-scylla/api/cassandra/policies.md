@@ -47,20 +47,20 @@ custom behavior.
 
 #### distance(host)
 
-Returns a measure of how remote a `Host` is in
+Returns a measure of how remote a [`Host`](pool.md#cassandra.pool.Host) is in
 terms of the [`HostDistance`](#cassandra.policies.HostDistance) enums.
 
 #### populate(cluster, hosts)
 
 This method is called to initialize the load balancing
-policy with a set of `Host` instances before its
+policy with a set of [`Host`](pool.md#cassandra.pool.Host) instances before its
 first use.  The cluster parameter is an instance of
 `Cluster`.
 
 #### make_query_plan(working_keyspace=None, query=None)
 
-Given a `Statement` instance, return a iterable
-of `Host` instances which should be queried in that
+Given a [`Statement`](query.md#cassandra.query.Statement) instance, return a iterable
+of [`Host`](pool.md#cassandra.pool.Host) instances which should be queried in that
 order.  A generator may work well for custom implementations
 of this method.
 
@@ -87,19 +87,19 @@ regardless of what datacenter the nodes may be in.
 #### populate(cluster, hosts)
 
 This method is called to initialize the load balancing
-policy with a set of `Host` instances before its
+policy with a set of [`Host`](pool.md#cassandra.pool.Host) instances before its
 first use.  The cluster parameter is an instance of
 `Cluster`.
 
 #### distance(host)
 
-Returns a measure of how remote a `Host` is in
+Returns a measure of how remote a [`Host`](pool.md#cassandra.pool.Host) is in
 terms of the [`HostDistance`](#cassandra.policies.HostDistance) enums.
 
 #### make_query_plan(working_keyspace=None, query=None)
 
-Given a `Statement` instance, return a iterable
-of `Host` instances which should be queried in that
+Given a [`Statement`](query.md#cassandra.query.Statement) instance, return a iterable
+of [`Host`](pool.md#cassandra.pool.Host) instances which should be queried in that
 order.  A generator may work well for custom implementations
 of this method.
 
@@ -150,19 +150,19 @@ By default, all remote hosts are ignored.
 #### populate(cluster, hosts)
 
 This method is called to initialize the load balancing
-policy with a set of `Host` instances before its
+policy with a set of [`Host`](pool.md#cassandra.pool.Host) instances before its
 first use.  The cluster parameter is an instance of
 `Cluster`.
 
 #### distance(host)
 
-Returns a measure of how remote a `Host` is in
+Returns a measure of how remote a [`Host`](pool.md#cassandra.pool.Host) is in
 terms of the [`HostDistance`](#cassandra.policies.HostDistance) enums.
 
 #### make_query_plan(working_keyspace=None, query=None)
 
-Given a `Statement` instance, return a iterable
-of `Host` instances which should be queried in that
+Given a [`Statement`](query.md#cassandra.query.Statement) instance, return a iterable
+of [`Host`](pool.md#cassandra.pool.Host) instances which should be queried in that
 order.  A generator may work well for custom implementations
 of this method.
 
@@ -208,13 +208,13 @@ connections to.
 #### populate(cluster, hosts)
 
 This method is called to initialize the load balancing
-policy with a set of `Host` instances before its
+policy with a set of [`Host`](pool.md#cassandra.pool.Host) instances before its
 first use.  The cluster parameter is an instance of
 `Cluster`.
 
 #### distance(host)
 
-Returns a measure of how remote a `Host` is in
+Returns a measure of how remote a [`Host`](pool.md#cassandra.pool.Host) is in
 terms of the [`HostDistance`](#cassandra.policies.HostDistance) enums.
 
 #### on_up(host)
@@ -233,13 +233,13 @@ a child policy.
 
 This alters the child policy’s behavior so that it first attempts to
 send queries to [`LOCAL`](#cassandra.policies.HostDistance.LOCAL) replicas (as determined
-by the child policy) based on the `Statement`’s
-`routing_key`. If [`shuffle_replicas`](#cassandra.policies.TokenAwarePolicy.shuffle_replicas) is
+by the child policy) based on the [`Statement`](query.md#cassandra.query.Statement)’s
+[`routing_key`](query.md#cassandra.query.Statement.routing_key). If [`shuffle_replicas`](#cassandra.policies.TokenAwarePolicy.shuffle_replicas) is
 truthy, these replicas will be yielded in a random order. Once those
 hosts are exhausted, the remaining hosts in the child policy’s query
 plan will be used in the order provided by the child policy.
 
-If no `routing_key` is set on the query, the child
+If no [`routing_key`](query.md#cassandra.query.Statement.routing_key) is set on the query, the child
 policy’s query plan will be used as is.
 
 #### shuffle_replicas *= False*
@@ -249,7 +249,7 @@ Yield local replicas in a random order.
 #### populate(cluster, hosts)
 
 This method is called to initialize the load balancing
-policy with a set of `Host` instances before its
+policy with a set of [`Host`](pool.md#cassandra.pool.Host) instances before its
 first use.  The cluster parameter is an instance of
 `Cluster`.
 
@@ -262,13 +262,13 @@ which it should raise an exception.
 
 #### distance(\*args, \*\*kwargs)
 
-Returns a measure of how remote a `Host` is in
+Returns a measure of how remote a [`Host`](pool.md#cassandra.pool.Host) is in
 terms of the [`HostDistance`](#cassandra.policies.HostDistance) enums.
 
 #### make_query_plan(working_keyspace=None, query=None)
 
-Given a `Statement` instance, return a iterable
-of `Host` instances which should be queried in that
+Given a [`Statement`](query.md#cassandra.query.Statement) instance, return a iterable
+of [`Host`](pool.md#cassandra.pool.Host) instances which should be queried in that
 order.  A generator may work well for custom implementations
 of this method.
 
@@ -334,16 +334,16 @@ fallbacks, over a brute-force method like whitelisting or blacklisting.
 * **Parameters:**
   * **child_policy** – an instantiated [`LoadBalancingPolicy`](#cassandra.policies.LoadBalancingPolicy)
     that this one will defer to.
-  * **predicate** – a one-parameter function that takes a `Host`.
-    If it returns a falsey value, the `Host` will
+  * **predicate** – a one-parameter function that takes a [`Host`](pool.md#cassandra.pool.Host).
+    If it returns a falsey value, the [`Host`](pool.md#cassandra.pool.Host) will
     be [`IGNORED`](#cassandra.policies.HostDistance.IGNORED) and not returned in query plans.
 
 <!-- we document these methods manually so we can specify a param to predicate -->
 
 #### predicate(host)
 
-A predicate, set on object initialization, that takes a `Host`
-and returns a value. If the value is falsy, the `Host` is
+A predicate, set on object initialization, that takes a [`Host`](pool.md#cassandra.pool.Host)
+and returns a value. If the value is falsy, the [`Host`](pool.md#cassandra.pool.Host) is
 [`IGNORED`](#cassandra.policies.HostDistance.IGNORED). If the value is truthy,
 [`HostFilterPolicy`](#cassandra.policies.HostFilterPolicy) defers to the child policy to determine the
 host’s distance.
@@ -379,14 +379,14 @@ If no host is set on the query, the child policy’s query plan will be used as 
 #### populate(cluster, hosts)
 
 This method is called to initialize the load balancing
-policy with a set of `Host` instances before its
+policy with a set of [`Host`](pool.md#cassandra.pool.Host) instances before its
 first use.  The cluster parameter is an instance of
 `Cluster`.
 
 #### make_query_plan(working_keyspace=None, query=None)
 
-Given a `Statement` instance, return a iterable
-of `Host` instances which should be queried in that
+Given a [`Statement`](query.md#cassandra.query.Statement) instance, return a iterable
+of [`Host`](pool.md#cassandra.pool.Host) instances which should be queried in that
 order.  A generator may work well for custom implementations
 of this method.
 
@@ -447,7 +447,7 @@ based on the types of failures and the number of failures.
 
 If custom behavior is needed, this class may be subclassed.
 
-host is an instance of `Host`.
+host is an instance of [`Host`](pool.md#cassandra.pool.Host).
 
 #### add_failure(connection_exc)
 
@@ -465,7 +465,7 @@ The default implementation of [`ConvictionPolicy`](#cassandra.policies.Convictio
 which simply marks a host as down after the first failure
 of any kind.
 
-host is an instance of `Host`.
+host is an instance of [`Host`](pool.md#cassandra.pool.Host).
 
 #### add_failure(connection_exc)
 
@@ -596,7 +596,7 @@ To specify a default retry policy, set the
 `Cluster.default_retry_policy` attribute to an instance of this
 class or one of its subclasses.
 
-To specify a retry policy per query, set the `Statement.retry_policy`
+To specify a retry policy per query, set the [`Statement.retry_policy`](query.md#cassandra.query.Statement.retry_policy)
 attribute to an instance of this class or one of its subclasses.
 
 If custom behavior is needed for retrying certain operations,
@@ -630,7 +630,7 @@ It should return a tuple with two items: one of the class enums (such
 as [`RETRY`](#cassandra.policies.RetryPolicy.RETRY)) and a [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) to retry the
 operation at or `None` to keep the same consistency level.
 
-query is the `Statement` that timed out.
+query is the [`Statement`](query.md#cassandra.query.Statement) that timed out.
 
 consistency is the [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
@@ -652,7 +652,7 @@ a sufficient number of replicas responded (with data digests).
 This is called when a write operation times out from the coordinator’s
 perspective (i.e. a replica did not respond to the coordinator in time).
 
-query is the `Statement` that timed out.
+query is the [`Statement`](query.md#cassandra.query.Statement) that timed out.
 
 consistency is the [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
@@ -680,7 +680,7 @@ replicas are too low to meet the requested [`ConsistencyLevel`](../cassandra.md#
 This means that the read or write operation was never forwarded to
 any replicas.
 
-query is the `Statement` that failed.
+query is the [`Statement`](query.md#cassandra.query.Statement) that failed.
 
 consistency is the [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
@@ -705,7 +705,7 @@ following situations:
 * On a connection error
 * On server errors: overloaded, isBootstrapping, serverError, etc.
 
-query is the `Statement` that timed out.
+query is the [`Statement`](query.md#cassandra.query.Statement) that timed out.
 
 consistency is the [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
@@ -731,7 +731,7 @@ It should return a tuple with two items: one of the class enums (such
 as [`RETRY`](#cassandra.policies.RetryPolicy.RETRY)) and a [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) to retry the
 operation at or `None` to keep the same consistency level.
 
-query is the `Statement` that timed out.
+query is the [`Statement`](query.md#cassandra.query.Statement) that timed out.
 
 consistency is the [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
@@ -753,7 +753,7 @@ a sufficient number of replicas responded (with data digests).
 This is called when a write operation times out from the coordinator’s
 perspective (i.e. a replica did not respond to the coordinator in time).
 
-query is the `Statement` that timed out.
+query is the [`Statement`](query.md#cassandra.query.Statement) that timed out.
 
 consistency is the [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
@@ -781,7 +781,7 @@ replicas are too low to meet the requested [`ConsistencyLevel`](../cassandra.md#
 This means that the read or write operation was never forwarded to
 any replicas.
 
-query is the `Statement` that failed.
+query is the [`Statement`](query.md#cassandra.query.Statement) that failed.
 
 consistency is the [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
@@ -806,7 +806,7 @@ following situations:
 * On a connection error
 * On server errors: overloaded, isBootstrapping, serverError, etc.
 
-query is the `Statement` that timed out.
+query is the [`Statement`](query.md#cassandra.query.Statement) that timed out.
 
 consistency is the [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
@@ -876,7 +876,7 @@ It should return a tuple with two items: one of the class enums (such
 as [`RETRY`](#cassandra.policies.RetryPolicy.RETRY)) and a [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) to retry the
 operation at or `None` to keep the same consistency level.
 
-query is the `Statement` that timed out.
+query is the [`Statement`](query.md#cassandra.query.Statement) that timed out.
 
 consistency is the [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
@@ -898,7 +898,7 @@ a sufficient number of replicas responded (with data digests).
 This is called when a write operation times out from the coordinator’s
 perspective (i.e. a replica did not respond to the coordinator in time).
 
-query is the `Statement` that timed out.
+query is the [`Statement`](query.md#cassandra.query.Statement) that timed out.
 
 consistency is the [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
@@ -926,7 +926,7 @@ replicas are too low to meet the requested [`ConsistencyLevel`](../cassandra.md#
 This means that the read or write operation was never forwarded to
 any replicas.
 
-query is the `Statement` that failed.
+query is the [`Statement`](query.md#cassandra.query.Statement) that failed.
 
 consistency is the [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.

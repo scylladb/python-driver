@@ -376,7 +376,7 @@
 <span class="gp">&gt;&gt;&gt; </span><span class="n">session</span> <span class="o">=</span> <span class="n">cluster</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="s1">&#39;mykeyspace&#39;</span><span class="p">)</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">session</span><span class="o">.</span><span class="n">row_factory</span> <span class="o">=</span> <span class="n">tuple_factory</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">rows</span> <span class="o">=</span> <span class="n">session</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">&quot;SELECT name, age FROM users LIMIT 1&quot;</span><span class="p">)</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="n">rows</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span> <span class="n">rows</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
 <span class="go">(&#39;Bob&#39;, 42)</span>
 </pre></div>
 </div>
@@ -398,16 +398,16 @@ This is the default row factory.</p>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">user</span> <span class="o">=</span> <span class="n">rows</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
 
 <span class="gp">&gt;&gt;&gt; </span><span class="c1"># you can access field by their name:</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;name: </span><span class="si">%s</span><span class="s2">, age: </span><span class="si">%d</span><span class="s2">&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="n">user</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">user</span><span class="o">.</span><span class="n">age</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span> <span class="s2">&quot;name: </span><span class="si">%s</span><span class="s2">, age: </span><span class="si">%d</span><span class="s2">&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="n">user</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">user</span><span class="o">.</span><span class="n">age</span><span class="p">)</span>
 <span class="go">name: Bob, age: 42</span>
 
 <span class="gp">&gt;&gt;&gt; </span><span class="c1"># or you can access fields by their position (like a tuple)</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">name</span><span class="p">,</span> <span class="n">age</span> <span class="o">=</span> <span class="n">user</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;name: </span><span class="si">%s</span><span class="s2">, age: </span><span class="si">%d</span><span class="s2">&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">age</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span> <span class="s2">&quot;name: </span><span class="si">%s</span><span class="s2">, age: </span><span class="si">%d</span><span class="s2">&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">age</span><span class="p">)</span>
 <span class="go">name: Bob, age: 42</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">name</span> <span class="o">=</span> <span class="n">user</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">age</span> <span class="o">=</span> <span class="n">user</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;name: </span><span class="si">%s</span><span class="s2">, age: </span><span class="si">%d</span><span class="s2">&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">age</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span> <span class="s2">&quot;name: </span><span class="si">%s</span><span class="s2">, age: </span><span class="si">%d</span><span class="s2">&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">age</span><span class="p">)</span>
 <span class="go">name: Bob, age: 42</span>
 </pre></div>
 </div>
@@ -425,7 +425,7 @@ This is the default row factory.</p>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">session</span> <span class="o">=</span> <span class="n">cluster</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="s1">&#39;mykeyspace&#39;</span><span class="p">)</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">session</span><span class="o">.</span><span class="n">row_factory</span> <span class="o">=</span> <span class="n">dict_factory</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">rows</span> <span class="o">=</span> <span class="n">session</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">&quot;SELECT name, age FROM users LIMIT 1&quot;</span><span class="p">)</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="n">rows</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span> <span class="n">rows</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
 <span class="go">{u&#39;age&#39;: 42, u&#39;name&#39;: u&#39;Bob&#39;}</span>
 </pre></div>
 </div>
@@ -471,46 +471,6 @@ schema. However, there is currently no way to propagate that invalidation
 to drivers. Thus, after a schema change, the driver will incorrectly
 interpret the results of <code class="docutils literal notranslate"><span class="pre">SELECT</span> <span class="pre">*</span></code> queries prepared before the schema
 change. This is currently being addressed in <a class="reference external" href="https://issues.apache.org/jira/browse/CASSANDRA-10786">CASSANDRA-10786</a>.</p>
-<dl class="py property">
-<dt class="sig sig-object py" id="cassandra.query.PreparedStatement.result_metadata_and_id">
-<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">result_metadata_and_id</span></span><a class="headerlink" href="#cassandra.query.PreparedStatement.result_metadata_and_id" title="Link to this definition">¶</a></dt>
-<dd><p>The cached result metadata and its metadata id as one immutable
-<code class="docutils literal notranslate"><span class="pre">(result_metadata,</span> <span class="pre">result_metadata_id)</span></code> pair.</p>
-<p>Read this property when both values are needed together: the tuple is
-replaced atomically by <a class="reference internal" href="#cassandra.query.PreparedStatement.update_result_metadata" title="cassandra.query.PreparedStatement.update_result_metadata"><code class="xref py py-meth docutils literal notranslate"><span class="pre">update_result_metadata()</span></code></a>, so a single read
-can never observe the metadata of one schema version paired with the
-metadata id of another.</p>
-</dd></dl>
-
-<dl class="py property">
-<dt class="sig sig-object py" id="cassandra.query.PreparedStatement.result_metadata">
-<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">result_metadata</span></span><a class="headerlink" href="#cassandra.query.PreparedStatement.result_metadata" title="Link to this definition">¶</a></dt>
-<dd><p>Cached result metadata (column definitions) from PREPARE. Read-only:
-<a class="reference internal" href="#cassandra.query.PreparedStatement.update_result_metadata" title="cassandra.query.PreparedStatement.update_result_metadata"><code class="xref py py-meth docutils literal notranslate"><span class="pre">update_result_metadata()</span></code></a> is the only way to replace it, so it can
-never be assigned separately from the id it belongs to.</p>
-</dd></dl>
-
-<dl class="py property">
-<dt class="sig sig-object py" id="cassandra.query.PreparedStatement.result_metadata_id">
-<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">result_metadata_id</span></span><a class="headerlink" href="#cassandra.query.PreparedStatement.result_metadata_id" title="Link to this definition">¶</a></dt>
-<dd><p>Cached result metadata id (hash) from PREPARE. Read-only:
-<a class="reference internal" href="#cassandra.query.PreparedStatement.update_result_metadata" title="cassandra.query.PreparedStatement.update_result_metadata"><code class="xref py py-meth docutils literal notranslate"><span class="pre">update_result_metadata()</span></code></a> is the only way to replace it, so it can
-never be assigned separately from the metadata it describes.</p>
-</dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="cassandra.query.PreparedStatement.update_result_metadata">
-<span class="sig-name descname"><span class="pre">update_result_metadata</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">result_metadata</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">result_metadata_id</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.query.PreparedStatement.update_result_metadata" title="Link to this definition">¶</a></dt>
-<dd><p>Replace the cached result metadata and metadata id together, in a single
-atomic attribute store. Response callbacks may update a statement while
-request threads read it; updating the pair in one step (rather than the
-two fields separately) prevents a reader from pairing a fresh metadata id
-with stale metadata — a state in which the server would skip sending
-metadata and rows would be decoded against the wrong columns.</p>
-<p>Also re-arms <code class="xref py py-attr docutils literal notranslate"><span class="pre">_warned_missing_column_metadata</span></code>, so an anomaly that
-recurs after the metadata was recovered is logged again.</p>
-</dd></dl>
-
 <dl class="py method">
 <dt class="sig sig-object py" id="cassandra.query.PreparedStatement.bind">
 <span class="sig-name descname"><span class="pre">bind</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">values</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.query.PreparedStatement.bind" title="Link to this definition">¶</a></dt>
@@ -546,15 +506,8 @@ These may be created directly or through <a class="reference internal" href="#ca
 and returns this instance.  Note that <cite>values</cite> <em>must</em> be:</p>
 <ul class="simple">
 <li><p>a sequence, even if you are only binding one value, or</p></li>
-<li><p>a dict that maps prepared marker names to values</p></li>
+<li><p>a dict that relates 1-to-1 between dict keys and columns</p></li>
 </ul>
-<p>Bind anonymous <code class="docutils literal notranslate"><span class="pre">?</span></code> markers with a sequence, in marker order. The server
-supplies names for anonymous markers (for example, <code class="docutils literal notranslate"><span class="pre">IN(column)</span></code>), but
-those names can change between server versions. Dictionary keys are
-matched exactly against prepared metadata, so relying on synthesized
-names can fail during an upgrade. Use explicit <code class="docutils literal notranslate"><span class="pre">:name</span></code> markers when
-dictionary binding is needed. Dictionary lookup happens locally; values
-are always sent to the coordinator positionally.</p>
 <div class="versionchanged">
 <p><span class="versionmodified changed">Changed in version 2.6.0: </span><a class="reference internal" href="#cassandra.query.UNSET_VALUE" title="cassandra.query.UNSET_VALUE"><code class="xref py py-data docutils literal notranslate"><span class="pre">UNSET_VALUE</span></code></a> was introduced. These can be bound as positional parameters
 in a sequence, or by name in a dict. Additionally, when using protocol v4+:</p>
@@ -630,8 +583,8 @@ but must be set explicitly on <a class="reference internal" href="#cassandra.que
 <dt class="sig sig-object py" id="cassandra.query.Statement.table">
 <span class="sig-name descname"><span class="pre">table</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#cassandra.query.Statement.table" title="Link to this definition">¶</a></dt>
 <dd><p>The string name of the table this query acts on. This is used when the tablet
-feature is enabled and in the same time :class`~.TokenAwarePolicy` is configured
-in the profile load balancing policy.</p>
+experimental feature is enabled and in the same time :class`~.TokenAwarePolicy`
+is configured in the profile load balancing policy.</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -647,10 +600,7 @@ in the profile load balancing policy.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="cassandra.query.Statement.is_idempotent">
 <span class="sig-name descname"><span class="pre">is_idempotent</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></span><a class="headerlink" href="#cassandra.query.Statement.is_idempotent" title="Link to this definition">¶</a></dt>
-<dd><p>Flag indicating whether this statement is safe to run multiple times.
-Enables speculative execution and default-policy retries after uncertain
-server, overload, connection and failed-push errors, and batch-log timeouts.
-Explicit custom retry policies can make different decisions.</p>
+<dd><p>Flag indicating whether this statement is safe to run multiple times in speculative execution.</p>
 </dd></dl>
 
 <dl class="py property">
@@ -921,7 +871,7 @@ seconds, <a class="reference internal" href="#cassandra.query.TraceUnavailable" 
 <p><cite>wait_for_complete=False</cite> bypasses the wait for duration to be populated.
 This can be used to query events from partial sessions.</p>
 <p><cite>query_cl</cite> specifies a consistency level to use for polling the trace tables,
-if different from the session default.</p>
+if it should be different than the session default.</p>
 </dd></dl>
 
 </dd></dl>
@@ -1104,10 +1054,6 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
 <li><a class="reference internal" href="#cassandra.query.ordered_dict_factory"><code class="docutils literal notranslate"><span class="pre">ordered_dict_factory()</span></code></a></li>
 <li><a class="reference internal" href="#cassandra.query.SimpleStatement"><code class="docutils literal notranslate"><span class="pre">SimpleStatement</span></code></a></li>
 <li><a class="reference internal" href="#cassandra.query.PreparedStatement"><code class="docutils literal notranslate"><span class="pre">PreparedStatement</span></code></a><ul>
-<li><a class="reference internal" href="#cassandra.query.PreparedStatement.result_metadata_and_id"><code class="docutils literal notranslate"><span class="pre">PreparedStatement.result_metadata_and_id</span></code></a></li>
-<li><a class="reference internal" href="#cassandra.query.PreparedStatement.result_metadata"><code class="docutils literal notranslate"><span class="pre">PreparedStatement.result_metadata</span></code></a></li>
-<li><a class="reference internal" href="#cassandra.query.PreparedStatement.result_metadata_id"><code class="docutils literal notranslate"><span class="pre">PreparedStatement.result_metadata_id</span></code></a></li>
-<li><a class="reference internal" href="#cassandra.query.PreparedStatement.update_result_metadata"><code class="docutils literal notranslate"><span class="pre">PreparedStatement.update_result_metadata()</span></code></a></li>
 <li><a class="reference internal" href="#cassandra.query.PreparedStatement.bind"><code class="docutils literal notranslate"><span class="pre">PreparedStatement.bind()</span></code></a></li>
 </ul>
 </li>
@@ -1234,6 +1180,38 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             
                 
                     <li>
+                        <a href="../../../3.29.12-scylla/api/cassandra/query.html">
+                            3.29.12
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.11-scylla/api/cassandra/query.html">
+                            3.29.11
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.10-scylla/api/cassandra/query.html">
+                            3.29.10
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.9-scylla/api/cassandra/query.html">
+                            3.29.9
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
                         <a href="../../../3.29.8-scylla/api/cassandra/query.html">
                             3.29.8
                         </a>
@@ -1338,8 +1316,8 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             
                 
                     <li>
-                        <a href="../../../3.25.4-scylla/api/cassandra/query.html">
-                            3.25.4
+                        <a href="../../../3.24.8-scylla/api/cassandra/query.html">
+                            3.24.8
                         </a>
                     </li>
                 

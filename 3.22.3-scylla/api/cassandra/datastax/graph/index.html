@@ -367,7 +367,40 @@
                     <section id="cassandra-datastax-graph-graph-statements-options-and-row-factories">
 <h1><code class="docutils literal notranslate"><span class="pre">cassandra.datastax.graph</span></code> - Graph Statements, Options, and Row Factories<a class="headerlink" href="#cassandra-datastax-graph-graph-statements-options-and-row-factories" title="Link to this heading">¶</a></h1>
 <dl class="py function" id="module-cassandra.datastax.graph">
-<span id="api-datastax-graph"></span><dt class="sig sig-object py" id="cassandra.datastax.graph.to_int">
+<span id="api-datastax-graph"></span><dt class="sig sig-object py" id="cassandra.datastax.graph.single_object_row_factory">
+<span class="sig-prename descclassname"><span class="pre">cassandra.datastax.graph.</span></span><span class="sig-name descname"><span class="pre">single_object_row_factory</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">column_names</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rows</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.single_object_row_factory" title="Link to this definition">¶</a></dt>
+<dd><p>returns the JSON string value of graph results</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.graph_result_row_factory">
+<span class="sig-prename descclassname"><span class="pre">cassandra.datastax.graph.</span></span><span class="sig-name descname"><span class="pre">graph_result_row_factory</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">column_names</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rows</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.graph_result_row_factory" title="Link to this definition">¶</a></dt>
+<dd><p>Returns a <a class="reference internal" href="#cassandra.datastax.graph.Result" title="cassandra.datastax.graph.Result"><code class="xref py py-class docutils literal notranslate"><span class="pre">Result</span></code></a> object that can load graph results and produce specific types.
+The Result JSON is deserialized and unpacked from the top-level ‘result’ dict.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.graph_object_row_factory">
+<span class="sig-prename descclassname"><span class="pre">cassandra.datastax.graph.</span></span><span class="sig-name descname"><span class="pre">graph_object_row_factory</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">column_names</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rows</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.graph_object_row_factory" title="Link to this definition">¶</a></dt>
+<dd><p>Like <a class="reference internal" href="#cassandra.datastax.graph.graph_result_row_factory" title="cassandra.datastax.graph.graph_result_row_factory"><code class="xref py py-func docutils literal notranslate"><span class="pre">graph_result_row_factory()</span></code></a>, except known element types (<a class="reference internal" href="#cassandra.datastax.graph.Vertex" title="cassandra.datastax.graph.Vertex"><code class="xref py py-class docutils literal notranslate"><span class="pre">Vertex</span></code></a>, <a class="reference internal" href="#cassandra.datastax.graph.Edge" title="cassandra.datastax.graph.Edge"><code class="xref py py-class docutils literal notranslate"><span class="pre">Edge</span></code></a>) are
+converted to their simplified objects. Some low-level metadata is shed in this conversion. Unknown result types are
+still returned as <a class="reference internal" href="#cassandra.datastax.graph.Result" title="cassandra.datastax.graph.Result"><code class="xref py py-class docutils literal notranslate"><span class="pre">Result</span></code></a>.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.graph_graphson2_row_factory">
+<span class="sig-prename descclassname"><span class="pre">cassandra.datastax.graph.</span></span><span class="sig-name descname"><span class="pre">graph_graphson2_row_factory</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">cluster</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.graph_graphson2_row_factory" title="Link to this definition">¶</a></dt>
+<dd><p>Row factory to deserialize GraphSON2 results.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.graph_graphson3_row_factory">
+<span class="sig-prename descclassname"><span class="pre">cassandra.datastax.graph.</span></span><span class="sig-name descname"><span class="pre">graph_graphson3_row_factory</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">cluster</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.graph_graphson3_row_factory" title="Link to this definition">¶</a></dt>
+<dd><p>Row factory to deserialize GraphSON3 results.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.to_int">
 <span class="sig-prename descclassname"><span class="pre">cassandra.datastax.graph.</span></span><span class="sig-name descname"><span class="pre">to_int</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.to_int" title="Link to this definition">¶</a></dt>
 <dd><p>Wraps a value to be explicitly serialized as a graphson Int.</p>
 </dd></dl>
@@ -394,6 +427,312 @@
 <dt class="sig sig-object py" id="cassandra.datastax.graph.to_double">
 <span class="sig-prename descclassname"><span class="pre">cassandra.datastax.graph.</span></span><span class="sig-name descname"><span class="pre">to_double</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.to_double" title="Link to this definition">¶</a></dt>
 <dd><p>Wraps a value to be explicitly serialized as a graphson Double.</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphProtocol">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.datastax.graph.</span></span><span class="sig-name descname"><span class="pre">GraphProtocol</span></span><a class="headerlink" href="#cassandra.datastax.graph.GraphProtocol" title="Link to this definition">¶</a></dt>
+<dd><dl class="py attribute">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphProtocol.GRAPHSON_1_0">
+<span class="sig-name descname"><span class="pre">GRAPHSON_1_0</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">b'graphson-1.0'</span></span><a class="headerlink" href="#cassandra.datastax.graph.GraphProtocol.GRAPHSON_1_0" title="Link to this definition">¶</a></dt>
+<dd><p>GraphSON1</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphProtocol.GRAPHSON_2_0">
+<span class="sig-name descname"><span class="pre">GRAPHSON_2_0</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">b'graphson-2.0'</span></span><a class="headerlink" href="#cassandra.datastax.graph.GraphProtocol.GRAPHSON_2_0" title="Link to this definition">¶</a></dt>
+<dd><p>GraphSON2</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphProtocol.GRAPHSON_3_0">
+<span class="sig-name descname"><span class="pre">GRAPHSON_3_0</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">b'graphson-3.0'</span></span><a class="headerlink" href="#cassandra.datastax.graph.GraphProtocol.GRAPHSON_3_0" title="Link to this definition">¶</a></dt>
+<dd><p>GraphSON3</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphOptions">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.datastax.graph.</span></span><span class="sig-name descname"><span class="pre">GraphOptions</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.GraphOptions" title="Link to this definition">¶</a></dt>
+<dd><p>Options for DSE Graph Query handler.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphOptions.graph_name">
+<span class="sig-name descname"><span class="pre">graph_name</span></span><a class="headerlink" href="#cassandra.datastax.graph.GraphOptions.graph_name" title="Link to this definition">¶</a></dt>
+<dd><p>name of the targeted graph.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphOptions.graph_source">
+<span class="sig-name descname"><span class="pre">graph_source</span></span><a class="headerlink" href="#cassandra.datastax.graph.GraphOptions.graph_source" title="Link to this definition">¶</a></dt>
+<dd><p>choose the graph traversal source, configured on the server side.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphOptions.graph_language">
+<span class="sig-name descname"><span class="pre">graph_language</span></span><a class="headerlink" href="#cassandra.datastax.graph.GraphOptions.graph_language" title="Link to this definition">¶</a></dt>
+<dd><p>the language used in the queries (default “gremlin-groovy”)</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphOptions.graph_read_consistency_level">
+<span class="sig-name descname"><span class="pre">graph_read_consistency_level</span></span><a class="headerlink" href="#cassandra.datastax.graph.GraphOptions.graph_read_consistency_level" title="Link to this definition">¶</a></dt>
+<dd><p>read <a class="reference external" href="http://docs.datastax.com/en/developer/python-driver/latest/api/cassandra/#cassandra.ConsistencyLevel">cassandra.ConsistencyLevel</a> for graph queries (if distinct from session default).
+Setting this overrides the native <a class="reference external" href="http://docs.datastax.com/en/developer/python-driver/latest/api/cassandra/query/#cassandra.query.Statement.consistency_level">Statement.consistency_level</a> for read operations from Cassandra persistence</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphOptions.graph_write_consistency_level">
+<span class="sig-name descname"><span class="pre">graph_write_consistency_level</span></span><a class="headerlink" href="#cassandra.datastax.graph.GraphOptions.graph_write_consistency_level" title="Link to this definition">¶</a></dt>
+<dd><p>write <a class="reference external" href="http://docs.datastax.com/en/developer/python-driver/latest/api/cassandra/#cassandra.ConsistencyLevel">cassandra.ConsistencyLevel</a> for graph queries (if distinct from session default).
+Setting this overrides the native <a class="reference external" href="http://docs.datastax.com/en/developer/python-driver/latest/api/cassandra/query/#cassandra.query.Statement.consistency_level">Statement.consistency_level</a> for write operations to Cassandra persistence.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphOptions.is_default_source">
+<span class="sig-name descname"><span class="pre">is_default_source</span></span><a class="headerlink" href="#cassandra.datastax.graph.GraphOptions.is_default_source" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphOptions.is_analytics_source">
+<span class="sig-name descname"><span class="pre">is_analytics_source</span></span><a class="headerlink" href="#cassandra.datastax.graph.GraphOptions.is_analytics_source" title="Link to this definition">¶</a></dt>
+<dd><p>True if <code class="docutils literal notranslate"><span class="pre">graph_source</span></code> is set to the server-defined analytics traversal source (‘a’)</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphOptions.is_graph_source">
+<span class="sig-name descname"><span class="pre">is_graph_source</span></span><a class="headerlink" href="#cassandra.datastax.graph.GraphOptions.is_graph_source" title="Link to this definition">¶</a></dt>
+<dd><p>True if <code class="docutils literal notranslate"><span class="pre">graph_source</span></code> is set to the server-defined graph traversal source (‘g’)</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphOptions.set_source_default">
+<span class="sig-name descname"><span class="pre">set_source_default</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.GraphOptions.set_source_default" title="Link to this definition">¶</a></dt>
+<dd><p>Sets <code class="docutils literal notranslate"><span class="pre">graph_source</span></code> to the server-defined default traversal source (‘default’)</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphOptions.set_source_analytics">
+<span class="sig-name descname"><span class="pre">set_source_analytics</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.GraphOptions.set_source_analytics" title="Link to this definition">¶</a></dt>
+<dd><p>Sets <code class="docutils literal notranslate"><span class="pre">graph_source</span></code> to the server-defined analytic traversal source (‘a’)</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphOptions.set_source_graph">
+<span class="sig-name descname"><span class="pre">set_source_graph</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.GraphOptions.set_source_graph" title="Link to this definition">¶</a></dt>
+<dd><p>Sets <code class="docutils literal notranslate"><span class="pre">graph_source</span></code> to the server-defined graph traversal source (‘g’)</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.SimpleGraphStatement">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.datastax.graph.</span></span><span class="sig-name descname"><span class="pre">SimpleGraphStatement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">query_string</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">retry_policy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">consistency_level</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">routing_key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">serial_consistency_level</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fetch_size</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;object</span> <span class="pre">object&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">keyspace</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">custom_payload</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">is_idempotent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.SimpleGraphStatement" title="Link to this definition">¶</a></dt>
+<dd><p>Simple graph statement for <a class="reference internal" href="../../cluster.html#cassandra.cluster.Session.execute_graph" title="cassandra.cluster.Session.execute_graph"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Session.execute_graph()</span></code></a>.
+Takes the same parameters as <a class="reference internal" href="../../query.html#cassandra.query.SimpleStatement" title="cassandra.query.SimpleStatement"><code class="xref py py-class docutils literal notranslate"><span class="pre">SimpleStatement</span></code></a>.</p>
+<p><cite>query_string</cite> should be a literal CQL statement with the exception
+of parameter placeholders that will be filled through the
+<cite>parameters</cite> argument of <a class="reference internal" href="../../cluster.html#cassandra.cluster.Session.execute" title="cassandra.cluster.Session.execute"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Session.execute()</span></code></a>.</p>
+<p>See <code class="xref py py-class docutils literal notranslate"><span class="pre">Statement</span></code> attributes for a description of the other parameters.</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.Result">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.datastax.graph.</span></span><span class="sig-name descname"><span class="pre">Result</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.Result" title="Link to this definition">¶</a></dt>
+<dd><p>Represents deserialized graph results.
+Property and item getters are provided for convenience.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.Result.value">
+<span class="sig-name descname"><span class="pre">value</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#cassandra.datastax.graph.Result.value" title="Link to this definition">¶</a></dt>
+<dd><p>Deserialized value from the result</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.Result.as_vertex">
+<span class="sig-name descname"><span class="pre">as_vertex</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.Result.as_vertex" title="Link to this definition">¶</a></dt>
+<dd><p>Return a <a class="reference internal" href="#cassandra.datastax.graph.Vertex" title="cassandra.datastax.graph.Vertex"><code class="xref py py-class docutils literal notranslate"><span class="pre">Vertex</span></code></a> parsed from this result</p>
+<p>Raises TypeError if parsing fails (i.e. the result structure is not valid).</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.Result.as_edge">
+<span class="sig-name descname"><span class="pre">as_edge</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.Result.as_edge" title="Link to this definition">¶</a></dt>
+<dd><p>Return a <a class="reference internal" href="#cassandra.datastax.graph.Edge" title="cassandra.datastax.graph.Edge"><code class="xref py py-class docutils literal notranslate"><span class="pre">Edge</span></code></a> parsed from this result</p>
+<p>Raises TypeError if parsing fails (i.e. the result structure is not valid).</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.Result.as_path">
+<span class="sig-name descname"><span class="pre">as_path</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.Result.as_path" title="Link to this definition">¶</a></dt>
+<dd><p>Return a <a class="reference internal" href="#cassandra.datastax.graph.Path" title="cassandra.datastax.graph.Path"><code class="xref py py-class docutils literal notranslate"><span class="pre">Path</span></code></a> parsed from this result</p>
+<p>Raises TypeError if parsing fails (i.e. the result structure is not valid).</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.Vertex">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.datastax.graph.</span></span><span class="sig-name descname"><span class="pre">Vertex</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">label</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">type</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">properties</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.Vertex" title="Link to this definition">¶</a></dt>
+<dd><p>Represents a Vertex element from a graph query.</p>
+<p>Vertex <code class="docutils literal notranslate"><span class="pre">properties</span></code> are extracted into a <code class="docutils literal notranslate"><span class="pre">dict</span></code> of property names to list of <a class="reference internal" href="#cassandra.datastax.graph.VertexProperty" title="cassandra.datastax.graph.VertexProperty"><code class="xref py py-class docutils literal notranslate"><span class="pre">VertexProperty</span></code></a> (list
+because they are always encoded that way, and sometimes have multiple cardinality; VertexProperty because sometimes
+the properties themselves have property maps).</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.VertexProperty">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.datastax.graph.</span></span><span class="sig-name descname"><span class="pre">VertexProperty</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">label</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">properties</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.VertexProperty" title="Link to this definition">¶</a></dt>
+<dd><p>Vertex properties have a top-level value and an optional <code class="docutils literal notranslate"><span class="pre">dict</span></code> of properties.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.VertexProperty.label">
+<span class="sig-name descname"><span class="pre">label</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#cassandra.datastax.graph.VertexProperty.label" title="Link to this definition">¶</a></dt>
+<dd><p>label of the property</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.VertexProperty.value">
+<span class="sig-name descname"><span class="pre">value</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#cassandra.datastax.graph.VertexProperty.value" title="Link to this definition">¶</a></dt>
+<dd><p>Value of the property</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.VertexProperty.properties">
+<span class="sig-name descname"><span class="pre">properties</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#cassandra.datastax.graph.VertexProperty.properties" title="Link to this definition">¶</a></dt>
+<dd><p>dict of properties attached to the property</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.Edge">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.datastax.graph.</span></span><span class="sig-name descname"><span class="pre">Edge</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">label</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">type</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">properties</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inV</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inVLabel</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">outV</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">outVLabel</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.Edge" title="Link to this definition">¶</a></dt>
+<dd><p>Represents an Edge element from a graph query.</p>
+<p>Attributes match initializer parameters.</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.Path">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.datastax.graph.</span></span><span class="sig-name descname"><span class="pre">Path</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">labels</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">objects</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.Path" title="Link to this definition">¶</a></dt>
+<dd><p>Represents a graph path.</p>
+<p>Labels list is taken verbatim from the results.</p>
+<p>Objects are either <a class="reference internal" href="#cassandra.datastax.graph.Result" title="cassandra.datastax.graph.Result"><code class="xref py py-class docutils literal notranslate"><span class="pre">Result</span></code></a> or <a class="reference internal" href="#cassandra.datastax.graph.Vertex" title="cassandra.datastax.graph.Vertex"><code class="xref py py-class docutils literal notranslate"><span class="pre">Vertex</span></code></a>/<a class="reference internal" href="#cassandra.datastax.graph.Edge" title="cassandra.datastax.graph.Edge"><code class="xref py py-class docutils literal notranslate"><span class="pre">Edge</span></code></a> for recognized types</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.Path.labels">
+<span class="sig-name descname"><span class="pre">labels</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#cassandra.datastax.graph.Path.labels" title="Link to this definition">¶</a></dt>
+<dd><p>List of labels in the path</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.Path.objects">
+<span class="sig-name descname"><span class="pre">objects</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#cassandra.datastax.graph.Path.objects" title="Link to this definition">¶</a></dt>
+<dd><p>List of objects in the path</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphSON1Serializer">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.datastax.graph.</span></span><span class="sig-name descname"><span class="pre">GraphSON1Serializer</span></span><a class="headerlink" href="#cassandra.datastax.graph.GraphSON1Serializer" title="Link to this definition">¶</a></dt>
+<dd><p>Serialize python objects to graphson types.</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphSON1Deserializer">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.datastax.graph.</span></span><span class="sig-name descname"><span class="pre">GraphSON1Deserializer</span></span><a class="headerlink" href="#cassandra.datastax.graph.GraphSON1Deserializer" title="Link to this definition">¶</a></dt>
+<dd><p>Deserialize graphson1 types to python objects.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphSON1Deserializer.deserialize_date">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">deserialize_date</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.GraphSON1Deserializer.deserialize_date" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphSON1Deserializer.deserialize_timestamp">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">deserialize_timestamp</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.GraphSON1Deserializer.deserialize_timestamp" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphSON1Deserializer.deserialize_time">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">deserialize_time</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.GraphSON1Deserializer.deserialize_time" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphSON1Deserializer.deserialize_duration">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">deserialize_duration</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.GraphSON1Deserializer.deserialize_duration" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphSON1Deserializer.deserialize_int">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">deserialize_int</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.GraphSON1Deserializer.deserialize_int" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphSON1Deserializer.deserialize_bigint">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">deserialize_bigint</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.GraphSON1Deserializer.deserialize_bigint" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphSON1Deserializer.deserialize_double">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">deserialize_double</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.GraphSON1Deserializer.deserialize_double" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphSON1Deserializer.deserialize_float">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">deserialize_float</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.GraphSON1Deserializer.deserialize_float" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphSON1Deserializer.deserialize_uuid">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">deserialize_uuid</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.GraphSON1Deserializer.deserialize_uuid" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphSON1Deserializer.deserialize_blob">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">deserialize_blob</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.GraphSON1Deserializer.deserialize_blob" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphSON1Deserializer.deserialize_decimal">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">deserialize_decimal</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.GraphSON1Deserializer.deserialize_decimal" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphSON1Deserializer.deserialize_point">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">deserialize_point</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.GraphSON1Deserializer.deserialize_point" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphSON1Deserializer.deserialize_linestring">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">deserialize_linestring</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.GraphSON1Deserializer.deserialize_linestring" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphSON1Deserializer.deserialize_polygon">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">deserialize_polygon</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.GraphSON1Deserializer.deserialize_polygon" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphSON2Reader">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.datastax.graph.</span></span><span class="sig-name descname"><span class="pre">GraphSON2Reader</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">context</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">extra_deserializer_map</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.GraphSON2Reader" title="Link to this definition">¶</a></dt>
+<dd><p>GraphSON2 Reader that parse json and deserialize to python objects.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>extra_deserializer_map</strong> – map from GraphSON type tag to deserializer instance implementing <cite>deserialize</cite></p>
+</dd>
+</dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphSON2Reader.read">
+<span class="sig-name descname"><span class="pre">read</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">json_data</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.GraphSON2Reader.read" title="Link to this definition">¶</a></dt>
+<dd><p>Read and deserialize <code class="docutils literal notranslate"><span class="pre">json_data</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="cassandra.datastax.graph.GraphSON2Reader.deserialize">
+<span class="sig-name descname"><span class="pre">deserialize</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">obj</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.datastax.graph.GraphSON2Reader.deserialize" title="Link to this definition">¶</a></dt>
+<dd><p>Deserialize GraphSON type-tagged dict values into objects mapped in self.deserializers</p>
+</dd></dl>
+
 </dd></dl>
 
 </section>
@@ -524,11 +863,80 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             <p class="topic-title">On this page</p>
             <ul>
 <li><a class="reference internal" href="#"><code class="docutils literal notranslate"><span class="pre">cassandra.datastax.graph</span></code> - Graph Statements, Options, and Row Factories</a><ul>
+<li><a class="reference internal" href="#cassandra.datastax.graph.single_object_row_factory"><code class="docutils literal notranslate"><span class="pre">single_object_row_factory()</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.graph_result_row_factory"><code class="docutils literal notranslate"><span class="pre">graph_result_row_factory()</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.graph_object_row_factory"><code class="docutils literal notranslate"><span class="pre">graph_object_row_factory()</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.graph_graphson2_row_factory"><code class="docutils literal notranslate"><span class="pre">graph_graphson2_row_factory()</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.graph_graphson3_row_factory"><code class="docutils literal notranslate"><span class="pre">graph_graphson3_row_factory()</span></code></a></li>
 <li><a class="reference internal" href="#cassandra.datastax.graph.to_int"><code class="docutils literal notranslate"><span class="pre">to_int()</span></code></a></li>
 <li><a class="reference internal" href="#cassandra.datastax.graph.to_bigint"><code class="docutils literal notranslate"><span class="pre">to_bigint()</span></code></a></li>
 <li><a class="reference internal" href="#cassandra.datastax.graph.to_smallint"><code class="docutils literal notranslate"><span class="pre">to_smallint()</span></code></a></li>
 <li><a class="reference internal" href="#cassandra.datastax.graph.to_float"><code class="docutils literal notranslate"><span class="pre">to_float()</span></code></a></li>
 <li><a class="reference internal" href="#cassandra.datastax.graph.to_double"><code class="docutils literal notranslate"><span class="pre">to_double()</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphProtocol"><code class="docutils literal notranslate"><span class="pre">GraphProtocol</span></code></a><ul>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphProtocol.GRAPHSON_1_0"><code class="docutils literal notranslate"><span class="pre">GraphProtocol.GRAPHSON_1_0</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphProtocol.GRAPHSON_2_0"><code class="docutils literal notranslate"><span class="pre">GraphProtocol.GRAPHSON_2_0</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphProtocol.GRAPHSON_3_0"><code class="docutils literal notranslate"><span class="pre">GraphProtocol.GRAPHSON_3_0</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphOptions"><code class="docutils literal notranslate"><span class="pre">GraphOptions</span></code></a><ul>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphOptions.graph_name"><code class="docutils literal notranslate"><span class="pre">GraphOptions.graph_name</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphOptions.graph_source"><code class="docutils literal notranslate"><span class="pre">GraphOptions.graph_source</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphOptions.graph_language"><code class="docutils literal notranslate"><span class="pre">GraphOptions.graph_language</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphOptions.graph_read_consistency_level"><code class="docutils literal notranslate"><span class="pre">GraphOptions.graph_read_consistency_level</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphOptions.graph_write_consistency_level"><code class="docutils literal notranslate"><span class="pre">GraphOptions.graph_write_consistency_level</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphOptions.is_default_source"><code class="docutils literal notranslate"><span class="pre">GraphOptions.is_default_source</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphOptions.is_analytics_source"><code class="docutils literal notranslate"><span class="pre">GraphOptions.is_analytics_source</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphOptions.is_graph_source"><code class="docutils literal notranslate"><span class="pre">GraphOptions.is_graph_source</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphOptions.set_source_default"><code class="docutils literal notranslate"><span class="pre">GraphOptions.set_source_default()</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphOptions.set_source_analytics"><code class="docutils literal notranslate"><span class="pre">GraphOptions.set_source_analytics()</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphOptions.set_source_graph"><code class="docutils literal notranslate"><span class="pre">GraphOptions.set_source_graph()</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.SimpleGraphStatement"><code class="docutils literal notranslate"><span class="pre">SimpleGraphStatement</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.Result"><code class="docutils literal notranslate"><span class="pre">Result</span></code></a><ul>
+<li><a class="reference internal" href="#cassandra.datastax.graph.Result.value"><code class="docutils literal notranslate"><span class="pre">Result.value</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.Result.as_vertex"><code class="docutils literal notranslate"><span class="pre">Result.as_vertex()</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.Result.as_edge"><code class="docutils literal notranslate"><span class="pre">Result.as_edge()</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.Result.as_path"><code class="docutils literal notranslate"><span class="pre">Result.as_path()</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.Vertex"><code class="docutils literal notranslate"><span class="pre">Vertex</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.VertexProperty"><code class="docutils literal notranslate"><span class="pre">VertexProperty</span></code></a><ul>
+<li><a class="reference internal" href="#cassandra.datastax.graph.VertexProperty.label"><code class="docutils literal notranslate"><span class="pre">VertexProperty.label</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.VertexProperty.value"><code class="docutils literal notranslate"><span class="pre">VertexProperty.value</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.VertexProperty.properties"><code class="docutils literal notranslate"><span class="pre">VertexProperty.properties</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.Edge"><code class="docutils literal notranslate"><span class="pre">Edge</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.Path"><code class="docutils literal notranslate"><span class="pre">Path</span></code></a><ul>
+<li><a class="reference internal" href="#cassandra.datastax.graph.Path.labels"><code class="docutils literal notranslate"><span class="pre">Path.labels</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.Path.objects"><code class="docutils literal notranslate"><span class="pre">Path.objects</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphSON1Serializer"><code class="docutils literal notranslate"><span class="pre">GraphSON1Serializer</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphSON1Deserializer"><code class="docutils literal notranslate"><span class="pre">GraphSON1Deserializer</span></code></a><ul>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphSON1Deserializer.deserialize_date"><code class="docutils literal notranslate"><span class="pre">GraphSON1Deserializer.deserialize_date()</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphSON1Deserializer.deserialize_timestamp"><code class="docutils literal notranslate"><span class="pre">GraphSON1Deserializer.deserialize_timestamp()</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphSON1Deserializer.deserialize_time"><code class="docutils literal notranslate"><span class="pre">GraphSON1Deserializer.deserialize_time()</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphSON1Deserializer.deserialize_duration"><code class="docutils literal notranslate"><span class="pre">GraphSON1Deserializer.deserialize_duration()</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphSON1Deserializer.deserialize_int"><code class="docutils literal notranslate"><span class="pre">GraphSON1Deserializer.deserialize_int()</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphSON1Deserializer.deserialize_bigint"><code class="docutils literal notranslate"><span class="pre">GraphSON1Deserializer.deserialize_bigint()</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphSON1Deserializer.deserialize_double"><code class="docutils literal notranslate"><span class="pre">GraphSON1Deserializer.deserialize_double()</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphSON1Deserializer.deserialize_float"><code class="docutils literal notranslate"><span class="pre">GraphSON1Deserializer.deserialize_float()</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphSON1Deserializer.deserialize_uuid"><code class="docutils literal notranslate"><span class="pre">GraphSON1Deserializer.deserialize_uuid()</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphSON1Deserializer.deserialize_blob"><code class="docutils literal notranslate"><span class="pre">GraphSON1Deserializer.deserialize_blob()</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphSON1Deserializer.deserialize_decimal"><code class="docutils literal notranslate"><span class="pre">GraphSON1Deserializer.deserialize_decimal()</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphSON1Deserializer.deserialize_point"><code class="docutils literal notranslate"><span class="pre">GraphSON1Deserializer.deserialize_point()</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphSON1Deserializer.deserialize_linestring"><code class="docutils literal notranslate"><span class="pre">GraphSON1Deserializer.deserialize_linestring()</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphSON1Deserializer.deserialize_polygon"><code class="docutils literal notranslate"><span class="pre">GraphSON1Deserializer.deserialize_polygon()</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphSON2Reader"><code class="docutils literal notranslate"><span class="pre">GraphSON2Reader</span></code></a><ul>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphSON2Reader.read"><code class="docutils literal notranslate"><span class="pre">GraphSON2Reader.read()</span></code></a></li>
+<li><a class="reference internal" href="#cassandra.datastax.graph.GraphSON2Reader.deserialize"><code class="docutils literal notranslate"><span class="pre">GraphSON2Reader.deserialize()</span></code></a></li>
+</ul>
+</li>
 </ul>
 </li>
 </ul>
@@ -590,6 +998,38 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
                     <li>
                         <a href="../../../../../stable/index.html">
                             3.29.13
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../../../3.29.12-scylla/index.html">
+                            3.29.12
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../../../3.29.11-scylla/index.html">
+                            3.29.11
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../../../3.29.10-scylla/index.html">
+                            3.29.10
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../../../3.29.9-scylla/index.html">
+                            3.29.9
                         </a>
                     </li>
                 
@@ -700,8 +1140,8 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             
                 
                     <li>
-                        <a href="../../../../../3.25.4-scylla/api/cassandra/datastax/graph/index.html">
-                            3.25.4
+                        <a href="../../../../../3.24.8-scylla/api/cassandra/datastax/graph/index.html">
+                            3.24.8
                         </a>
                     </li>
                 

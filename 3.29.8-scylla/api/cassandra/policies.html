@@ -451,16 +451,10 @@ first use.  The <cite>cluster</cite> parameter is an instance of
 <dl class="py method">
 <dt class="sig sig-object py" id="cassandra.policies.LoadBalancingPolicy.make_query_plan">
 <span class="sig-name descname"><span class="pre">make_query_plan</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">working_keyspace</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">query</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.policies.LoadBalancingPolicy.make_query_plan" title="Link to this definition">¶</a></dt>
-<dd><p>Given a <a class="reference internal" href="query.html#cassandra.query.Statement" title="cassandra.query.Statement"><code class="xref py py-class docutils literal notranslate"><span class="pre">Statement</span></code></a> instance, return an iterable
+<dd><p>Given a <a class="reference internal" href="query.html#cassandra.query.Statement" title="cassandra.query.Statement"><code class="xref py py-class docutils literal notranslate"><span class="pre">Statement</span></code></a> instance, return a iterable
 of <a class="reference internal" href="pool.html#cassandra.pool.Host" title="cassandra.pool.Host"><code class="xref py py-class docutils literal notranslate"><span class="pre">Host</span></code></a> instances which should be queried in that
 order.  A generator may work well for custom implementations
 of this method.</p>
-<p>Before selecting a connection, the driver resolves each Host by its
-<code class="docutils literal notranslate"><span class="pre">host_id</span></code> in the receiving cluster’s current metadata. Policies may
-yield cached Host references; their old endpoints are not used.
-Unknown IDs are skipped. Application query selection also skips
-current hosts marked down or removed. Remaining candidates retain
-the plan’s normal failover order.</p>
 <p>Note that the <cite>query</cite> argument may be <code class="xref py py-const docutils literal notranslate"><span class="pre">None</span></code> when preparing
 statements.</p>
 <p><cite>working_keyspace</cite> should be the string name of the current keyspace,
@@ -504,16 +498,10 @@ terms of the <a class="reference internal" href="#cassandra.policies.HostDistanc
 <dl class="py method">
 <dt class="sig sig-object py" id="cassandra.policies.RoundRobinPolicy.make_query_plan">
 <span class="sig-name descname"><span class="pre">make_query_plan</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">working_keyspace</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">query</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.policies.RoundRobinPolicy.make_query_plan" title="Link to this definition">¶</a></dt>
-<dd><p>Given a <a class="reference internal" href="query.html#cassandra.query.Statement" title="cassandra.query.Statement"><code class="xref py py-class docutils literal notranslate"><span class="pre">Statement</span></code></a> instance, return an iterable
+<dd><p>Given a <a class="reference internal" href="query.html#cassandra.query.Statement" title="cassandra.query.Statement"><code class="xref py py-class docutils literal notranslate"><span class="pre">Statement</span></code></a> instance, return a iterable
 of <a class="reference internal" href="pool.html#cassandra.pool.Host" title="cassandra.pool.Host"><code class="xref py py-class docutils literal notranslate"><span class="pre">Host</span></code></a> instances which should be queried in that
 order.  A generator may work well for custom implementations
 of this method.</p>
-<p>Before selecting a connection, the driver resolves each Host by its
-<code class="docutils literal notranslate"><span class="pre">host_id</span></code> in the receiving cluster’s current metadata. Policies may
-yield cached Host references; their old endpoints are not used.
-Unknown IDs are skipped. Application query selection also skips
-current hosts marked down or removed. Remaining candidates retain
-the plan’s normal failover order.</p>
 <p>Note that the <cite>query</cite> argument may be <code class="xref py py-const docutils literal notranslate"><span class="pre">None</span></code> when preparing
 statements.</p>
 <p><cite>working_keyspace</cite> should be the string name of the current keyspace,
@@ -531,9 +519,6 @@ statement.</p>
 <dt class="sig sig-object py" id="cassandra.policies.RoundRobinPolicy.on_down">
 <span class="sig-name descname"><span class="pre">on_down</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">host</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.policies.RoundRobinPolicy.on_down" title="Link to this definition">¶</a></dt>
 <dd><p>Called when a node is marked down.</p>
-<p>Return promptly; later lifecycle notifications wait for this callback.
-Metadata removal itself does not wait. This also applies to custom
-load-balancing policies.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -569,18 +554,6 @@ against them. In other words, <cite>used_hosts_per_remote_dc</cite> hosts
 will be considered <a class="reference internal" href="#cassandra.policies.HostDistance.REMOTE" title="cassandra.policies.HostDistance.REMOTE"><code class="xref py py-attr docutils literal notranslate"><span class="pre">REMOTE</span></code></a> and the
 rest will be considered <a class="reference internal" href="#cassandra.policies.HostDistance.IGNORED" title="cassandra.policies.HostDistance.IGNORED"><code class="xref py py-attr docutils literal notranslate"><span class="pre">IGNORED</span></code></a>.
 By default, all remote hosts are ignored.</p>
-<dl class="py property">
-<dt class="sig sig-object py" id="cassandra.policies.DCAwareRoundRobinPolicy.local_dc">
-<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">local_dc</span></span><a class="headerlink" href="#cassandra.policies.DCAwareRoundRobinPolicy.local_dc" title="Link to this definition">¶</a></dt>
-<dd><p>The datacenter treated as local, whether it was configured through the
-constructor or inferred from the first host to come up.</p>
-<p>Read-only. It is the constructor’s to set, and on_up()’s to fill in when
-the constructor was given nothing: an assignment afterwards would be
-indistinguishable from that inference, and telling the two apart is the
-difference between a datacenter an application chose and one the driver
-guessed.</p>
-</dd></dl>
-
 <dl class="py method">
 <dt class="sig sig-object py" id="cassandra.policies.DCAwareRoundRobinPolicy.populate">
 <span class="sig-name descname"><span class="pre">populate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">cluster</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hosts</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.policies.DCAwareRoundRobinPolicy.populate" title="Link to this definition">¶</a></dt>
@@ -600,16 +573,10 @@ terms of the <a class="reference internal" href="#cassandra.policies.HostDistanc
 <dl class="py method">
 <dt class="sig sig-object py" id="cassandra.policies.DCAwareRoundRobinPolicy.make_query_plan">
 <span class="sig-name descname"><span class="pre">make_query_plan</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">working_keyspace</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">query</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.policies.DCAwareRoundRobinPolicy.make_query_plan" title="Link to this definition">¶</a></dt>
-<dd><p>Given a <a class="reference internal" href="query.html#cassandra.query.Statement" title="cassandra.query.Statement"><code class="xref py py-class docutils literal notranslate"><span class="pre">Statement</span></code></a> instance, return an iterable
+<dd><p>Given a <a class="reference internal" href="query.html#cassandra.query.Statement" title="cassandra.query.Statement"><code class="xref py py-class docutils literal notranslate"><span class="pre">Statement</span></code></a> instance, return a iterable
 of <a class="reference internal" href="pool.html#cassandra.pool.Host" title="cassandra.pool.Host"><code class="xref py py-class docutils literal notranslate"><span class="pre">Host</span></code></a> instances which should be queried in that
 order.  A generator may work well for custom implementations
 of this method.</p>
-<p>Before selecting a connection, the driver resolves each Host by its
-<code class="docutils literal notranslate"><span class="pre">host_id</span></code> in the receiving cluster’s current metadata. Policies may
-yield cached Host references; their old endpoints are not used.
-Unknown IDs are skipped. Application query selection also skips
-current hosts marked down or removed. Remaining candidates retain
-the plan’s normal failover order.</p>
 <p>Note that the <cite>query</cite> argument may be <code class="xref py py-const docutils literal notranslate"><span class="pre">None</span></code> when preparing
 statements.</p>
 <p><cite>working_keyspace</cite> should be the string name of the current keyspace,
@@ -627,9 +594,6 @@ statement.</p>
 <dt class="sig sig-object py" id="cassandra.policies.DCAwareRoundRobinPolicy.on_down">
 <span class="sig-name descname"><span class="pre">on_down</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">host</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.policies.DCAwareRoundRobinPolicy.on_down" title="Link to this definition">¶</a></dt>
 <dd><p>Called when a node is marked down.</p>
-<p>Return promptly; later lifecycle notifications wait for this callback.
-Metadata removal itself does not wait. This also applies to custom
-load-balancing policies.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -681,16 +645,10 @@ terms of the <a class="reference internal" href="#cassandra.policies.HostDistanc
 <dl class="py method">
 <dt class="sig sig-object py" id="cassandra.policies.RackAwareRoundRobinPolicy.make_query_plan">
 <span class="sig-name descname"><span class="pre">make_query_plan</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">working_keyspace</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">query</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.policies.RackAwareRoundRobinPolicy.make_query_plan" title="Link to this definition">¶</a></dt>
-<dd><p>Given a <a class="reference internal" href="query.html#cassandra.query.Statement" title="cassandra.query.Statement"><code class="xref py py-class docutils literal notranslate"><span class="pre">Statement</span></code></a> instance, return an iterable
+<dd><p>Given a <a class="reference internal" href="query.html#cassandra.query.Statement" title="cassandra.query.Statement"><code class="xref py py-class docutils literal notranslate"><span class="pre">Statement</span></code></a> instance, return a iterable
 of <a class="reference internal" href="pool.html#cassandra.pool.Host" title="cassandra.pool.Host"><code class="xref py py-class docutils literal notranslate"><span class="pre">Host</span></code></a> instances which should be queried in that
 order.  A generator may work well for custom implementations
 of this method.</p>
-<p>Before selecting a connection, the driver resolves each Host by its
-<code class="docutils literal notranslate"><span class="pre">host_id</span></code> in the receiving cluster’s current metadata. Policies may
-yield cached Host references; their old endpoints are not used.
-Unknown IDs are skipped. Application query selection also skips
-current hosts marked down or removed. Remaining candidates retain
-the plan’s normal failover order.</p>
 <p>Note that the <cite>query</cite> argument may be <code class="xref py py-const docutils literal notranslate"><span class="pre">None</span></code> when preparing
 statements.</p>
 <p><cite>working_keyspace</cite> should be the string name of the current keyspace,
@@ -708,9 +666,6 @@ statement.</p>
 <dt class="sig sig-object py" id="cassandra.policies.RackAwareRoundRobinPolicy.on_down">
 <span class="sig-name descname"><span class="pre">on_down</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">host</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.policies.RackAwareRoundRobinPolicy.on_down" title="Link to this definition">¶</a></dt>
 <dd><p>Called when a node is marked down.</p>
-<p>Return promptly; later lifecycle notifications wait for this callback.
-Metadata removal itself does not wait. This also applies to custom
-load-balancing policies.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -774,7 +729,7 @@ should be considered up.</p>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="cassandra.policies.TokenAwarePolicy">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.policies.</span></span><span class="sig-name descname"><span class="pre">TokenAwarePolicy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">child_policy</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shuffle_replicas</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">_prefer_tablet_leader</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.policies.TokenAwarePolicy" title="Link to this definition">¶</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.policies.</span></span><span class="sig-name descname"><span class="pre">TokenAwarePolicy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">child_policy</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shuffle_replicas</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.policies.TokenAwarePolicy" title="Link to this definition">¶</a></dt>
 <dd><p>A <a class="reference internal" href="#cassandra.policies.LoadBalancingPolicy" title="cassandra.policies.LoadBalancingPolicy"><code class="xref py py-class docutils literal notranslate"><span class="pre">LoadBalancingPolicy</span></code></a> wrapper that adds token awareness to
 a child policy.</p>
 <p>This alters the child policy’s behavior so that it first attempts to
@@ -786,12 +741,6 @@ hosts are exhausted, the remaining hosts in the child policy’s query
 plan will be used in the order provided by the child policy.</p>
 <p>If no <a class="reference internal" href="query.html#cassandra.query.Statement.routing_key" title="cassandra.query.Statement.routing_key"><code class="xref py py-attr docutils literal notranslate"><span class="pre">routing_key</span></code></a> is set on the query, the child
 policy’s query plan will be used as is.</p>
-<p>For a table in a strongly-consistent ScyllaDB keyspace, one replica of each
-tablet is the Raft leader that coordinates its writes and its linearizable
-reads. By default that replica is yielded first – as long as the child policy
-would contact it at all – so the request reaches it directly instead of being
-forwarded there by another coordinator. The private
-<code class="docutils literal notranslate"><span class="pre">_prefer_tablet_leader</span></code> option turns that off.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="cassandra.policies.TokenAwarePolicy.shuffle_replicas">
 <span class="sig-name descname"><span class="pre">shuffle_replicas</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">True</span></span><a class="headerlink" href="#cassandra.policies.TokenAwarePolicy.shuffle_replicas" title="Link to this definition">¶</a></dt>
@@ -826,16 +775,10 @@ terms of the <a class="reference internal" href="#cassandra.policies.HostDistanc
 <dl class="py method">
 <dt class="sig sig-object py" id="cassandra.policies.TokenAwarePolicy.make_query_plan">
 <span class="sig-name descname"><span class="pre">make_query_plan</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">working_keyspace</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">query</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.policies.TokenAwarePolicy.make_query_plan" title="Link to this definition">¶</a></dt>
-<dd><p>Given a <a class="reference internal" href="query.html#cassandra.query.Statement" title="cassandra.query.Statement"><code class="xref py py-class docutils literal notranslate"><span class="pre">Statement</span></code></a> instance, return an iterable
+<dd><p>Given a <a class="reference internal" href="query.html#cassandra.query.Statement" title="cassandra.query.Statement"><code class="xref py py-class docutils literal notranslate"><span class="pre">Statement</span></code></a> instance, return a iterable
 of <a class="reference internal" href="pool.html#cassandra.pool.Host" title="cassandra.pool.Host"><code class="xref py py-class docutils literal notranslate"><span class="pre">Host</span></code></a> instances which should be queried in that
 order.  A generator may work well for custom implementations
 of this method.</p>
-<p>Before selecting a connection, the driver resolves each Host by its
-<code class="docutils literal notranslate"><span class="pre">host_id</span></code> in the receiving cluster’s current metadata. Policies may
-yield cached Host references; their old endpoints are not used.
-Unknown IDs are skipped. Application query selection also skips
-current hosts marked down or removed. Remaining candidates retain
-the plan’s normal failover order.</p>
 <p>Note that the <cite>query</cite> argument may be <code class="xref py py-const docutils literal notranslate"><span class="pre">None</span></code> when preparing
 statements.</p>
 <p><cite>working_keyspace</cite> should be the string name of the current keyspace,
@@ -853,9 +796,6 @@ statement.</p>
 <dt class="sig sig-object py" id="cassandra.policies.TokenAwarePolicy.on_down">
 <span class="sig-name descname"><span class="pre">on_down</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.policies.TokenAwarePolicy.on_down" title="Link to this definition">¶</a></dt>
 <dd><p>Called when a node is marked down.</p>
-<p>Return promptly; later lifecycle notifications wait for this callback.
-Metadata removal itself does not wait. This also applies to custom
-load-balancing policies.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -968,16 +908,10 @@ first use.  The <cite>cluster</cite> parameter is an instance of
 <dl class="py method">
 <dt class="sig sig-object py" id="cassandra.policies.DefaultLoadBalancingPolicy.make_query_plan">
 <span class="sig-name descname"><span class="pre">make_query_plan</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">working_keyspace</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">query</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.policies.DefaultLoadBalancingPolicy.make_query_plan" title="Link to this definition">¶</a></dt>
-<dd><p>Given a <a class="reference internal" href="query.html#cassandra.query.Statement" title="cassandra.query.Statement"><code class="xref py py-class docutils literal notranslate"><span class="pre">Statement</span></code></a> instance, return an iterable
+<dd><p>Given a <a class="reference internal" href="query.html#cassandra.query.Statement" title="cassandra.query.Statement"><code class="xref py py-class docutils literal notranslate"><span class="pre">Statement</span></code></a> instance, return a iterable
 of <a class="reference internal" href="pool.html#cassandra.pool.Host" title="cassandra.pool.Host"><code class="xref py py-class docutils literal notranslate"><span class="pre">Host</span></code></a> instances which should be queried in that
 order.  A generator may work well for custom implementations
 of this method.</p>
-<p>Before selecting a connection, the driver resolves each Host by its
-<code class="docutils literal notranslate"><span class="pre">host_id</span></code> in the receiving cluster’s current metadata. Policies may
-yield cached Host references; their old endpoints are not used.
-Unknown IDs are skipped. Application query selection also skips
-current hosts marked down or removed. Remaining candidates retain
-the plan’s normal failover order.</p>
 <p>Note that the <cite>query</cite> argument may be <code class="xref py py-const docutils literal notranslate"><span class="pre">None</span></code> when preparing
 statements.</p>
 <p><cite>working_keyspace</cite> should be the string name of the current keyspace,
@@ -1004,7 +938,7 @@ consider using <a class="reference internal" href="#cassandra.policies.DefaultLo
 <p>The driver discovers nodes using server metadata and topology change events. Normally,
 the endpoint defined by the server is the right way to connect to a node. In some environments,
 these addresses may not be reachable, or not preferred (public vs. private IPs in cloud environments,
-suboptimal routing, etc.). This interface allows for translating from server defined endpoints to
+suboptimal routing, etc). This interface allows for translating from server defined endpoints to
 preferred addresses for driver connections.</p>
 <p><em>Note:</em> <code class="xref py py-attr docutils literal notranslate"><span class="pre">contact_points</span></code> provided while creating the <a class="reference internal" href="cluster.html#cassandra.cluster.Cluster" title="cassandra.cluster.Cluster"><code class="xref py py-class docutils literal notranslate"><span class="pre">Cluster</span></code></a> instance are not
 translated using this mechanism – only addresses received from Cassandra nodes are.</p>
@@ -1112,14 +1046,14 @@ will cease once the iterable is exhausted.</p>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="cassandra.policies.ConstantReconnectionPolicy">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.policies.</span></span><span class="sig-name descname"><span class="pre">ConstantReconnectionPolicy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">delay</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_attempts</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.policies.ConstantReconnectionPolicy" title="Link to this definition">¶</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.policies.</span></span><span class="sig-name descname"><span class="pre">ConstantReconnectionPolicy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">delay</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_attempts</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">64</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.policies.ConstantReconnectionPolicy" title="Link to this definition">¶</a></dt>
 <dd><p>A <a class="reference internal" href="#cassandra.policies.ReconnectionPolicy" title="cassandra.policies.ReconnectionPolicy"><code class="xref py py-class docutils literal notranslate"><span class="pre">ReconnectionPolicy</span></code></a> subclass which sleeps for a fixed delay
 in-between each reconnection attempt.</p>
 <p><cite>delay</cite> should be a floating point number of seconds to wait in-between
 each attempt.</p>
 <p><cite>max_attempts</cite> should be a total number of attempts to be made before
 giving up, or <code class="xref py py-const docutils literal notranslate"><span class="pre">None</span></code> to continue reconnection attempts forever.
-By default, reconnection attempts continue indefinitely.</p>
+The default is 64.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="cassandra.policies.ConstantReconnectionPolicy.new_schedule">
 <span class="sig-name descname"><span class="pre">new_schedule</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.policies.ConstantReconnectionPolicy.new_schedule" title="Link to this definition">¶</a></dt>
@@ -1133,7 +1067,7 @@ will cease once the iterable is exhausted.</p>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="cassandra.policies.ExponentialReconnectionPolicy">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.policies.</span></span><span class="sig-name descname"><span class="pre">ExponentialReconnectionPolicy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">base_delay</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_delay</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_attempts</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.policies.ExponentialReconnectionPolicy" title="Link to this definition">¶</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.policies.</span></span><span class="sig-name descname"><span class="pre">ExponentialReconnectionPolicy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">base_delay</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_delay</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_attempts</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">64</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.policies.ExponentialReconnectionPolicy" title="Link to this definition">¶</a></dt>
 <dd><p>A <a class="reference internal" href="#cassandra.policies.ReconnectionPolicy" title="cassandra.policies.ReconnectionPolicy"><code class="xref py py-class docutils literal notranslate"><span class="pre">ReconnectionPolicy</span></code></a> subclass which exponentially increases
 the length of the delay in-between each reconnection attempt up to
 a set maximum delay.</p>
@@ -1144,7 +1078,7 @@ trying to reconnect at exactly the same time.</p>
 seconds.</p>
 <p><cite>max_attempts</cite> should be a total number of attempts to be made before
 giving up, or <code class="xref py py-const docutils literal notranslate"><span class="pre">None</span></code> to continue reconnection attempts forever.
-By default, reconnection attempts continue indefinitely.</p>
+The default is 64.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="cassandra.policies.ExponentialReconnectionPolicy.new_schedule">
 <span class="sig-name descname"><span class="pre">new_schedule</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.policies.ExponentialReconnectionPolicy.new_schedule" title="Link to this definition">¶</a></dt>
@@ -1162,7 +1096,7 @@ will cease once the iterable is exhausted.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="cassandra.policies.WriteType">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.policies.</span></span><span class="sig-name descname"><span class="pre">WriteType</span></span><a class="headerlink" href="#cassandra.policies.WriteType" title="Link to this definition">¶</a></dt>
-<dd><p>For usage with <a class="reference internal" href="#cassandra.policies.RetryPolicy" title="cassandra.policies.RetryPolicy"><code class="xref py py-class docutils literal notranslate"><span class="pre">RetryPolicy</span></code></a>, this describes a type
+<dd><p>For usage with <a class="reference internal" href="#cassandra.policies.RetryPolicy" title="cassandra.policies.RetryPolicy"><code class="xref py py-class docutils literal notranslate"><span class="pre">RetryPolicy</span></code></a>, this describe a type
 of write operation.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="cassandra.policies.WriteType.SIMPLE">
@@ -1189,7 +1123,7 @@ log. Atomicity for such writes is not guaranteed.</p>
 <dt class="sig sig-object py" id="cassandra.policies.WriteType.COUNTER">
 <span class="sig-name descname"><span class="pre">COUNTER</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">3</span></span><a class="headerlink" href="#cassandra.policies.WriteType.COUNTER" title="Link to this definition">¶</a></dt>
 <dd><p>A counter write (for one or multiple partition keys). Such writes should
-not be replayed in order to avoid overcounting.</p>
+not be replayed in order to avoid overcount.</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -1202,7 +1136,7 @@ internally before a BATCH write.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="cassandra.policies.WriteType.CAS">
 <span class="sig-name descname"><span class="pre">CAS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">5</span></span><a class="headerlink" href="#cassandra.policies.WriteType.CAS" title="Link to this definition">¶</a></dt>
-<dd><p>A lightweight-transaction write, such as “DELETE … IF EXISTS”.</p>
+<dd><p>A lighweight-transaction write, such as “DELETE … IF EXISTS”.</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -1285,9 +1219,7 @@ any of those responses contained data (as opposed to just a digest).</p>
 <p><cite>retry_num</cite> counts how many times the operation has been retried, so
 the first time this method is called, <cite>retry_num</cite> will be 0.</p>
 <p>By default, operations will be retried at most once, and only if
-a sufficient number of replicas responded (with data digests). The retry
-keeps the effective outgoing consistency, even if the server reports a
-different consistency in the timeout response.</p>
+a sufficient number of replicas responded (with data digests).</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1306,11 +1238,9 @@ consistency level and how many replicas actually did acknowledge the
 write before the coordinator timed out the request.</p>
 <p><cite>retry_num</cite> counts how many times the operation has been retried, so
 the first time this method is called, <cite>retry_num</cite> will be 0.</p>
-<p>By default, failed write operations will be retried at most once, and
-will only be retried if the <cite>write_type</cite> was
-<a class="reference internal" href="#cassandra.policies.WriteType.BATCH_LOG" title="cassandra.policies.WriteType.BATCH_LOG"><code class="xref py py-attr docutils literal notranslate"><span class="pre">BATCH_LOG</span></code></a> and <cite>query</cite> is marked
-<a class="reference internal" href="query.html#cassandra.query.Statement.is_idempotent" title="cassandra.query.Statement.is_idempotent"><code class="xref py py-attr docutils literal notranslate"><span class="pre">is_idempotent</span></code></a>. The retry keeps the effective outgoing
-consistency. Other write timeouts are not retried.</p>
+<p>By default, failed write operations will retried at most once, and
+they will only be retried if the <cite>write_type</cite> was
+<a class="reference internal" href="#cassandra.policies.WriteType.BATCH_LOG" title="cassandra.policies.WriteType.BATCH_LOG"><code class="xref py py-attr docutils literal notranslate"><span class="pre">BATCH_LOG</span></code></a>.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1350,20 +1280,8 @@ attempted at.</p>
 <p><cite>error</cite> the instance of the exception.</p>
 <p><cite>retry_num</cite> counts how many times the operation has been retried, so
 the first time this method is called, <cite>retry_num</cite> will be 0.</p>
-<p>By default, server errors and connection failures (including a failed
-push that may have queued request bytes) are retried on the next host
-only when <cite>query</cite> is marked <a class="reference internal" href="query.html#cassandra.query.Statement.is_idempotent" title="cassandra.query.Statement.is_idempotent"><code class="xref py py-attr docutils literal notranslate"><span class="pre">is_idempotent</span></code></a>. Their
-outcome can be unknown. Internal PREPARE requests use <cite>query=None</cite>
-and remain retryable because preparing does not execute the statement.
-Client-side <a class="reference internal" href="../cassandra.html#cassandra.OperationTimedOut" title="cassandra.OperationTimedOut"><code class="xref py py-exc docutils literal notranslate"><span class="pre">OperationTimedOut</span></code></a> deadlines are terminal.</p>
-<p>Bootstrapping responses retain their next-host retry behavior because the
-node rejects application queries before execution. Overloaded responses
-require an idempotent statement: the error alone does not establish
-nonexecution on all server versions, notably for counters and LWTs.
-Custom policies can explicitly select different retry behavior,
-including for unmarked statements. Subclasses delegating to this method
-inherit its idempotency requirement. A retry keeps the effective
-outgoing consistency level.</p>
+<p>By default, it triggers a retry on the next host in the query plan
+with the same consistency level.</p>
 </dd></dl>
 
 </dd></dl>
@@ -1392,9 +1310,7 @@ any of those responses contained data (as opposed to just a digest).</p>
 <p><cite>retry_num</cite> counts how many times the operation has been retried, so
 the first time this method is called, <cite>retry_num</cite> will be 0.</p>
 <p>By default, operations will be retried at most once, and only if
-a sufficient number of replicas responded (with data digests). The retry
-keeps the effective outgoing consistency, even if the server reports a
-different consistency in the timeout response.</p>
+a sufficient number of replicas responded (with data digests).</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1413,11 +1329,9 @@ consistency level and how many replicas actually did acknowledge the
 write before the coordinator timed out the request.</p>
 <p><cite>retry_num</cite> counts how many times the operation has been retried, so
 the first time this method is called, <cite>retry_num</cite> will be 0.</p>
-<p>By default, failed write operations will be retried at most once, and
-will only be retried if the <cite>write_type</cite> was
-<a class="reference internal" href="#cassandra.policies.WriteType.BATCH_LOG" title="cassandra.policies.WriteType.BATCH_LOG"><code class="xref py py-attr docutils literal notranslate"><span class="pre">BATCH_LOG</span></code></a> and <cite>query</cite> is marked
-<a class="reference internal" href="query.html#cassandra.query.Statement.is_idempotent" title="cassandra.query.Statement.is_idempotent"><code class="xref py py-attr docutils literal notranslate"><span class="pre">is_idempotent</span></code></a>. The retry keeps the effective outgoing
-consistency. Other write timeouts are not retried.</p>
+<p>By default, failed write operations will retried at most once, and
+they will only be retried if the <cite>write_type</cite> was
+<a class="reference internal" href="#cassandra.policies.WriteType.BATCH_LOG" title="cassandra.policies.WriteType.BATCH_LOG"><code class="xref py py-attr docutils literal notranslate"><span class="pre">BATCH_LOG</span></code></a>.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1457,20 +1371,8 @@ attempted at.</p>
 <p><cite>error</cite> the instance of the exception.</p>
 <p><cite>retry_num</cite> counts how many times the operation has been retried, so
 the first time this method is called, <cite>retry_num</cite> will be 0.</p>
-<p>By default, server errors and connection failures (including a failed
-push that may have queued request bytes) are retried on the next host
-only when <cite>query</cite> is marked <a class="reference internal" href="query.html#cassandra.query.Statement.is_idempotent" title="cassandra.query.Statement.is_idempotent"><code class="xref py py-attr docutils literal notranslate"><span class="pre">is_idempotent</span></code></a>. Their
-outcome can be unknown. Internal PREPARE requests use <cite>query=None</cite>
-and remain retryable because preparing does not execute the statement.
-Client-side <a class="reference internal" href="../cassandra.html#cassandra.OperationTimedOut" title="cassandra.OperationTimedOut"><code class="xref py py-exc docutils literal notranslate"><span class="pre">OperationTimedOut</span></code></a> deadlines are terminal.</p>
-<p>Bootstrapping responses retain their next-host retry behavior because the
-node rejects application queries before execution. Overloaded responses
-require an idempotent statement: the error alone does not establish
-nonexecution on all server versions, notably for counters and LWTs.
-Custom policies can explicitly select different retry behavior,
-including for unmarked statements. Subclasses delegating to this method
-inherit its idempotency requirement. A retry keeps the effective
-outgoing consistency level.</p>
+<p>By default, it triggers a retry on the next host in the query plan
+with the same consistency level.</p>
 </dd></dl>
 
 </dd></dl>
@@ -1489,11 +1391,9 @@ there are cases (documented below) where a read at <a class="reference internal"
 policy unless you have understood the cases where this can happen and
 are ok with that. It is also recommended to subclass this class so
 that queries that required a consistency level downgrade can be
-recorded (so that repairs can be made later, etc.).</p>
-<p>This policy inherits request-error handling from <a class="reference internal" href="#cassandra.policies.RetryPolicy" title="cassandra.policies.RetryPolicy"><code class="xref py py-class docutils literal notranslate"><span class="pre">RetryPolicy</span></code></a>,
-including its idempotency checks. Its timeout handlers retain their legacy
-behavior: batch-log timeouts can retry unmarked statements, and retries can
-use the consistency reported by the server. It also handles these cases:</p>
+recorded (so that repairs can be made later, etc).</p>
+<p>This policy implements the same retries as <a class="reference internal" href="#cassandra.policies.RetryPolicy" title="cassandra.policies.RetryPolicy"><code class="xref py py-class docutils literal notranslate"><span class="pre">RetryPolicy</span></code></a>,
+but on top of that, it also retries in the following cases:</p>
 <ul class="simple">
 <li><p>On a read timeout: if the number of replicas that responded is
 greater than one but lower than is required by the requested
@@ -1542,9 +1442,7 @@ any of those responses contained data (as opposed to just a digest).</p>
 <p><cite>retry_num</cite> counts how many times the operation has been retried, so
 the first time this method is called, <cite>retry_num</cite> will be 0.</p>
 <p>By default, operations will be retried at most once, and only if
-a sufficient number of replicas responded (with data digests). The retry
-keeps the effective outgoing consistency, even if the server reports a
-different consistency in the timeout response.</p>
+a sufficient number of replicas responded (with data digests).</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1563,11 +1461,9 @@ consistency level and how many replicas actually did acknowledge the
 write before the coordinator timed out the request.</p>
 <p><cite>retry_num</cite> counts how many times the operation has been retried, so
 the first time this method is called, <cite>retry_num</cite> will be 0.</p>
-<p>By default, failed write operations will be retried at most once, and
-will only be retried if the <cite>write_type</cite> was
-<a class="reference internal" href="#cassandra.policies.WriteType.BATCH_LOG" title="cassandra.policies.WriteType.BATCH_LOG"><code class="xref py py-attr docutils literal notranslate"><span class="pre">BATCH_LOG</span></code></a> and <cite>query</cite> is marked
-<a class="reference internal" href="query.html#cassandra.query.Statement.is_idempotent" title="cassandra.query.Statement.is_idempotent"><code class="xref py py-attr docutils literal notranslate"><span class="pre">is_idempotent</span></code></a>. The retry keeps the effective outgoing
-consistency. Other write timeouts are not retried.</p>
+<p>By default, failed write operations will retried at most once, and
+they will only be retried if the <cite>write_type</cite> was
+<a class="reference internal" href="#cassandra.policies.WriteType.BATCH_LOG" title="cassandra.policies.WriteType.BATCH_LOG"><code class="xref py py-attr docutils literal notranslate"><span class="pre">BATCH_LOG</span></code></a>.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1798,7 +1694,6 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
 </ul>
 </li>
 <li><a class="reference internal" href="#cassandra.policies.DCAwareRoundRobinPolicy"><code class="docutils literal notranslate"><span class="pre">DCAwareRoundRobinPolicy</span></code></a><ul>
-<li><a class="reference internal" href="#cassandra.policies.DCAwareRoundRobinPolicy.local_dc"><code class="docutils literal notranslate"><span class="pre">DCAwareRoundRobinPolicy.local_dc</span></code></a></li>
 <li><a class="reference internal" href="#cassandra.policies.DCAwareRoundRobinPolicy.populate"><code class="docutils literal notranslate"><span class="pre">DCAwareRoundRobinPolicy.populate()</span></code></a></li>
 <li><a class="reference internal" href="#cassandra.policies.DCAwareRoundRobinPolicy.distance"><code class="docutils literal notranslate"><span class="pre">DCAwareRoundRobinPolicy.distance()</span></code></a></li>
 <li><a class="reference internal" href="#cassandra.policies.DCAwareRoundRobinPolicy.make_query_plan"><code class="docutils literal notranslate"><span class="pre">DCAwareRoundRobinPolicy.make_query_plan()</span></code></a></li>
@@ -2010,6 +1905,38 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             
                 
                     <li>
+                        <a href="../../../3.29.12-scylla/api/cassandra/policies.html">
+                            3.29.12
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.11-scylla/api/cassandra/policies.html">
+                            3.29.11
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.10-scylla/api/cassandra/policies.html">
+                            3.29.10
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.9-scylla/api/cassandra/policies.html">
+                            3.29.9
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
                         <a href="policies.html">
                             3.29.8
                         </a>
@@ -2114,8 +2041,8 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             
                 
                     <li>
-                        <a href="../../../3.25.4-scylla/api/cassandra/policies.html">
-                            3.25.4
+                        <a href="../../../3.24.8-scylla/api/cassandra/policies.html">
+                            3.24.8
                         </a>
                     </li>
                 

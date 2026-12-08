@@ -79,7 +79,7 @@ added support for lightweight transactions, batch operations, and automatic quer
 
 v3, supported in Cassandra 2.1–>3.x+;
 added support for protocol-level client-side timestamps (see `Session.use_client_timestamp`),
-serial consistency levels for `BatchStatement`, and an improved connection pool.
+serial consistency levels for [`BatchStatement`](cassandra/query.md#cassandra.query.BatchStatement), and an improved connection pool.
 
 #### V4 *= 4*
 
@@ -333,8 +333,8 @@ the driver.
 
 #### errors *= None*
 
-A dict of errors keyed by the `Host` against which they occurred.
+A dict of errors keyed by the [`Host`](cassandra/pool.md#cassandra.pool.Host) against which they occurred.
 
 #### last_host *= None*
 
-The last `Host` this operation was attempted against.
+The last [`Host`](cassandra/pool.md#cassandra.pool.Host) this operation was attempted against.

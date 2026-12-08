@@ -381,18 +381,6 @@ and rounding differences in Python 3.4 (PYTHON-340).</p>
 </dd></dl>
 
 <dl class="py function">
-<dt class="sig sig-object py" id="cassandra.util.datetime_from_ms_timestamp">
-<span class="sig-prename descclassname"><span class="pre">cassandra.util.</span></span><span class="sig-name descname"><span class="pre">datetime_from_ms_timestamp</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">timestamp_ms</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.util.datetime_from_ms_timestamp" title="Link to this definition">¶</a></dt>
-<dd><p>Creates a timezone-agnostic datetime from a timestamp in milliseconds,
-using integer arithmetic to preserve precision for large values.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>timestamp_ms</strong> – a unix timestamp, in milliseconds (integer)</p>
-</dd>
-</dl>
-</dd></dl>
-
-<dl class="py function">
 <dt class="sig sig-object py" id="cassandra.util.utc_datetime_from_ms_timestamp">
 <span class="sig-prename descclassname"><span class="pre">cassandra.util.</span></span><span class="sig-name descname"><span class="pre">utc_datetime_from_ms_timestamp</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">timestamp</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.util.utc_datetime_from_ms_timestamp" title="Link to this definition">¶</a></dt>
 <dd><p>Creates a UTC datetime from a timestamp in milliseconds. See
@@ -510,7 +498,7 @@ require its elements to be immutable/hashable.</p>
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.util.</span></span><span class="sig-name descname"><span class="pre">OrderedMap</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.util.OrderedMap" title="Link to this definition">¶</a></dt>
 <dd><p>An ordered map that accepts non-hashable types for keys. It also maintains the
 insertion order of items, behaving as OrderedDict in that regard. These maps
-are constructed and read just as normal mapping types, except that they may
+are constructed and read just as normal mapping types, exept that they may
 contain arbitrary collections and other non-hashable items as keys:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">od</span> <span class="o">=</span> <span class="n">OrderedMap</span><span class="p">([({</span><span class="s1">&#39;one&#39;</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s1">&#39;two&#39;</span><span class="p">:</span> <span class="mi">2</span><span class="p">},</span> <span class="s1">&#39;value&#39;</span><span class="p">),</span>
 <span class="gp">... </span>                 <span class="p">({</span><span class="s1">&#39;three&#39;</span><span class="p">:</span> <span class="mi">3</span><span class="p">,</span> <span class="s1">&#39;four&#39;</span><span class="p">:</span> <span class="mi">4</span><span class="p">},</span> <span class="s1">&#39;value2&#39;</span><span class="p">)])</span>
@@ -607,6 +595,14 @@ to printing days_from_epoch offset.</p>
 <p>ValueError is raised for Dates outside this range.</p>
 </dd></dl>
 
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="cassandra.util.inet_ntop">
+<span class="sig-prename descclassname"><span class="pre">cassandra.util.</span></span><span class="sig-name descname"><span class="pre">inet_ntop</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">af</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">packed_ip</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">string</span> <span class="pre">formatted</span> <span class="pre">IP</span> <span class="pre">address</span></span></span><a class="headerlink" href="#cassandra.util.inet_ntop" title="Link to this definition">¶</a></dt>
+<dd><p>Windows doesn’t have socket.inet_pton and socket.inet_ntop until Python 3.4
+This is an alternative impl using ctypes, based on this win_inet_pton project:
+<a class="reference external" href="https://github.com/hickeroar/win_inet_pton">https://github.com/hickeroar/win_inet_pton</a></p>
 </dd></dl>
 
 <dl class="py class">
@@ -712,21 +708,6 @@ to printing days_from_epoch offset.</p>
 <dt class="sig sig-object py" id="cassandra.util.Duration">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.util.</span></span><span class="sig-name descname"><span class="pre">Duration</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">months</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">days</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nanoseconds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.util.Duration" title="Link to this definition">¶</a></dt>
 <dd><p>Cassandra Duration Type</p>
-<dl class="py attribute">
-<dt class="sig sig-object py" id="cassandra.util.Duration.months">
-<span class="sig-name descname"><span class="pre">months</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0</span></span><a class="headerlink" href="#cassandra.util.Duration.months" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
-
-<dl class="py attribute">
-<dt class="sig sig-object py" id="cassandra.util.Duration.days">
-<span class="sig-name descname"><span class="pre">days</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0</span></span><a class="headerlink" href="#cassandra.util.Duration.days" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
-
-<dl class="py attribute">
-<dt class="sig sig-object py" id="cassandra.util.Duration.nanoseconds">
-<span class="sig-name descname"><span class="pre">nanoseconds</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0</span></span><a class="headerlink" href="#cassandra.util.Duration.nanoseconds" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
-
 </dd></dl>
 
 <dl class="py class">
@@ -884,27 +865,9 @@ exclusive with <cite>lower_bound</cite> and <cite>lower_bound</cite>.</p></li>
 <dl class="py class">
 <dt class="sig sig-object py" id="cassandra.util.Version">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.util.</span></span><span class="sig-name descname"><span class="pre">Version</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">version</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.util.Version" title="Link to this definition">¶</a></dt>
-<dd><p>Representation of a Cassandra or Scylla server version.</p>
-<p>Versions normally contain two or three numeric release components, an
-optional fourth build component (numeric or alphanumeric), an optional
-prerelease introduced by <code class="docutils literal notranslate"><span class="pre">-</span></code>, <code class="docutils literal notranslate"><span class="pre">~</span></code> or, for <code class="docutils literal notranslate"><span class="pre">alpha</span></code>, <code class="docutils literal notranslate"><span class="pre">beta</span></code>, <code class="docutils literal notranslate"><span class="pre">rc</span></code>
-and <code class="docutils literal notranslate"><span class="pre">dev</span></code> tags following the minor or a later numeric component, <code class="docutils literal notranslate"><span class="pre">.</span></code>
-(e.g. <code class="docutils literal notranslate"><span class="pre">4.0.rc1</span></code>), and optional <code class="docutils literal notranslate"><span class="pre">+</span></code> build metadata. Surrounding
-whitespace and empty trailing suffixes (<code class="docutils literal notranslate"><span class="pre">1.2-</span></code>) are ignored with a
-warning. Other forms are parsed best effort by the driver’s historical
-tolerant parser, which also logs a warning. Suffixes introduced by <code class="docutils literal notranslate"><span class="pre">-</span></code>
-are interpreted vendor-neutrally as prereleases, so a package-shaped
-suffix such as <code class="docutils literal notranslate"><span class="pre">-0.20250101.deadbeef</span></code> remains in <code class="docutils literal notranslate"><span class="pre">prerelease</span></code>.</p>
-<p>The parsed components (<code class="docutils literal notranslate"><span class="pre">major</span></code>, <code class="docutils literal notranslate"><span class="pre">minor</span></code>, <code class="docutils literal notranslate"><span class="pre">patch</span></code>, <code class="docutils literal notranslate"><span class="pre">build</span></code> and
-<code class="docutils literal notranslate"><span class="pre">prerelease</span></code>) are read-only properties.</p>
-<p>Comparison ignores <code class="docutils literal notranslate"><span class="pre">+</span></code> build metadata and the separator that introduces
-the prerelease, treats missing release components as <code class="docutils literal notranslate"><span class="pre">0</span></code>, sorts a
-prerelease before its release, sorts string builds after numeric ones,
-and uses driver-specific natural ordering for prerelease tags. Digit runs
-compare numerically, non-digit runs (including punctuation) compare
-case-sensitively and lexicographically, and the original tag breaks tied
-natural keys. Thus <code class="docutils literal notranslate"><span class="pre">rc9</span> <span class="pre">&lt;</span> <span class="pre">rc10</span></code>, <code class="docutils literal notranslate"><span class="pre">rc1</span> <span class="pre">&lt;</span> <span class="pre">rc-1</span> <span class="pre">&lt;</span> <span class="pre">rc.1</span></code>, and
-<code class="docutils literal notranslate"><span class="pre">rc01</span> <span class="pre">&lt;</span> <span class="pre">rc1</span></code>.</p>
+<dd><p>Internal minimalist class to compare versions.
+A valid version is: &lt;int&gt;.&lt;int&gt;.&lt;int&gt;.&lt;int or str&gt;.</p>
+<p>TODO: when python2 support is removed, use packaging.version.</p>
 </dd></dl>
 
 </section>
@@ -1036,7 +999,6 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             <ul>
 <li><a class="reference internal" href="#"><code class="docutils literal notranslate"><span class="pre">cassandra.util</span></code> - Utilities</a><ul>
 <li><a class="reference internal" href="#cassandra.util.datetime_from_timestamp"><code class="docutils literal notranslate"><span class="pre">datetime_from_timestamp()</span></code></a></li>
-<li><a class="reference internal" href="#cassandra.util.datetime_from_ms_timestamp"><code class="docutils literal notranslate"><span class="pre">datetime_from_ms_timestamp()</span></code></a></li>
 <li><a class="reference internal" href="#cassandra.util.utc_datetime_from_ms_timestamp"><code class="docutils literal notranslate"><span class="pre">utc_datetime_from_ms_timestamp()</span></code></a></li>
 <li><a class="reference internal" href="#cassandra.util.ms_timestamp_from_datetime"><code class="docutils literal notranslate"><span class="pre">ms_timestamp_from_datetime()</span></code></a></li>
 <li><a class="reference internal" href="#cassandra.util.unix_time_from_uuid1"><code class="docutils literal notranslate"><span class="pre">unix_time_from_uuid1()</span></code></a></li>
@@ -1063,6 +1025,7 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
 <li><a class="reference internal" href="#cassandra.util.Date.date"><code class="docutils literal notranslate"><span class="pre">Date.date()</span></code></a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#cassandra.util.inet_ntop"><code class="docutils literal notranslate"><span class="pre">inet_ntop()</span></code></a></li>
 <li><a class="reference internal" href="#cassandra.util.Point"><code class="docutils literal notranslate"><span class="pre">Point</span></code></a><ul>
 <li><a class="reference internal" href="#cassandra.util.Point.x"><code class="docutils literal notranslate"><span class="pre">Point.x</span></code></a></li>
 <li><a class="reference internal" href="#cassandra.util.Point.y"><code class="docutils literal notranslate"><span class="pre">Point.y</span></code></a></li>
@@ -1087,12 +1050,7 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
 <li><a class="reference internal" href="#cassandra.util.Distance.from_wkt"><code class="docutils literal notranslate"><span class="pre">Distance.from_wkt()</span></code></a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#cassandra.util.Duration"><code class="docutils literal notranslate"><span class="pre">Duration</span></code></a><ul>
-<li><a class="reference internal" href="#cassandra.util.Duration.months"><code class="docutils literal notranslate"><span class="pre">Duration.months</span></code></a></li>
-<li><a class="reference internal" href="#cassandra.util.Duration.days"><code class="docutils literal notranslate"><span class="pre">Duration.days</span></code></a></li>
-<li><a class="reference internal" href="#cassandra.util.Duration.nanoseconds"><code class="docutils literal notranslate"><span class="pre">Duration.nanoseconds</span></code></a></li>
-</ul>
-</li>
+<li><a class="reference internal" href="#cassandra.util.Duration"><code class="docutils literal notranslate"><span class="pre">Duration</span></code></a></li>
 <li><a class="reference internal" href="#cassandra.util.DateRangePrecision"><code class="docutils literal notranslate"><span class="pre">DateRangePrecision</span></code></a><ul>
 <li><a class="reference internal" href="#cassandra.util.DateRangePrecision.YEAR"><code class="docutils literal notranslate"><span class="pre">DateRangePrecision.YEAR</span></code></a></li>
 <li><a class="reference internal" href="#cassandra.util.DateRangePrecision.MONTH"><code class="docutils literal notranslate"><span class="pre">DateRangePrecision.MONTH</span></code></a></li>
@@ -1180,6 +1138,38 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
                     <li>
                         <a href="../../../stable/api/cassandra/util.html">
                             3.29.13
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.12-scylla/api/cassandra/util.html">
+                            3.29.12
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.11-scylla/api/cassandra/util.html">
+                            3.29.11
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.10-scylla/api/cassandra/util.html">
+                            3.29.10
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.9-scylla/api/cassandra/util.html">
+                            3.29.9
                         </a>
                     </li>
                 
@@ -1290,8 +1280,8 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             
                 
                     <li>
-                        <a href="../../../3.25.4-scylla/api/cassandra/util.html">
-                            3.25.4
+                        <a href="../../../3.24.8-scylla/api/cassandra/util.html">
+                            3.24.8
                         </a>
                     </li>
                 

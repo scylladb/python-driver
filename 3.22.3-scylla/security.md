@@ -71,8 +71,8 @@ If you create your SSLContext using [ssl.create_default_context](https://docs.py
 be aware that SSLContext.check_hostname is set to True by default, so the hostname validation will be done
 by Python and not the driver. For this reason, we need to set the server_hostname at best effort, which is the
 resolved ip address. If this validation needs to be done against the FQDN, consider enabling it using the ssl_options
-as described in the following examples or implement your own `EndPoint` and
-`EndPointFactory`.
+as described in the following examples or implement your own [`EndPoint`](api/cassandra/connection.md#cassandra.connection.EndPoint) and
+[`EndPointFactory`](api/cassandra/connection.md#cassandra.connection.EndPointFactory).
 
 The following examples assume you have generated your Cassandra certificate and
 keystore files with these intructions:

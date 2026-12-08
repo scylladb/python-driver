@@ -393,7 +393,7 @@ result decoding implementations.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="cassandra.protocol._ProtocolHandler.encode_message">
-<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">encode_message</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">msg</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stream_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">protocol_version</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">compressor</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">allow_beta_protocol_version</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">protocol_features</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.protocol._ProtocolHandler.encode_message" title="Link to this definition">¶</a></dt>
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">encode_message</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">msg</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stream_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">protocol_version</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">compressor</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">allow_beta_protocol_version</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.protocol._ProtocolHandler.encode_message" title="Link to this definition">¶</a></dt>
 <dd><p>Encodes a message using the specified frame parameters, and compressor</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -402,11 +402,6 @@ result decoding implementations.</p>
 <li><p><strong>stream_id</strong> – protocol stream id for the frame header</p></li>
 <li><p><strong>protocol_version</strong> – version for the frame header, and used encoding contents</p></li>
 <li><p><strong>compressor</strong> – optional compression function to be used on the body</p></li>
-<li><p><strong>protocol_features</strong> – <code class="xref py py-class docutils literal notranslate"><span class="pre">ProtocolFeatures</span></code> negotiated on the connection
-this message is sent over, forwarded to <code class="docutils literal notranslate"><span class="pre">send_body</span></code>. Messages carry
-connection-independent request data; <code class="docutils literal notranslate"><span class="pre">send_body</span></code> decides the wire format from
-<code class="docutils literal notranslate"><span class="pre">(protocol_version,</span> <span class="pre">protocol_features)</span></code>, so fields belonging to a negotiated
-protocol extension are emitted exactly on the connections that negotiated it.</p></li>
 </ul>
 </dd>
 </dl>
@@ -414,7 +409,7 @@ protocol extension are emitted exactly on the connections that negotiated it.</p
 
 <dl class="py method">
 <dt class="sig sig-object py" id="cassandra.protocol._ProtocolHandler.decode_message">
-<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">decode_message</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">protocol_version</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">protocol_features</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">user_type_map</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stream_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">flags</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">opcode</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">body</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">decompressor</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">result_metadata</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.protocol._ProtocolHandler.decode_message" title="Link to this definition">¶</a></dt>
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">decode_message</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">protocol_version</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">user_type_map</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stream_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">flags</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">opcode</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">body</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">decompressor</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">result_metadata</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.protocol._ProtocolHandler.decode_message" title="Link to this definition">¶</a></dt>
 <dd><p>Decodes a native protocol message body</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -666,6 +661,38 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             
                 
                     <li>
+                        <a href="../../../3.29.12-scylla/api/cassandra/protocol.html">
+                            3.29.12
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.11-scylla/api/cassandra/protocol.html">
+                            3.29.11
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.10-scylla/api/cassandra/protocol.html">
+                            3.29.10
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../3.29.9-scylla/api/cassandra/protocol.html">
+                            3.29.9
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
                         <a href="../../../3.29.8-scylla/api/cassandra/protocol.html">
                             3.29.8
                         </a>
@@ -770,8 +797,8 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             
                 
                     <li>
-                        <a href="../../../3.25.4-scylla/api/cassandra/protocol.html">
-                            3.25.4
+                        <a href="../../../3.24.8-scylla/api/cassandra/protocol.html">
+                            3.24.8
                         </a>
                     </li>
                 

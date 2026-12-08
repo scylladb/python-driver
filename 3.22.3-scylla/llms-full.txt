@@ -128,21 +128,60 @@ Apache®, Apache Cassandra®, Cassandra®, the Apache feather logo and the Apach
   * [`SaslAuthProvider`](cassandra/auth.md#cassandra.auth.SaslAuthProvider)
   * [`SaslAuthenticator`](cassandra/auth.md#cassandra.auth.SaslAuthenticator)
 * [`cassandra.graph` - Graph Statements, Options, and Row Factories](cassandra/graph.md)
+  * [`single_object_row_factory()`](cassandra/graph.md#cassandra.graph.single_object_row_factory)
+  * [`graph_result_row_factory()`](cassandra/graph.md#cassandra.graph.graph_result_row_factory)
+  * [`graph_object_row_factory()`](cassandra/graph.md#cassandra.graph.graph_object_row_factory)
+  * [`graph_graphson2_row_factory()`](cassandra/graph.md#cassandra.graph.graph_graphson2_row_factory)
+  * [`graph_graphson3_row_factory()`](cassandra/graph.md#cassandra.graph.graph_graphson3_row_factory)
   * [`to_int()`](cassandra/graph.md#cassandra.graph.to_int)
   * [`to_bigint()`](cassandra/graph.md#cassandra.graph.to_bigint)
   * [`to_smallint()`](cassandra/graph.md#cassandra.graph.to_smallint)
   * [`to_float()`](cassandra/graph.md#cassandra.graph.to_float)
   * [`to_double()`](cassandra/graph.md#cassandra.graph.to_double)
+  * [`GraphProtocol`](cassandra/graph.md#cassandra.graph.GraphProtocol)
+  * [`GraphOptions`](cassandra/graph.md#cassandra.graph.GraphOptions)
+  * [`SimpleGraphStatement`](cassandra/graph.md#cassandra.graph.SimpleGraphStatement)
+  * [`Result`](cassandra/graph.md#cassandra.graph.Result)
+  * [`Vertex`](cassandra/graph.md#cassandra.graph.Vertex)
+  * [`VertexProperty`](cassandra/graph.md#cassandra.graph.VertexProperty)
+  * [`Edge`](cassandra/graph.md#cassandra.graph.Edge)
+  * [`Path`](cassandra/graph.md#cassandra.graph.Path)
+  * [`GraphSON1Serializer`](cassandra/graph.md#cassandra.graph.GraphSON1Serializer)
+  * [`GraphSON1Deserializer`](cassandra/graph.md#cassandra.graph.GraphSON1Deserializer)
+  * [`GraphSON2Reader`](cassandra/graph.md#cassandra.graph.GraphSON2Reader)
+  * [`GraphSON3Reader`](cassandra/graph.md#cassandra.graph.GraphSON3Reader)
 * [`cassandra.metadata` - Schema and Ring Topology](cassandra/metadata.md)
+  * [`cql_keywords`](cassandra/metadata.md#cassandra.metadata.cql_keywords)
+  * [`cql_keywords_unreserved`](cassandra/metadata.md#cassandra.metadata.cql_keywords_unreserved)
+  * [`cql_keywords_reserved`](cassandra/metadata.md#cassandra.metadata.cql_keywords_reserved)
+  * [`Metadata`](cassandra/metadata.md#cassandra.metadata.Metadata)
   * [Schemas](cassandra/metadata.md#schemas)
   * [Tokens and Ring Topology](cassandra/metadata.md#tokens-and-ring-topology)
 * [`cassandra.metrics` - Performance Metrics](cassandra/metrics.md)
 * [`cassandra.query` - Prepared Statements, Batch Statements, Tracing, and Row Factories](cassandra/query.md)
+  * [`tuple_factory()`](cassandra/query.md#cassandra.query.tuple_factory)
+  * [`named_tuple_factory()`](cassandra/query.md#cassandra.query.named_tuple_factory)
+  * [`dict_factory()`](cassandra/query.md#cassandra.query.dict_factory)
+  * [`ordered_dict_factory()`](cassandra/query.md#cassandra.query.ordered_dict_factory)
+  * [`SimpleStatement`](cassandra/query.md#cassandra.query.SimpleStatement)
+  * [`PreparedStatement`](cassandra/query.md#cassandra.query.PreparedStatement)
+  * [`BoundStatement`](cassandra/query.md#cassandra.query.BoundStatement)
+  * [`Statement`](cassandra/query.md#cassandra.query.Statement)
+  * [`UNSET_VALUE`](cassandra/query.md#cassandra.query.UNSET_VALUE)
+  * [`BatchStatement`](cassandra/query.md#cassandra.query.BatchStatement)
+  * [`BatchType`](cassandra/query.md#cassandra.query.BatchType)
+  * [`ValueSequence`](cassandra/query.md#cassandra.query.ValueSequence)
+  * [`QueryTrace`](cassandra/query.md#cassandra.query.QueryTrace)
+  * [`TraceEvent`](cassandra/query.md#cassandra.query.TraceEvent)
+  * [`TraceUnavailable`](cassandra/query.md#cassandra.query.TraceUnavailable)
 * [`cassandra.pool` - Hosts and Connection Pools](cassandra/pool.md)
+  * [`Host`](cassandra/pool.md#cassandra.pool.Host)
+  * [`NoConnectionsAvailable`](cassandra/pool.md#cassandra.pool.NoConnectionsAvailable)
 * [`cassandra.protocol` - Protocol Features](cassandra/protocol.md)
   * [Custom Payloads](cassandra/protocol.md#custom-payloads)
   * [Faster Deserialization](cassandra/protocol.md#faster-deserialization)
 * [`cassandra.encoder` - Encoders for non-prepared Statements](cassandra/encoder.md)
+  * [`Encoder`](cassandra/encoder.md#cassandra.encoder.Encoder)
 * [`cassandra.decoder` - Data Return Formats](cassandra/decoder.md)
   * [`tuple_factory()`](cassandra/decoder.md#cassandra.decoder.tuple_factory)
   * [`named_tuple_factory()`](cassandra/decoder.md#cassandra.decoder.named_tuple_factory)
@@ -150,7 +189,43 @@ Apache®, Apache Cassandra®, Cassandra®, the Apache feather logo and the Apach
   * [`ordered_dict_factory()`](cassandra/decoder.md#cassandra.decoder.ordered_dict_factory)
 * [`cassandra.concurrent` - Utilities for Concurrent Statement Execution](cassandra/concurrent.md)
 * [`cassandra.connection` - Low Level Connection Info](cassandra/connection.md)
+  * [`ConnectionException`](cassandra/connection.md#cassandra.connection.ConnectionException)
+  * [`ConnectionShutdown`](cassandra/connection.md#cassandra.connection.ConnectionShutdown)
+  * [`ConnectionBusy`](cassandra/connection.md#cassandra.connection.ConnectionBusy)
+  * [`ProtocolError`](cassandra/connection.md#cassandra.connection.ProtocolError)
+  * [`EndPoint`](cassandra/connection.md#cassandra.connection.EndPoint)
+  * [`EndPointFactory`](cassandra/connection.md#cassandra.connection.EndPointFactory)
+  * [`SniEndPoint`](cassandra/connection.md#cassandra.connection.SniEndPoint)
+  * [`SniEndPointFactory`](cassandra/connection.md#cassandra.connection.SniEndPointFactory)
+  * [`UnixSocketEndPoint`](cassandra/connection.md#cassandra.connection.UnixSocketEndPoint)
 * [`cassandra.util` - Utilities](cassandra/util.md)
+  * [`datetime_from_timestamp()`](cassandra/util.md#cassandra.util.datetime_from_timestamp)
+  * [`utc_datetime_from_ms_timestamp()`](cassandra/util.md#cassandra.util.utc_datetime_from_ms_timestamp)
+  * [`ms_timestamp_from_datetime()`](cassandra/util.md#cassandra.util.ms_timestamp_from_datetime)
+  * [`unix_time_from_uuid1()`](cassandra/util.md#cassandra.util.unix_time_from_uuid1)
+  * [`datetime_from_uuid1()`](cassandra/util.md#cassandra.util.datetime_from_uuid1)
+  * [`min_uuid_from_time()`](cassandra/util.md#cassandra.util.min_uuid_from_time)
+  * [`max_uuid_from_time()`](cassandra/util.md#cassandra.util.max_uuid_from_time)
+  * [`uuid_from_time()`](cassandra/util.md#cassandra.util.uuid_from_time)
+  * [`LOWEST_TIME_UUID`](cassandra/util.md#cassandra.util.LOWEST_TIME_UUID)
+  * [`HIGHEST_TIME_UUID`](cassandra/util.md#cassandra.util.HIGHEST_TIME_UUID)
+  * [`SortedSet`](cassandra/util.md#cassandra.util.SortedSet)
+  * [`sortedset`](cassandra/util.md#cassandra.util.sortedset)
+  * [`OrderedMap`](cassandra/util.md#cassandra.util.OrderedMap)
+  * [`OrderedMapSerializedKey`](cassandra/util.md#cassandra.util.OrderedMapSerializedKey)
+  * [`Time`](cassandra/util.md#cassandra.util.Time)
+  * [`Date`](cassandra/util.md#cassandra.util.Date)
+  * [`inet_ntop()`](cassandra/util.md#cassandra.util.inet_ntop)
+  * [`Point`](cassandra/util.md#cassandra.util.Point)
+  * [`LineString`](cassandra/util.md#cassandra.util.LineString)
+  * [`Polygon`](cassandra/util.md#cassandra.util.Polygon)
+  * [`Distance`](cassandra/util.md#cassandra.util.Distance)
+  * [`Duration`](cassandra/util.md#cassandra.util.Duration)
+  * [`DateRangePrecision`](cassandra/util.md#cassandra.util.DateRangePrecision)
+  * [`DateRangeBound`](cassandra/util.md#cassandra.util.DateRangeBound)
+  * [`OPEN_BOUND`](cassandra/util.md#cassandra.util.OPEN_BOUND)
+  * [`DateRange`](cassandra/util.md#cassandra.util.DateRange)
+  * [`Version`](cassandra/util.md#cassandra.util.Version)
 * [`cassandra.timestamps` - Timestamp Generation](cassandra/timestamps.md)
   * [`MonotonicTimestampGenerator`](cassandra/timestamps.md#cassandra.timestamps.MonotonicTimestampGenerator)
 * [`cassandra.io.asyncioreactor` - `asyncio` Event Loop](cassandra/io/asyncioreactor.md)
@@ -188,6 +263,29 @@ Apache®, Apache Cassandra®, Cassandra®, the Apache feather logo and the Apach
 
 <a id="module-cassandra.datastax.graph"></a>
 
+### cassandra.datastax.graph.single_object_row_factory(column_names, rows)
+
+returns the JSON string value of graph results
+
+### cassandra.datastax.graph.graph_result_row_factory(column_names, rows)
+
+Returns a [`Result`](#cassandra.datastax.graph.Result) object that can load graph results and produce specific types.
+The Result JSON is deserialized and unpacked from the top-level ‘result’ dict.
+
+### cassandra.datastax.graph.graph_object_row_factory(column_names, rows)
+
+Like [`graph_result_row_factory()`](#cassandra.datastax.graph.graph_result_row_factory), except known element types ([`Vertex`](#cassandra.datastax.graph.Vertex), [`Edge`](#cassandra.datastax.graph.Edge)) are
+converted to their simplified objects. Some low-level metadata is shed in this conversion. Unknown result types are
+still returned as [`Result`](#cassandra.datastax.graph.Result).
+
+### cassandra.datastax.graph.graph_graphson2_row_factory(cluster)
+
+Row factory to deserialize GraphSON2 results.
+
+### cassandra.datastax.graph.graph_graphson3_row_factory(cluster)
+
+Row factory to deserialize GraphSON3 results.
+
 ### cassandra.datastax.graph.to_int(value)
 
 Wraps a value to be explicitly serialized as a graphson Int.
@@ -207,6 +305,203 @@ Wraps a value to be explicitly serialized as a graphson Float.
 ### cassandra.datastax.graph.to_double(value)
 
 Wraps a value to be explicitly serialized as a graphson Double.
+
+### *class* cassandra.datastax.graph.GraphProtocol
+
+#### GRAPHSON_1_0 *= b'graphson-1.0'*
+
+GraphSON1
+
+#### GRAPHSON_2_0 *= b'graphson-2.0'*
+
+GraphSON2
+
+#### GRAPHSON_3_0 *= b'graphson-3.0'*
+
+GraphSON3
+
+### *class* cassandra.datastax.graph.GraphOptions(\*\*kwargs)
+
+Options for DSE Graph Query handler.
+
+#### graph_name
+
+name of the targeted graph.
+
+#### graph_source
+
+choose the graph traversal source, configured on the server side.
+
+#### graph_language
+
+the language used in the queries (default “gremlin-groovy”)
+
+#### graph_read_consistency_level
+
+read [cassandra.ConsistencyLevel](http://docs.datastax.com/en/developer/python-driver/latest/api/cassandra/#cassandra.ConsistencyLevel) for graph queries (if distinct from session default).
+Setting this overrides the native [Statement.consistency_level](http://docs.datastax.com/en/developer/python-driver/latest/api/cassandra/query/#cassandra.query.Statement.consistency_level) for read operations from Cassandra persistence
+
+#### graph_write_consistency_level
+
+write [cassandra.ConsistencyLevel](http://docs.datastax.com/en/developer/python-driver/latest/api/cassandra/#cassandra.ConsistencyLevel) for graph queries (if distinct from session default).
+Setting this overrides the native [Statement.consistency_level](http://docs.datastax.com/en/developer/python-driver/latest/api/cassandra/query/#cassandra.query.Statement.consistency_level) for write operations to Cassandra persistence.
+
+#### is_default_source
+
+#### is_analytics_source
+
+True if `graph_source` is set to the server-defined analytics traversal source (‘a’)
+
+#### is_graph_source
+
+True if `graph_source` is set to the server-defined graph traversal source (‘g’)
+
+#### set_source_default()
+
+Sets `graph_source` to the server-defined default traversal source (‘default’)
+
+#### set_source_analytics()
+
+Sets `graph_source` to the server-defined analytic traversal source (‘a’)
+
+#### set_source_graph()
+
+Sets `graph_source` to the server-defined graph traversal source (‘g’)
+
+### *class* cassandra.datastax.graph.SimpleGraphStatement(query_string, retry_policy=None, consistency_level=None, routing_key=None, serial_consistency_level=None, fetch_size=<object object>, keyspace=None, custom_payload=None, is_idempotent=False)
+
+Simple graph statement for `Session.execute_graph()`.
+Takes the same parameters as [`SimpleStatement`](../../query.md#cassandra.query.SimpleStatement).
+
+query_string should be a literal CQL statement with the exception
+of parameter placeholders that will be filled through the
+parameters argument of `Session.execute()`.
+
+See `Statement` attributes for a description of the other parameters.
+
+### *class* cassandra.datastax.graph.Result(value)
+
+Represents deserialized graph results.
+Property and item getters are provided for convenience.
+
+#### value *= None*
+
+Deserialized value from the result
+
+#### as_vertex()
+
+Return a [`Vertex`](#cassandra.datastax.graph.Vertex) parsed from this result
+
+Raises TypeError if parsing fails (i.e. the result structure is not valid).
+
+#### as_edge()
+
+Return a [`Edge`](#cassandra.datastax.graph.Edge) parsed from this result
+
+Raises TypeError if parsing fails (i.e. the result structure is not valid).
+
+#### as_path()
+
+Return a [`Path`](#cassandra.datastax.graph.Path) parsed from this result
+
+Raises TypeError if parsing fails (i.e. the result structure is not valid).
+
+### *class* cassandra.datastax.graph.Vertex(id, label, type, properties)
+
+Represents a Vertex element from a graph query.
+
+Vertex `properties` are extracted into a `dict` of property names to list of [`VertexProperty`](#cassandra.datastax.graph.VertexProperty) (list
+because they are always encoded that way, and sometimes have multiple cardinality; VertexProperty because sometimes
+the properties themselves have property maps).
+
+### *class* cassandra.datastax.graph.VertexProperty(label, value, properties=None)
+
+Vertex properties have a top-level value and an optional `dict` of properties.
+
+#### label *= None*
+
+label of the property
+
+#### value *= None*
+
+Value of the property
+
+#### properties *= None*
+
+dict of properties attached to the property
+
+### *class* cassandra.datastax.graph.Edge(id, label, type, properties, inV, inVLabel, outV, outVLabel)
+
+Represents an Edge element from a graph query.
+
+Attributes match initializer parameters.
+
+### *class* cassandra.datastax.graph.Path(labels, objects)
+
+Represents a graph path.
+
+Labels list is taken verbatim from the results.
+
+Objects are either [`Result`](#cassandra.datastax.graph.Result) or [`Vertex`](#cassandra.datastax.graph.Vertex)/[`Edge`](#cassandra.datastax.graph.Edge) for recognized types
+
+#### labels *= None*
+
+List of labels in the path
+
+#### objects *= None*
+
+List of objects in the path
+
+### *class* cassandra.datastax.graph.GraphSON1Serializer
+
+Serialize python objects to graphson types.
+
+### *class* cassandra.datastax.graph.GraphSON1Deserializer
+
+Deserialize graphson1 types to python objects.
+
+#### *classmethod* deserialize_date(value)
+
+#### *classmethod* deserialize_timestamp(value)
+
+#### *classmethod* deserialize_time(value)
+
+#### *classmethod* deserialize_duration(value)
+
+#### *classmethod* deserialize_int(value)
+
+#### *classmethod* deserialize_bigint(value)
+
+#### *classmethod* deserialize_double(value)
+
+#### *classmethod* deserialize_float(value)
+
+#### *classmethod* deserialize_uuid(value)
+
+#### *classmethod* deserialize_blob(value)
+
+#### *classmethod* deserialize_decimal(value)
+
+#### *classmethod* deserialize_point(value)
+
+#### *classmethod* deserialize_linestring(value)
+
+#### *classmethod* deserialize_polygon(value)
+
+### *class* cassandra.datastax.graph.GraphSON2Reader(context, extra_deserializer_map=None)
+
+GraphSON2 Reader that parse json and deserialize to python objects.
+
+* **Parameters:**
+  **extra_deserializer_map** – map from GraphSON type tag to deserializer instance implementing deserialize
+
+#### read(json_data)
+
+Read and deserialize `json_data`.
+
+#### deserialize(obj)
+
+Deserialize GraphSON type-tagged dict values into objects mapped in self.deserializers
 
 
 # index.md
@@ -2164,7 +2459,7 @@ added support for lightweight transactions, batch operations, and automatic quer
 
 v3, supported in Cassandra 2.1–>3.x+;
 added support for protocol-level client-side timestamps (see `Session.use_client_timestamp`),
-serial consistency levels for `BatchStatement`, and an improved connection pool.
+serial consistency levels for [`BatchStatement`](cassandra/query.md#cassandra.query.BatchStatement), and an improved connection pool.
 
 #### V4 *= 4*
 
@@ -2418,11 +2713,11 @@ the driver.
 
 #### errors *= None*
 
-A dict of errors keyed by the `Host` against which they occurred.
+A dict of errors keyed by the [`Host`](cassandra/pool.md#cassandra.pool.Host) against which they occurred.
 
 #### last_host *= None*
 
-The last `Host` this operation was attempted against.
+The last [`Host`](cassandra/pool.md#cassandra.pool.Host) this operation was attempted against.
 
 
 # cluster.md
@@ -2443,9 +2738,224 @@ Just as in CQL, the order you define your columns in is important, and is the sa
 
 Each column on your model definitions needs to be an instance of a Column class.
 
+### *class* cassandra.cqlengine.columns.Column(\*\*kwargs)
+
+#### primary_key *= False*
+
+bool flag, indicates this column is a primary key. The first primary key defined
+on a model is the partition key (unless partition keys are set), all others are cluster keys
+
+#### partition_key *= False*
+
+indicates that this column should be the partition key, defining
+more than one partition key column creates a compound partition key
+
+#### index *= False*
+
+bool flag, indicates an index should be created for this column
+
+#### custom_index *= False*
+
+bool flag, indicates an index is managed outside of cqlengine. This is
+useful if you want to do filter queries on fields that have custom
+indexes.
+
+#### db_field *= None*
+
+the fieldname this field will map to in the database
+
+#### default *= None*
+
+the default value, can be a value or a callable (no args)
+
+#### required *= False*
+
+boolean, is the field required? Model validation will raise and
+exception if required is set to True and there is a None value assigned
+
+#### clustering_order *= None*
+
+only applicable on clustering keys (primary keys that are not partition keys)
+determines the order that the clustering keys are sorted on disk
+
+#### discriminator_column *= False*
+
+boolean, if set to True, this column will be used for discriminating records
+of inherited models.
+
+Should only be set on a column of an abstract model being used for inheritance.
+
+There may only be one discriminator column per model. See `__discriminator_value__`
+for how to specify the value of this column on specialized models.
+
+#### static *= False*
+
+boolean, if set to True, this is a static column, with a single value per partition
+
 ## Column Types
 
-Columns of all types are initialized by passing `Column` attributes to the constructor by keyword.
+Columns of all types are initialized by passing [`Column`](#cassandra.cqlengine.columns.Column) attributes to the constructor by keyword.
+
+### *class* cassandra.cqlengine.columns.Ascii(\*\*kwargs)
+
+Stores a US-ASCII character string
+
+* **Parameters:**
+  * **min_length** (*int*) – Sets the minimum length of this string, for validation purposes.
+    Defaults to 1 if this is a `required` column. Otherwise, None.
+  * **max_length** (*int*) – Sets the maximum length of this string, for validation purposes.
+
+### *class* cassandra.cqlengine.columns.BigInt(\*\*kwargs)
+
+Stores a 64-bit signed integer value
+
+### *class* cassandra.cqlengine.columns.Blob(\*\*kwargs)
+
+Stores a raw binary value
+
+### cassandra.cqlengine.columns.Bytes
+
+alias of [`Blob`](#cassandra.cqlengine.columns.Blob)
+
+### *class* cassandra.cqlengine.columns.Boolean(\*\*kwargs)
+
+Stores a boolean True or False value
+
+### *class* cassandra.cqlengine.columns.Counter(index=False, db_field=None, required=False)
+
+Stores a counter that can be incremented and decremented
+
+### *class* cassandra.cqlengine.columns.Date(\*\*kwargs)
+
+Stores a simple date, with no time-of-day
+
+#### Versionchanged
+Changed in version 2.6.0: removed overload of Date and DateTime. DateTime is a drop-in replacement for legacy models
+
+requires C\* 2.2+ and protocol v4+
+
+### *class* cassandra.cqlengine.columns.DateTime(\*\*kwargs)
+
+Stores a datetime value
+
+#### truncate_microseconds *= False*
+
+Set this `True` to have model instances truncate the date, quantizing it in the same way it will be in the database.
+This allows equality comparison between assigned values and values read back from the database:
+
+```default
+DateTime.truncate_microseconds = True
+assert Model.create(id=0, d=datetime.utcnow()) == Model.objects(id=0).first()
+```
+
+Defaults to `False` to preserve legacy behavior. May change in the future.
+
+### *class* cassandra.cqlengine.columns.Decimal(\*\*kwargs)
+
+Stores a variable precision decimal value
+
+### *class* cassandra.cqlengine.columns.Double(\*\*kwargs)
+
+Stores a double-precision floating-point value
+
+### *class* cassandra.cqlengine.columns.Float(primary_key=False, partition_key=False, index=False, db_field=None, default=None, required=False, clustering_order=None, discriminator_column=False, static=False, custom_index=False)
+
+Stores a single-precision floating-point value
+
+### *class* cassandra.cqlengine.columns.Integer(\*\*kwargs)
+
+Stores a 32-bit signed integer value
+
+### *class* cassandra.cqlengine.columns.List(value_type, default=<class 'list'>, \*\*kwargs)
+
+Stores a list of ordered values
+
+[http://www.datastax.com/documentation/cql/3.1/cql/cql_using/use_list_t.html](http://www.datastax.com/documentation/cql/3.1/cql/cql_using/use_list_t.html)
+
+* **Parameters:**
+  **value_type** – a column class indicating the types of the value
+
+### *class* cassandra.cqlengine.columns.Map(key_type, value_type, default=<class 'dict'>, \*\*kwargs)
+
+Stores a key -> value map (dictionary)
+
+[https://docs.datastax.com/en/dse/6.7/cql/cql/cql_using/useMap.html](https://docs.datastax.com/en/dse/6.7/cql/cql/cql_using/useMap.html)
+
+* **Parameters:**
+  * **key_type** – a column class indicating the types of the key
+  * **value_type** – a column class indicating the types of the value
+
+### *class* cassandra.cqlengine.columns.Set(value_type, strict=True, default=<class 'set'>, \*\*kwargs)
+
+Stores a set of unordered, unique values
+
+[http://www.datastax.com/documentation/cql/3.1/cql/cql_using/use_set_t.html](http://www.datastax.com/documentation/cql/3.1/cql/cql_using/use_set_t.html)
+
+* **Parameters:**
+  * **value_type** – a column class indicating the types of the value
+  * **strict** – sets whether non set values will be coerced to set
+    type on validation, or raise a validation error, defaults to True
+
+### *class* cassandra.cqlengine.columns.SmallInt(\*\*kwargs)
+
+Stores a 16-bit signed integer value
+
+#### Versionadded
+Added in version 2.6.0.
+
+requires C\* 2.2+ and protocol v4+
+
+### *class* cassandra.cqlengine.columns.Text(min_length=None, max_length=None, \*\*kwargs)
+
+Stores a UTF-8 encoded string
+
+* **Parameters:**
+  * **min_length** (*int*) – Sets the minimum length of this string, for validation purposes.
+    Defaults to 1 if this is a `required` column. Otherwise, None.
+  * **max_length** (*int*) – Sets the maximum length of this string, for validation purposes.
+
+### *class* cassandra.cqlengine.columns.Time(\*\*kwargs)
+
+Stores a timezone-naive time-of-day, with nanosecond precision
+
+#### Versionadded
+Added in version 2.6.0.
+
+requires C\* 2.2+ and protocol v4+
+
+### *class* cassandra.cqlengine.columns.TimeUUID(\*\*kwargs)
+
+UUID containing timestamp
+
+### *class* cassandra.cqlengine.columns.TinyInt(\*\*kwargs)
+
+Stores an 8-bit signed integer value
+
+#### Versionadded
+Added in version 2.6.0.
+
+requires C\* 2.2+ and protocol v4+
+
+### *class* cassandra.cqlengine.columns.UserDefinedType(user_type, \*\*kwargs)
+
+User Defined Type column
+
+[http://www.datastax.com/documentation/cql/3.1/cql/cql_using/cqlUseUDT.html](http://www.datastax.com/documentation/cql/3.1/cql/cql_using/cqlUseUDT.html)
+
+These columns are represented by a specialization of `cassandra.cqlengine.usertype.UserType`.
+
+Please see [User Defined Types](../../../cqlengine/models.md#user-types) for examples and discussion.
+
+* **Parameters:**
+  **user_type** (*type*) – specifies the `UserType` model of the column
+
+### *class* cassandra.cqlengine.columns.UUID(\*\*kwargs)
+
+Stores a type 1 or 4 UUID
+
+### *class* cassandra.cqlengine.columns.VarInt(\*\*kwargs)
+
+Stores an arbitrary-precision integer
 
 
 # concurrent.md
@@ -2456,6 +2966,69 @@ Columns of all types are initialized by passing `Column` attributes to the const
 # connection.md
 
 # `cassandra.connection` - Low Level Connection Info
+
+### *exception* cassandra.connection.ConnectionException
+
+An unrecoverable error was hit when attempting to use a connection,
+or the connection was already closed or defunct.
+
+### *exception* cassandra.connection.ConnectionShutdown
+
+Raised when a connection has been marked as defunct or has been closed.
+
+### *exception* cassandra.connection.ConnectionBusy
+
+An attempt was made to send a message through a `Connection` that
+was already at the max number of in-flight operations.
+
+### *exception* cassandra.connection.ProtocolError
+
+Communication did not match the protocol that this driver expects.
+
+### *class* cassandra.connection.EndPoint
+
+Represents the information to connect to a cassandra node.
+
+#### *property* address
+
+The IP address of the node. This is the RPC address the driver uses when connecting to the node
+
+#### *property* port
+
+The port of the node.
+
+#### *property* ssl_options
+
+SSL options specific to this endpoint.
+
+#### *property* socket_family
+
+The socket family of the endpoint.
+
+#### resolve()
+
+Resolve the endpoint to an address/port. This is called
+only on socket connection.
+
+### *class* cassandra.connection.EndPointFactory
+
+#### configure(cluster)
+
+This is called by the cluster during its initialization.
+
+#### create(row)
+
+Create an EndPoint from a system.peers row.
+
+### *class* cassandra.connection.SniEndPoint(proxy_address, server_name, port=9042)
+
+SNI Proxy EndPoint implementation.
+
+### *class* cassandra.connection.SniEndPointFactory(proxy_address, port)
+
+### *class* cassandra.connection.UnixSocketEndPoint(unix_socket_path)
+
+Unix Socket EndPoint implementation.
 
 
 # connection.md
@@ -2656,7 +3229,7 @@ not spell it out here.
 
 Date and time in Cassandra are idealized markers, much like `datetime.date` and `datetime.time` in the Python standard
 library. Unlike these Python implementations, the Cassandra encoding supports much wider ranges. To accommodate these
-ranges without overflow, this driver returns these data in custom types: `util.Date` and `util.Time`.
+ranges without overflow, this driver returns these data in custom types: [`util.Date`](api/cassandra/util.md#cassandra.util.Date) and [`util.Time`](api/cassandra/util.md#cassandra.util.Time).
 
 ### Write Path
 
@@ -2665,20 +3238,20 @@ integer. See [Working with dates](https://github.com/apache/cassandra/blob/trunk
 or [Working with time](https://github.com/apache/cassandra/blob/trunk/doc/cql3/CQL.textile#working-with-time) for details
 on the encoding or string formats.
 
-For prepared statements, the driver accepts anything that can be used to construct the `util.Date` or
-`util.Time` classes. See the linked API docs for details.
+For prepared statements, the driver accepts anything that can be used to construct the [`util.Date`](api/cassandra/util.md#cassandra.util.Date) or
+[`util.Time`](api/cassandra/util.md#cassandra.util.Time) classes. See the linked API docs for details.
 
 ### Read Path
 
 The driver always returns custom types for `date` and `time`.
 
-The driver returns `util.Date` for `date` in order to accommodate the wider range of values without overflow.
+The driver returns [`util.Date`](api/cassandra/util.md#cassandra.util.Date) for `date` in order to accommodate the wider range of values without overflow.
 For applications working within the supported range of [`datetime.MINYEAR`, `datetime.MAXYEAR`], these are easily
-converted to standard `datetime.date` insances using `Date.date()`.
+converted to standard `datetime.date` insances using [`Date.date()`](api/cassandra/util.md#cassandra.util.Date.date).
 
-The driver returns `util.Time` for `time` in order to retain nanosecond precision stored in the database.
+The driver returns [`util.Time`](api/cassandra/util.md#cassandra.util.Time) for `time` in order to retain nanosecond precision stored in the database.
 For applications not concerned with this level of precision, these are easily converted to standard `datetime.time`
-insances using `Time.time()`.
+insances using [`Time.time()`](api/cassandra/util.md#cassandra.util.Time.time).
 
 
 # decoder.md
@@ -2687,24 +3260,95 @@ insances using `Time.time()`.
 
 ### cassandra.decoder.tuple_factory()
 
-**Deprecated in 2.0.0.** Use `cassandra.query.tuple_factory()`
+**Deprecated in 2.0.0.** Use [`cassandra.query.tuple_factory()`](query.md#cassandra.query.tuple_factory)
 
 ### cassandra.decoder.named_tuple_factory()
 
-**Deprecated in 2.0.0.** Use `cassandra.query.named_tuple_factory()`
+**Deprecated in 2.0.0.** Use [`cassandra.query.named_tuple_factory()`](query.md#cassandra.query.named_tuple_factory)
 
 ### cassandra.decoder.dict_factory()
 
-**Deprecated in 2.0.0.** Use `cassandra.query.dict_factory()`
+**Deprecated in 2.0.0.** Use [`cassandra.query.dict_factory()`](query.md#cassandra.query.dict_factory)
 
 ### cassandra.decoder.ordered_dict_factory()
 
-**Deprecated in 2.0.0.** Use `cassandra.query.ordered_dict_factory()`
+**Deprecated in 2.0.0.** Use [`cassandra.query.ordered_dict_factory()`](query.md#cassandra.query.ordered_dict_factory)
 
 
 # encoder.md
 
 # `cassandra.encoder` - Encoders for non-prepared Statements
+
+### *class* cassandra.encoder.Encoder
+
+A container for mapping python types to CQL string literals when working
+with non-prepared statements.  The type [`mapping`](#cassandra.encoder.Encoder.mapping) can be
+directly customized by users.
+
+#### mapping *= None*
+
+A map of python types to encoder functions.
+
+#### cql_encode_none()
+
+Converts `None` to the string ‘NULL’.
+
+#### cql_encode_object()
+
+Default encoder for all objects that do not have a specific encoder function
+registered. This function simply calls `str()` on the object.
+
+#### cql_encode_all_types()
+
+Converts any type into a CQL string, defaulting to `cql_encode_object`
+if [`mapping`](#cassandra.encoder.Encoder.mapping) does not contain an entry for the type.
+
+#### cql_encode_sequence()
+
+Converts a sequence to a string of the form `(item1, item2, ...)`.  This
+is suitable for `IN` value lists.
+
+#### cql_encode_str()
+
+Escapes quotes in `str` objects.
+
+#### cql_encode_unicode()
+
+Converts `unicode` objects to UTF-8 encoded strings with quote escaping.
+
+#### cql_encode_bytes()
+
+Converts strings, buffers, and bytearrays into CQL blob literals.
+
+#### cql_encode_datetime()
+
+Converts a `datetime.datetime` object to a (string) integer timestamp
+with millisecond precision.
+
+#### cql_encode_date()
+
+Converts a `datetime.date` object to a string with format
+`YYYY-MM-DD`.
+
+#### cql_encode_map_collection()
+
+Converts a dict into a string of the form `{key1: val1, key2: val2, ...}`.
+This is suitable for `map` type columns.
+
+#### cql_encode_list_collection()
+
+Converts a sequence to a string of the form `[item1, item2, ...]`.  This
+is suitable for `list` type columns.
+
+#### cql_encode_set_collection()
+
+Converts a sequence to a string of the form `{item1, item2, ...}`.  This
+is suitable for `set` type columns.
+
+#### cql_encode_tuple()
+
+Converts a sequence to a string of the form `(item1, item2, ...)`.  This
+is suitable for `tuple` type columns.
 
 
 # eventletreactor.md
@@ -2738,9 +3382,9 @@ previously input from the noted attributes:
 
 - load_balancing_policy - `Cluster.load_balancing_policy`
 - request_timeout - `Session.default_timeout`, optional `Session.execute()` parameter
-- retry_policy - `Cluster.default_retry_policy`, optional `Statement.retry_policy` attribute
-- consistency_level - `Session.default_consistency_level`, optional `Statement.consistency_level` attribute
-- serial_consistency_level - `Session.default_serial_consistency_level`, optional `Statement.serial_consistency_level` attribute
+- retry_policy - `Cluster.default_retry_policy`, optional [`Statement.retry_policy`](api/cassandra/query.md#cassandra.query.Statement.retry_policy) attribute
+- consistency_level - `Session.default_consistency_level`, optional [`Statement.consistency_level`](api/cassandra/query.md#cassandra.query.Statement.consistency_level) attribute
+- serial_consistency_level - `Session.default_serial_consistency_level`, optional [`Statement.serial_consistency_level`](api/cassandra/query.md#cassandra.query.Statement.serial_consistency_level) attribute
 - row_factory - `Session.row_factory` attribute
 
 When using the new API, these parameters can be defined by instances of `cluster.ExecutionProfile`.
@@ -2936,7 +3580,7 @@ With prepared statements, the replicas are obtained by `routing_key`, based on c
 ## How does the driver manage request retries?
 
 By default, retries are managed by the `Cluster.default_retry_policy` set on the session Cluster. It can also
-be specialized per statement by setting `Statement.retry_policy`.
+be specialized per statement by setting [`Statement.retry_policy`](api/cassandra/query.md#cassandra.query.Statement.retry_policy).
 
 Retries are presently attempted on the same coordinator, but this may change in the future.
 
@@ -3182,8 +3826,8 @@ for user_id in user_ids_to_query:
     users.append(user)
 ```
 
-`prepare()` returns a `PreparedStatement` instance
-which can be used in place of `SimpleStatement` instances or literal
+`prepare()` returns a [`PreparedStatement`](api/cassandra/query.md#cassandra.query.PreparedStatement) instance
+which can be used in place of [`SimpleStatement`](api/cassandra/query.md#cassandra.query.SimpleStatement) instances or literal
 string queries.  It is automatically prepared against all nodes, and the driver
 handles re-preparing against new nodes and restarted nodes when necessary.
 
@@ -3368,7 +4012,7 @@ By default, [`ConsistencyLevel.LOCAL_ONE`](api/cassandra.md#cassandra.Consistenc
 You can specify a different default by setting the `ExecutionProfile.consistency_level`
 for the execution profile with key `EXEC_PROFILE_DEFAULT`.
 To specify a different consistency level per request, wrap queries
-in a `SimpleStatement`:
+in a [`SimpleStatement`](api/cassandra/query.md#cassandra.query.SimpleStatement):
 
 ```python
 from cassandra import ConsistencyLevel
@@ -3400,8 +4044,8 @@ user1 = session.execute(user_lookup_stmt, [user_id1])[0]
 user2 = session.execute(user_lookup_stmt, [user_id2])[0]
 ```
 
-The second option is to create a `BoundStatement` from the
-`PreparedStatement` and binding parameters and set a consistency
+The second option is to create a [`BoundStatement`](api/cassandra/query.md#cassandra.query.BoundStatement) from the
+[`PreparedStatement`](api/cassandra/query.md#cassandra.query.PreparedStatement) and binding parameters and set a consistency
 level on that:
 
 ```python
@@ -3464,6 +4108,29 @@ This module is only for backward compatibility for dse-driver users. Consider us
 
 <a id="module-cassandra.graph"></a>
 
+### cassandra.graph.single_object_row_factory(column_names, rows)
+
+returns the JSON string value of graph results
+
+### cassandra.graph.graph_result_row_factory(column_names, rows)
+
+Returns a [`Result`](datastax/graph/index.md#cassandra.datastax.graph.Result) object that can load graph results and produce specific types.
+The Result JSON is deserialized and unpacked from the top-level ‘result’ dict.
+
+### cassandra.graph.graph_object_row_factory(column_names, rows)
+
+Like [`graph_result_row_factory()`](#cassandra.graph.graph_result_row_factory), except known element types ([`Vertex`](#cassandra.graph.Vertex), [`Edge`](#cassandra.graph.Edge)) are
+converted to their simplified objects. Some low-level metadata is shed in this conversion. Unknown result types are
+still returned as [`Result`](datastax/graph/index.md#cassandra.datastax.graph.Result).
+
+### cassandra.graph.graph_graphson2_row_factory(cluster)
+
+Row factory to deserialize GraphSON2 results.
+
+### cassandra.graph.graph_graphson3_row_factory(cluster)
+
+Row factory to deserialize GraphSON3 results.
+
 ### cassandra.graph.to_int(value)
 
 Wraps a value to be explicitly serialized as a graphson Int.
@@ -3483,6 +4150,211 @@ Wraps a value to be explicitly serialized as a graphson Float.
 ### cassandra.graph.to_double(value)
 
 Wraps a value to be explicitly serialized as a graphson Double.
+
+### *class* cassandra.graph.GraphProtocol
+
+#### GRAPHSON_1_0 *= b'graphson-1.0'*
+
+GraphSON1
+
+#### GRAPHSON_2_0 *= b'graphson-2.0'*
+
+GraphSON2
+
+#### GRAPHSON_3_0 *= b'graphson-3.0'*
+
+GraphSON3
+
+### *class* cassandra.graph.GraphOptions(\*\*kwargs)
+
+Options for DSE Graph Query handler.
+
+#### graph_name
+
+name of the targeted graph.
+
+#### graph_source
+
+choose the graph traversal source, configured on the server side.
+
+#### graph_language
+
+the language used in the queries (default “gremlin-groovy”)
+
+#### graph_read_consistency_level
+
+read [cassandra.ConsistencyLevel](http://docs.datastax.com/en/developer/python-driver/latest/api/cassandra/#cassandra.ConsistencyLevel) for graph queries (if distinct from session default).
+Setting this overrides the native [Statement.consistency_level](http://docs.datastax.com/en/developer/python-driver/latest/api/cassandra/query/#cassandra.query.Statement.consistency_level) for read operations from Cassandra persistence
+
+#### graph_write_consistency_level
+
+write [cassandra.ConsistencyLevel](http://docs.datastax.com/en/developer/python-driver/latest/api/cassandra/#cassandra.ConsistencyLevel) for graph queries (if distinct from session default).
+Setting this overrides the native [Statement.consistency_level](http://docs.datastax.com/en/developer/python-driver/latest/api/cassandra/query/#cassandra.query.Statement.consistency_level) for write operations to Cassandra persistence.
+
+#### is_default_source
+
+#### is_analytics_source
+
+True if `graph_source` is set to the server-defined analytics traversal source (‘a’)
+
+#### is_graph_source
+
+True if `graph_source` is set to the server-defined graph traversal source (‘g’)
+
+#### set_source_default()
+
+Sets `graph_source` to the server-defined default traversal source (‘default’)
+
+#### set_source_analytics()
+
+Sets `graph_source` to the server-defined analytic traversal source (‘a’)
+
+#### set_source_graph()
+
+Sets `graph_source` to the server-defined graph traversal source (‘g’)
+
+### *class* cassandra.graph.SimpleGraphStatement(query_string, retry_policy=None, consistency_level=None, routing_key=None, serial_consistency_level=None, fetch_size=<object object>, keyspace=None, custom_payload=None, is_idempotent=False)
+
+Simple graph statement for `Session.execute_graph()`.
+Takes the same parameters as [`SimpleStatement`](query.md#cassandra.query.SimpleStatement).
+
+query_string should be a literal CQL statement with the exception
+of parameter placeholders that will be filled through the
+parameters argument of `Session.execute()`.
+
+See `Statement` attributes for a description of the other parameters.
+
+### *class* cassandra.graph.Result(value)
+
+Represents deserialized graph results.
+Property and item getters are provided for convenience.
+
+#### value *= None*
+
+Deserialized value from the result
+
+#### as_vertex()
+
+Return a [`Vertex`](#cassandra.graph.Vertex) parsed from this result
+
+Raises TypeError if parsing fails (i.e. the result structure is not valid).
+
+#### as_edge()
+
+Return a [`Edge`](#cassandra.graph.Edge) parsed from this result
+
+Raises TypeError if parsing fails (i.e. the result structure is not valid).
+
+#### as_path()
+
+Return a [`Path`](#cassandra.graph.Path) parsed from this result
+
+Raises TypeError if parsing fails (i.e. the result structure is not valid).
+
+### *class* cassandra.graph.Vertex(id, label, type, properties)
+
+Represents a Vertex element from a graph query.
+
+Vertex `properties` are extracted into a `dict` of property names to list of [`VertexProperty`](#cassandra.graph.VertexProperty) (list
+because they are always encoded that way, and sometimes have multiple cardinality; VertexProperty because sometimes
+the properties themselves have property maps).
+
+### *class* cassandra.graph.VertexProperty(label, value, properties=None)
+
+Vertex properties have a top-level value and an optional `dict` of properties.
+
+#### label *= None*
+
+label of the property
+
+#### value *= None*
+
+Value of the property
+
+#### properties *= None*
+
+dict of properties attached to the property
+
+### *class* cassandra.graph.Edge(id, label, type, properties, inV, inVLabel, outV, outVLabel)
+
+Represents an Edge element from a graph query.
+
+Attributes match initializer parameters.
+
+### *class* cassandra.graph.Path(labels, objects)
+
+Represents a graph path.
+
+Labels list is taken verbatim from the results.
+
+Objects are either [`Result`](#cassandra.graph.Result) or [`Vertex`](#cassandra.graph.Vertex)/[`Edge`](#cassandra.graph.Edge) for recognized types
+
+#### labels *= None*
+
+List of labels in the path
+
+#### objects *= None*
+
+List of objects in the path
+
+### *class* cassandra.graph.GraphSON1Serializer
+
+Serialize python objects to graphson types.
+
+### *class* cassandra.graph.GraphSON1Deserializer
+
+Deserialize graphson1 types to python objects.
+
+#### *classmethod* deserialize_date(value)
+
+#### *classmethod* deserialize_timestamp(value)
+
+#### *classmethod* deserialize_time(value)
+
+#### *classmethod* deserialize_duration(value)
+
+#### *classmethod* deserialize_int(value)
+
+#### *classmethod* deserialize_bigint(value)
+
+#### *classmethod* deserialize_double(value)
+
+#### *classmethod* deserialize_float(value)
+
+#### *classmethod* deserialize_uuid(value)
+
+#### *classmethod* deserialize_blob(value)
+
+#### *classmethod* deserialize_decimal(value)
+
+#### *classmethod* deserialize_point(value)
+
+#### *classmethod* deserialize_linestring(value)
+
+#### *classmethod* deserialize_polygon(value)
+
+### *class* cassandra.graph.GraphSON2Reader(context, extra_deserializer_map=None)
+
+GraphSON2 Reader that parse json and deserialize to python objects.
+
+* **Parameters:**
+  **extra_deserializer_map** – map from GraphSON type tag to deserializer instance implementing deserialize
+
+#### read(json_data)
+
+Read and deserialize `json_data`.
+
+#### deserialize(obj)
+
+Deserialize GraphSON type-tagged dict values into objects mapped in self.deserializers
+
+### *class* cassandra.graph.GraphSON3Reader(context, extra_deserializer_map=None)
+
+GraphSON3 Reader that parse json and deserialize to python objects.
+
+* **Parameters:**
+  * **context** – A dict of the context, mostly used as context for udt deserialization.
+  * **extra_deserializer_map** – map from GraphSON type tag to deserializer instance implementing deserialize
 
 
 # installation.md
@@ -3767,7 +4639,7 @@ Lightweight Transactions (LWTs) are mostly pass-through CQL for the driver. Howe
 the server returns some specialized results indicating the outcome and optional state
 preceding the transaction.
 
-For pertinent execution parameters, see `Statement.serial_consistency_level`.
+For pertinent execution parameters, see [`Statement.serial_consistency_level`](api/cassandra/query.md#cassandra.query.Statement.serial_consistency_level).
 
 This section discusses working with specialized result sets returned by the server for LWTs,
 and how to work with them using the driver.
@@ -3867,9 +4739,672 @@ A collection of functions for managing keyspace and table schema.
 
 # `cassandra.metadata` - Schema and Ring Topology
 
+### cassandra.metadata.cql_keywords
+
+Set of keywords in CQL.
+
+Derived from …/cassandra/src/java/org/apache/cassandra/cql3/Cql.g
+
+### cassandra.metadata.cql_keywords_unreserved
+
+Set of unreserved keywords in CQL.
+
+Derived from …/cassandra/src/java/org/apache/cassandra/cql3/Cql.g
+
+### cassandra.metadata.cql_keywords_reserved
+
+Set of reserved keywords in CQL.
+
+### *class* cassandra.metadata.Metadata
+
+Holds a representation of the cluster schema and topology.
+
+#### cluster_name *= None*
+
+The string name of the cluster.
+
+#### partitioner *= None*
+
+The string name of the partitioner for the cluster.
+
+#### token_map *= None*
+
+A [`TokenMap`](#cassandra.metadata.TokenMap) instance describing the ring topology.
+
+#### keyspaces *= None*
+
+A map from keyspace names to matching [`KeyspaceMetadata`](#cassandra.metadata.KeyspaceMetadata) instances.
+
+#### dbaas *= False*
+
+A boolean indicating if connected to a DBaaS cluster
+
+#### export_schema_as_string()
+
+Returns a string that can be executed as a query in order to recreate
+the entire schema.  The string is formatted to be human readable.
+
+#### get_replicas(keyspace, key)
+
+Returns a list of [`Host`](pool.md#cassandra.pool.Host) instances that are replicas for a given
+partition key.
+
+#### add_or_return_host(host)
+
+Returns a tuple (host, new), where `host` is a Host
+instance, and `new` is a bool indicating whether
+the host was newly added.
+
+#### get_host(endpoint_or_address)
+
+Find a host in the metadata for a specific endpoint. If a string inet address is passed,
+iterate all hosts to match the [`broadcast_rpc_address`](pool.md#cassandra.pool.Host.broadcast_rpc_address) attribute.
+
+#### all_hosts()
+
+Returns a list of all known [`Host`](pool.md#cassandra.pool.Host) instances in the cluster.
+
 ## Schemas
 
+### *class* cassandra.metadata.KeyspaceMetadata
+
+A representation of the schema for a single keyspace.
+
+#### virtual *= False*
+
+A boolean indicating if this is a virtual keyspace or not. Always `False`
+for clusters running Cassandra pre-4.0 and DSE pre-6.7 versions.
+
+#### Versionadded
+Added in version 3.15.
+
+#### name *= None*
+
+The string name of the keyspace.
+
+#### durable_writes *= True*
+
+A boolean indicating whether durable writes are enabled for this keyspace
+or not.
+
+#### replication_strategy *= None*
+
+A [`ReplicationStrategy`](#cassandra.metadata.ReplicationStrategy) subclass object.
+
+#### tables *= None*
+
+A map from table names to instances of [`TableMetadata`](#cassandra.metadata.TableMetadata).
+
+#### indexes *= None*
+
+A dict mapping index names to [`IndexMetadata`](#cassandra.metadata.IndexMetadata) instances.
+
+#### user_types *= None*
+
+A map from user-defined type names to instances of [`UserType`](#cassandra.metadata.UserType).
+
+#### Versionadded
+Added in version 2.1.0.
+
+#### functions *= None*
+
+A map from user-defined function signatures to instances of [`Function`](#cassandra.metadata.Function).
+
+#### Versionadded
+Added in version 2.6.0.
+
+#### aggregates *= None*
+
+A map from user-defined aggregate signatures to instances of [`Aggregate`](#cassandra.metadata.Aggregate).
+
+#### Versionadded
+Added in version 2.6.0.
+
+#### views *= None*
+
+A dict mapping view names to [`MaterializedViewMetadata`](#cassandra.metadata.MaterializedViewMetadata) instances.
+
+#### graph_engine *= None*
+
+A string indicating whether a graph engine is enabled for this keyspace (Core/Classic).
+
+#### export_as_string()
+
+Returns a CQL query string that can be used to recreate the entire keyspace,
+including user-defined types and tables.
+
+#### as_cql_query()
+
+Returns a CQL query string that can be used to recreate just this keyspace,
+not including user-defined types and tables.
+
+### *class* cassandra.metadata.UserType
+
+A user defined type, as created by `CREATE TYPE` statements.
+
+User-defined types were introduced in Cassandra 2.1.
+
+#### Versionadded
+Added in version 2.1.0.
+
+#### keyspace *= None*
+
+The string name of the keyspace in which this type is defined.
+
+#### name *= None*
+
+The name of this type.
+
+#### field_names *= None*
+
+An ordered list of the names for each field in this user-defined type.
+
+#### field_types *= None*
+
+An ordered list of the types for each field in this user-defined type.
+
+#### as_cql_query(formatted=False)
+
+Returns a CQL query that can be used to recreate this type.
+If formatted is set to `True`, extra whitespace will
+be added to make the query more readable.
+
+### *class* cassandra.metadata.Function
+
+A user defined function, as created by `CREATE FUNCTION` statements.
+
+User-defined functions were introduced in Cassandra 2.2
+
+#### Versionadded
+Added in version 2.6.0.
+
+#### keyspace *= None*
+
+The string name of the keyspace in which this function is defined
+
+#### name *= None*
+
+The name of this function
+
+#### argument_types *= None*
+
+An ordered list of the types for each argument to the function
+
+#### argument_names *= None*
+
+An ordered list of the names of each argument to the function
+
+#### return_type *= None*
+
+Return type of the function
+
+#### language *= None*
+
+Language of the function body
+
+#### body *= None*
+
+Function body string
+
+#### called_on_null_input *= None*
+
+Flag indicating whether this function should be called for rows with null values
+(convenience function to avoid handling nulls explicitly if the result will just be null)
+
+#### deterministic *= None*
+
+Flag indicating if this function is guaranteed to produce the same result
+for a particular input. This is available only for DSE >=6.0.
+
+#### monotonic *= None*
+
+Flag indicating if this function is guaranteed to increase or decrease
+monotonically on any of its arguments. This is available only for DSE >=6.0.
+
+#### monotonic_on *= None*
+
+A list containing the argument or arguments over which this function is
+monotonic. This is available only for DSE >=6.0.
+
+#### as_cql_query(formatted=False)
+
+Returns a CQL query that can be used to recreate this function.
+If formatted is set to `True`, extra whitespace will
+be added to make the query more readable.
+
+### *class* cassandra.metadata.Aggregate
+
+A user defined aggregate function, as created by `CREATE AGGREGATE` statements.
+
+Aggregate functions were introduced in Cassandra 2.2
+
+#### Versionadded
+Added in version 2.6.0.
+
+#### keyspace *= None*
+
+The string name of the keyspace in which this aggregate is defined
+
+#### name *= None*
+
+The name of this aggregate
+
+#### argument_types *= None*
+
+An ordered list of the types for each argument to the aggregate
+
+#### state_func *= None*
+
+Name of a state function
+
+#### state_type *= None*
+
+Type of the aggregate state
+
+#### final_func *= None*
+
+Name of a final function
+
+#### initial_condition *= None*
+
+Initial condition of the aggregate
+
+#### return_type *= None*
+
+Return type of the aggregate
+
+#### deterministic *= None*
+
+Flag indicating if this function is guaranteed to produce the same result
+for a particular input and state. This is available only with DSE >=6.0.
+
+#### as_cql_query(formatted=False)
+
+Returns a CQL query that can be used to recreate this aggregate.
+If formatted is set to `True`, extra whitespace will
+be added to make the query more readable.
+
+### *class* cassandra.metadata.TableMetadata
+
+A representation of the schema for a single table.
+
+#### *property* primary_key
+
+A list of [`ColumnMetadata`](#cassandra.metadata.ColumnMetadata) representing the components of
+the primary key for this table.
+
+#### *property* is_cql_compatible
+
+A boolean indicating if this table can be represented as CQL in export
+
+#### extensions *= None*
+
+Metadata describing configuration for table extensions
+
+#### keyspace_name *= None*
+
+String name of this Table’s keyspace
+
+#### name *= None*
+
+The string name of the table.
+
+#### partition_key *= None*
+
+A list of [`ColumnMetadata`](#cassandra.metadata.ColumnMetadata) instances representing the columns in
+the partition key for this table.  This will always hold at least one
+column.
+
+#### clustering_key *= None*
+
+A list of [`ColumnMetadata`](#cassandra.metadata.ColumnMetadata) instances representing the columns
+in the clustering key for this table.  These are all of the
+[`primary_key`](#cassandra.metadata.TableMetadata.primary_key) columns that are not in the [`partition_key`](#cassandra.metadata.TableMetadata.partition_key).
+
+Note that a table may have no clustering keys, in which case this will
+be an empty list.
+
+#### columns *= None*
+
+A dict mapping column names to [`ColumnMetadata`](#cassandra.metadata.ColumnMetadata) instances.
+
+#### indexes *= None*
+
+A dict mapping index names to [`IndexMetadata`](#cassandra.metadata.IndexMetadata) instances.
+
+#### options *= None*
+
+A dict mapping table option names to their specific settings for this
+table.
+
+#### triggers *= None*
+
+A dict mapping trigger names to `TriggerMetadata` instances.
+
+#### views *= None*
+
+A dict mapping view names to [`MaterializedViewMetadata`](#cassandra.metadata.MaterializedViewMetadata) instances.
+
+#### virtual *= False*
+
+A boolean indicating if this is a virtual table or not. Always `False`
+for clusters running Cassandra pre-4.0 and DSE pre-6.7 versions.
+
+#### Versionadded
+Added in version 3.15.
+
+#### export_as_string()
+
+Returns a string of CQL queries that can be used to recreate this table
+along with all indexes on it.  The returned string is formatted to
+be human readable.
+
+#### as_cql_query(formatted=False)
+
+Returns a CQL query that can be used to recreate this table (index
+creations are not included).  If formatted is set to `True`,
+extra whitespace will be added to make the query human readable.
+
+### *class* cassandra.metadata.TableMetadataV3
+
+For C\* 3.0+. option_maps take a superset of map names, so if  nothing
+changes structurally, new option maps can just be appended to the list.
+
+#### *property* is_cql_compatible
+
+A boolean indicating if this table can be represented as CQL in export
+
+### *class* cassandra.metadata.TableMetadataDSE68
+
+#### vertex *= None*
+
+A [`VertexMetadata`](#cassandra.metadata.VertexMetadata) instance, if graph enabled
+
+#### edge *= None*
+
+A [`EdgeMetadata`](#cassandra.metadata.EdgeMetadata) instance, if graph enabled
+
+#### as_cql_query(formatted=False)
+
+Returns a CQL query that can be used to recreate this table (index
+creations are not included).  If formatted is set to `True`,
+extra whitespace will be added to make the query human readable.
+
+### *class* cassandra.metadata.ColumnMetadata
+
+A representation of a single column in a table.
+
+#### table *= None*
+
+The [`TableMetadata`](#cassandra.metadata.TableMetadata) this column belongs to.
+
+#### name *= None*
+
+The string name of this column.
+
+#### cql_type *= None*
+
+The CQL type for the column.
+
+#### is_static *= False*
+
+If this column is static (available in Cassandra 2.1+), this will
+be `True`, otherwise `False`.
+
+#### is_reversed *= False*
+
+If this column is reversed (DESC) as in clustering order
+
+### *class* cassandra.metadata.IndexMetadata
+
+A representation of a secondary index on a column.
+
+#### keyspace_name *= None*
+
+A string name of the keyspace.
+
+#### table_name *= None*
+
+A string name of the table this index is on.
+
+#### name *= None*
+
+A string name for the index.
+
+#### kind *= None*
+
+A string representing the kind of index (COMPOSITE, CUSTOM,…).
+
+#### index_options *= {}*
+
+A dict of index options.
+
+#### as_cql_query()
+
+Returns a CQL query that can be used to recreate this index.
+
+#### export_as_string()
+
+Returns a CQL query string that can be used to recreate this index.
+
+### *class* cassandra.metadata.MaterializedViewMetadata
+
+A representation of a materialized view on a table
+
+#### extensions *= None*
+
+Metadata describing configuration for table extensions
+
+#### keyspace_name *= None*
+
+A string name of the keyspace of this view.
+
+#### name *= None*
+
+A string name of the view.
+
+#### base_table_name *= None*
+
+A string name of the base table for this view.
+
+#### partition_key *= None*
+
+A list of [`ColumnMetadata`](#cassandra.metadata.ColumnMetadata) instances representing the columns in
+the partition key for this view.  This will always hold at least one
+column.
+
+#### clustering_key *= None*
+
+A list of [`ColumnMetadata`](#cassandra.metadata.ColumnMetadata) instances representing the columns
+in the clustering key for this view.
+
+Note that a table may have no clustering keys, in which case this will
+be an empty list.
+
+#### columns *= None*
+
+A dict mapping column names to [`ColumnMetadata`](#cassandra.metadata.ColumnMetadata) instances.
+
+#### include_all_columns *= None*
+
+A flag indicating whether the view was created AS SELECT \*
+
+#### where_clause *= None*
+
+String WHERE clause for the view select statement. From server metadata
+
+#### options *= None*
+
+A dict mapping table option names to their specific settings for this
+view.
+
+#### as_cql_query(formatted=False)
+
+Returns a CQL query that can be used to recreate this function.
+If formatted is set to `True`, extra whitespace will
+be added to make the query more readable.
+
+### *class* cassandra.metadata.VertexMetadata
+
+A representation of a vertex on a table
+
+#### keyspace_name *= None*
+
+A string name of the keyspace.
+
+#### table_name *= None*
+
+A string name of the table this vertex is on.
+
+#### label_name *= None*
+
+A string name of the label of this vertex.
+
+### *class* cassandra.metadata.EdgeMetadata
+
+A representation of an edge on a table
+
+#### keyspace_name *= None*
+
+A string name of the keyspace
+
+#### table_name *= None*
+
+A string name of the table this edge is on
+
+#### label_name *= None*
+
+A string name of the label of this edge
+
+#### from_table *= None*
+
+A string name of the from table of this edge (incoming vertex)
+
+#### from_label *= None*
+
+A string name of the from table label of this edge (incoming vertex)
+
+#### from_partition_key_columns *= None*
+
+The columns that match the partition key of the incoming vertex table.
+
+#### from_clustering_columns *= None*
+
+The columns that match the clustering columns of the incoming vertex table.
+
+#### to_table *= None*
+
+A string name of the to table of this edge (outgoing vertex)
+
+#### to_label *= None*
+
+A string name of the to table label of this edge (outgoing vertex)
+
+#### to_partition_key_columns *= None*
+
+The columns that match the partition key of the outgoing vertex table.
+
+#### to_clustering_columns *= None*
+
+The columns that match the clustering columns of the outgoing vertex table.
+
 ## Tokens and Ring Topology
+
+### *class* cassandra.metadata.TokenMap
+
+Information about the layout of the ring.
+
+#### token_class *= None*
+
+A subclass of [`Token`](#cassandra.metadata.Token), depending on what partitioner the cluster uses.
+
+#### ring *= None*
+
+An ordered list of [`Token`](#cassandra.metadata.Token) instances in the ring.
+
+#### token_to_host_owner *= None*
+
+A map of [`Token`](#cassandra.metadata.Token) objects to the [`Host`](pool.md#cassandra.pool.Host) that owns that token.
+
+#### tokens_to_hosts_by_ks *= None*
+
+A map of keyspace names to a nested map of [`Token`](#cassandra.metadata.Token) objects to
+sets of [`Host`](pool.md#cassandra.pool.Host) objects.
+
+#### get_replicas(keyspace, token)
+
+Get  a set of [`Host`](pool.md#cassandra.pool.Host) instances representing all of the
+replica nodes for a given [`Token`](#cassandra.metadata.Token).
+
+### *class* cassandra.metadata.Token
+
+Abstract class representing a token.
+
+### *class* cassandra.metadata.Murmur3Token(token)
+
+A token for `Murmur3Partitioner`.
+
+token is an int or string representing the token.
+
+### *class* cassandra.metadata.MD5Token(token)
+
+A token for `RandomPartitioner`.
+
+### *class* cassandra.metadata.BytesToken(token)
+
+A token for `ByteOrderedPartitioner`.
+
+#### *classmethod* from_string(token_string)
+
+token_string should be the string representation from the server.
+
+### cassandra.metadata.ReplicationStrategy
+
+alias of `_ReplicationStrategy`
+
+### *class* cassandra.metadata.SimpleStrategy(options_map)
+
+#### replication_factor *= None*
+
+The replication factor for this keyspace.
+
+#### export_for_schema()
+
+Returns a string version of these replication options which are
+suitable for use in a CREATE KEYSPACE statement.
+
+### *class* cassandra.metadata.NetworkTopologyStrategy(dc_replication_factors)
+
+#### dc_replication_factors *= None*
+
+A map of datacenter names to the replication factor for that DC.
+
+#### export_for_schema()
+
+Returns a string version of these replication options which are
+suitable for use in a CREATE KEYSPACE statement.
+
+### *class* cassandra.metadata.LocalStrategy(options_map)
+
+#### export_for_schema()
+
+Returns a string version of these replication options which are
+suitable for use in a CREATE KEYSPACE statement.
+
+### cassandra.metadata.group_keys_by_replica(session, keyspace, table, keys)
+
+Returns a `dict` with the keys grouped per host. This can be
+used to more accurately group by IN clause or to batch the keys per host.
+
+If a valid replica is not found for a particular key it will be grouped under
+`NO_VALID_REPLICA`
+
+Example usage::
+: result = group_keys_by_replica(
+  : > session, “system”, “peers”,
+    > ((“127.0.0.1”, ), (“127.0.0.2”, ))
+    <br/>
+    )
 
 
 # metrics.md
@@ -4080,7 +5615,7 @@ print user.name, user.addr
 ```
 
 UDTs are modeled by inheriting `UserType`, and setting column type attributes. Types are then used in defining
-models by declaring a column of type `UserDefinedType`, with the `UserType` class as a parameter.
+models by declaring a column of type [`UserDefinedType`](../api/cassandra/cqlengine/columns.md#cassandra.cqlengine.columns.UserDefinedType), with the `UserType` class as a parameter.
 
 `sync_table` will implicitly
 synchronize any types contained in the table. Alternatively `sync_type()` can be used to create/alter types
@@ -4296,20 +5831,20 @@ custom behavior.
 
 #### distance(host)
 
-Returns a measure of how remote a `Host` is in
+Returns a measure of how remote a [`Host`](pool.md#cassandra.pool.Host) is in
 terms of the [`HostDistance`](#cassandra.policies.HostDistance) enums.
 
 #### populate(cluster, hosts)
 
 This method is called to initialize the load balancing
-policy with a set of `Host` instances before its
+policy with a set of [`Host`](pool.md#cassandra.pool.Host) instances before its
 first use.  The cluster parameter is an instance of
 `Cluster`.
 
 #### make_query_plan(working_keyspace=None, query=None)
 
-Given a `Statement` instance, return a iterable
-of `Host` instances which should be queried in that
+Given a [`Statement`](query.md#cassandra.query.Statement) instance, return a iterable
+of [`Host`](pool.md#cassandra.pool.Host) instances which should be queried in that
 order.  A generator may work well for custom implementations
 of this method.
 
@@ -4336,19 +5871,19 @@ regardless of what datacenter the nodes may be in.
 #### populate(cluster, hosts)
 
 This method is called to initialize the load balancing
-policy with a set of `Host` instances before its
+policy with a set of [`Host`](pool.md#cassandra.pool.Host) instances before its
 first use.  The cluster parameter is an instance of
 `Cluster`.
 
 #### distance(host)
 
-Returns a measure of how remote a `Host` is in
+Returns a measure of how remote a [`Host`](pool.md#cassandra.pool.Host) is in
 terms of the [`HostDistance`](#cassandra.policies.HostDistance) enums.
 
 #### make_query_plan(working_keyspace=None, query=None)
 
-Given a `Statement` instance, return a iterable
-of `Host` instances which should be queried in that
+Given a [`Statement`](query.md#cassandra.query.Statement) instance, return a iterable
+of [`Host`](pool.md#cassandra.pool.Host) instances which should be queried in that
 order.  A generator may work well for custom implementations
 of this method.
 
@@ -4399,19 +5934,19 @@ By default, all remote hosts are ignored.
 #### populate(cluster, hosts)
 
 This method is called to initialize the load balancing
-policy with a set of `Host` instances before its
+policy with a set of [`Host`](pool.md#cassandra.pool.Host) instances before its
 first use.  The cluster parameter is an instance of
 `Cluster`.
 
 #### distance(host)
 
-Returns a measure of how remote a `Host` is in
+Returns a measure of how remote a [`Host`](pool.md#cassandra.pool.Host) is in
 terms of the [`HostDistance`](#cassandra.policies.HostDistance) enums.
 
 #### make_query_plan(working_keyspace=None, query=None)
 
-Given a `Statement` instance, return a iterable
-of `Host` instances which should be queried in that
+Given a [`Statement`](query.md#cassandra.query.Statement) instance, return a iterable
+of [`Host`](pool.md#cassandra.pool.Host) instances which should be queried in that
 order.  A generator may work well for custom implementations
 of this method.
 
@@ -4457,13 +5992,13 @@ connections to.
 #### populate(cluster, hosts)
 
 This method is called to initialize the load balancing
-policy with a set of `Host` instances before its
+policy with a set of [`Host`](pool.md#cassandra.pool.Host) instances before its
 first use.  The cluster parameter is an instance of
 `Cluster`.
 
 #### distance(host)
 
-Returns a measure of how remote a `Host` is in
+Returns a measure of how remote a [`Host`](pool.md#cassandra.pool.Host) is in
 terms of the [`HostDistance`](#cassandra.policies.HostDistance) enums.
 
 #### on_up(host)
@@ -4482,13 +6017,13 @@ a child policy.
 
 This alters the child policy’s behavior so that it first attempts to
 send queries to [`LOCAL`](#cassandra.policies.HostDistance.LOCAL) replicas (as determined
-by the child policy) based on the `Statement`’s
-`routing_key`. If [`shuffle_replicas`](#cassandra.policies.TokenAwarePolicy.shuffle_replicas) is
+by the child policy) based on the [`Statement`](query.md#cassandra.query.Statement)’s
+[`routing_key`](query.md#cassandra.query.Statement.routing_key). If [`shuffle_replicas`](#cassandra.policies.TokenAwarePolicy.shuffle_replicas) is
 truthy, these replicas will be yielded in a random order. Once those
 hosts are exhausted, the remaining hosts in the child policy’s query
 plan will be used in the order provided by the child policy.
 
-If no `routing_key` is set on the query, the child
+If no [`routing_key`](query.md#cassandra.query.Statement.routing_key) is set on the query, the child
 policy’s query plan will be used as is.
 
 #### shuffle_replicas *= False*
@@ -4498,7 +6033,7 @@ Yield local replicas in a random order.
 #### populate(cluster, hosts)
 
 This method is called to initialize the load balancing
-policy with a set of `Host` instances before its
+policy with a set of [`Host`](pool.md#cassandra.pool.Host) instances before its
 first use.  The cluster parameter is an instance of
 `Cluster`.
 
@@ -4511,13 +6046,13 @@ which it should raise an exception.
 
 #### distance(\*args, \*\*kwargs)
 
-Returns a measure of how remote a `Host` is in
+Returns a measure of how remote a [`Host`](pool.md#cassandra.pool.Host) is in
 terms of the [`HostDistance`](#cassandra.policies.HostDistance) enums.
 
 #### make_query_plan(working_keyspace=None, query=None)
 
-Given a `Statement` instance, return a iterable
-of `Host` instances which should be queried in that
+Given a [`Statement`](query.md#cassandra.query.Statement) instance, return a iterable
+of [`Host`](pool.md#cassandra.pool.Host) instances which should be queried in that
 order.  A generator may work well for custom implementations
 of this method.
 
@@ -4583,16 +6118,16 @@ fallbacks, over a brute-force method like whitelisting or blacklisting.
 * **Parameters:**
   * **child_policy** – an instantiated [`LoadBalancingPolicy`](#cassandra.policies.LoadBalancingPolicy)
     that this one will defer to.
-  * **predicate** – a one-parameter function that takes a `Host`.
-    If it returns a falsey value, the `Host` will
+  * **predicate** – a one-parameter function that takes a [`Host`](pool.md#cassandra.pool.Host).
+    If it returns a falsey value, the [`Host`](pool.md#cassandra.pool.Host) will
     be [`IGNORED`](#cassandra.policies.HostDistance.IGNORED) and not returned in query plans.
 
 <!-- we document these methods manually so we can specify a param to predicate -->
 
 #### predicate(host)
 
-A predicate, set on object initialization, that takes a `Host`
-and returns a value. If the value is falsy, the `Host` is
+A predicate, set on object initialization, that takes a [`Host`](pool.md#cassandra.pool.Host)
+and returns a value. If the value is falsy, the [`Host`](pool.md#cassandra.pool.Host) is
 [`IGNORED`](#cassandra.policies.HostDistance.IGNORED). If the value is truthy,
 [`HostFilterPolicy`](#cassandra.policies.HostFilterPolicy) defers to the child policy to determine the
 host’s distance.
@@ -4628,14 +6163,14 @@ If no host is set on the query, the child policy’s query plan will be used as 
 #### populate(cluster, hosts)
 
 This method is called to initialize the load balancing
-policy with a set of `Host` instances before its
+policy with a set of [`Host`](pool.md#cassandra.pool.Host) instances before its
 first use.  The cluster parameter is an instance of
 `Cluster`.
 
 #### make_query_plan(working_keyspace=None, query=None)
 
-Given a `Statement` instance, return a iterable
-of `Host` instances which should be queried in that
+Given a [`Statement`](query.md#cassandra.query.Statement) instance, return a iterable
+of [`Host`](pool.md#cassandra.pool.Host) instances which should be queried in that
 order.  A generator may work well for custom implementations
 of this method.
 
@@ -4696,7 +6231,7 @@ based on the types of failures and the number of failures.
 
 If custom behavior is needed, this class may be subclassed.
 
-host is an instance of `Host`.
+host is an instance of [`Host`](pool.md#cassandra.pool.Host).
 
 #### add_failure(connection_exc)
 
@@ -4714,7 +6249,7 @@ The default implementation of [`ConvictionPolicy`](#cassandra.policies.Convictio
 which simply marks a host as down after the first failure
 of any kind.
 
-host is an instance of `Host`.
+host is an instance of [`Host`](pool.md#cassandra.pool.Host).
 
 #### add_failure(connection_exc)
 
@@ -4845,7 +6380,7 @@ To specify a default retry policy, set the
 `Cluster.default_retry_policy` attribute to an instance of this
 class or one of its subclasses.
 
-To specify a retry policy per query, set the `Statement.retry_policy`
+To specify a retry policy per query, set the [`Statement.retry_policy`](query.md#cassandra.query.Statement.retry_policy)
 attribute to an instance of this class or one of its subclasses.
 
 If custom behavior is needed for retrying certain operations,
@@ -4879,7 +6414,7 @@ It should return a tuple with two items: one of the class enums (such
 as [`RETRY`](#cassandra.policies.RetryPolicy.RETRY)) and a [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) to retry the
 operation at or `None` to keep the same consistency level.
 
-query is the `Statement` that timed out.
+query is the [`Statement`](query.md#cassandra.query.Statement) that timed out.
 
 consistency is the [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
@@ -4901,7 +6436,7 @@ a sufficient number of replicas responded (with data digests).
 This is called when a write operation times out from the coordinator’s
 perspective (i.e. a replica did not respond to the coordinator in time).
 
-query is the `Statement` that timed out.
+query is the [`Statement`](query.md#cassandra.query.Statement) that timed out.
 
 consistency is the [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
@@ -4929,7 +6464,7 @@ replicas are too low to meet the requested [`ConsistencyLevel`](../cassandra.md#
 This means that the read or write operation was never forwarded to
 any replicas.
 
-query is the `Statement` that failed.
+query is the [`Statement`](query.md#cassandra.query.Statement) that failed.
 
 consistency is the [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
@@ -4954,7 +6489,7 @@ following situations:
 * On a connection error
 * On server errors: overloaded, isBootstrapping, serverError, etc.
 
-query is the `Statement` that timed out.
+query is the [`Statement`](query.md#cassandra.query.Statement) that timed out.
 
 consistency is the [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
@@ -4980,7 +6515,7 @@ It should return a tuple with two items: one of the class enums (such
 as [`RETRY`](#cassandra.policies.RetryPolicy.RETRY)) and a [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) to retry the
 operation at or `None` to keep the same consistency level.
 
-query is the `Statement` that timed out.
+query is the [`Statement`](query.md#cassandra.query.Statement) that timed out.
 
 consistency is the [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
@@ -5002,7 +6537,7 @@ a sufficient number of replicas responded (with data digests).
 This is called when a write operation times out from the coordinator’s
 perspective (i.e. a replica did not respond to the coordinator in time).
 
-query is the `Statement` that timed out.
+query is the [`Statement`](query.md#cassandra.query.Statement) that timed out.
 
 consistency is the [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
@@ -5030,7 +6565,7 @@ replicas are too low to meet the requested [`ConsistencyLevel`](../cassandra.md#
 This means that the read or write operation was never forwarded to
 any replicas.
 
-query is the `Statement` that failed.
+query is the [`Statement`](query.md#cassandra.query.Statement) that failed.
 
 consistency is the [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
@@ -5055,7 +6590,7 @@ following situations:
 * On a connection error
 * On server errors: overloaded, isBootstrapping, serverError, etc.
 
-query is the `Statement` that timed out.
+query is the [`Statement`](query.md#cassandra.query.Statement) that timed out.
 
 consistency is the [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
@@ -5125,7 +6660,7 @@ It should return a tuple with two items: one of the class enums (such
 as [`RETRY`](#cassandra.policies.RetryPolicy.RETRY)) and a [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) to retry the
 operation at or `None` to keep the same consistency level.
 
-query is the `Statement` that timed out.
+query is the [`Statement`](query.md#cassandra.query.Statement) that timed out.
 
 consistency is the [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
@@ -5147,7 +6682,7 @@ a sufficient number of replicas responded (with data digests).
 This is called when a write operation times out from the coordinator’s
 perspective (i.e. a replica did not respond to the coordinator in time).
 
-query is the `Statement` that timed out.
+query is the [`Statement`](query.md#cassandra.query.Statement) that timed out.
 
 consistency is the [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
@@ -5175,7 +6710,7 @@ replicas are too low to meet the requested [`ConsistencyLevel`](../cassandra.md#
 This means that the read or write operation was never forwarded to
 any replicas.
 
-query is the `Statement` that failed.
+query is the [`Statement`](query.md#cassandra.query.Statement) that failed.
 
 consistency is the [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) that the operation was
 attempted at.
@@ -5225,6 +6760,86 @@ Returns
 
 # `cassandra.pool` - Hosts and Connection Pools
 
+Connection pooling and host management.
+
+### *class* cassandra.pool.Host
+
+Represents a single Cassandra node.
+
+#### broadcast_address *= None*
+
+broadcast address configured for the node, *if available* (‘peer’ in system.peers table).
+This is not present in the `system.local` table for older versions of Cassandra. It is also not queried if
+`token_metadata_enabled` is `False`.
+
+#### broadcast_rpc_address *= None*
+
+The broadcast rpc address of the node (native_address or rpc_address).
+
+#### listen_address *= None*
+
+listen address configured for the node, *if available*. This is only available in the `system.local` table for newer
+versions of Cassandra. It is also not queried if `token_metadata_enabled` is `False`.
+Usually the same as `broadcast_address` unless configured differently in cassandra.yaml.
+
+#### is_up *= None*
+
+`True` if the node is considered up, `False` if it is
+considered down, and `None` if it is not known if the node is
+up or down.
+
+#### release_version *= None*
+
+release_version as queried from the control connection system tables
+
+#### dse_version *= None*
+
+dse_version as queried from the control connection system tables. Only populated when connecting to
+DSE with this property available. Not queried if `token_metadata_enabled` is `False`.
+
+#### dse_workload *= None*
+
+DSE workload queried from the control connection system tables. Only populated when connecting to
+DSE with this property available. Not queried if `token_metadata_enabled` is `False`.
+This is a legacy attribute that does not portray multiple workloads in a uniform fashion.
+See also [`dse_workloads`](#cassandra.pool.Host.dse_workloads).
+
+#### dse_workloads *= None*
+
+DSE workloads set, queried from the control connection system tables. Only populated when connecting to
+DSE with this property available (added in DSE 5.1).
+Not queried if `token_metadata_enabled` is `False`.
+
+#### endpoint *= None*
+
+The [`EndPoint`](connection.md#cassandra.connection.EndPoint) to connect to the node.
+
+#### conviction_policy *= None*
+
+A [`ConvictionPolicy`](policies.md#cassandra.policies.ConvictionPolicy) instance for determining when this node should
+be marked up or down.
+
+#### host_id *= None*
+
+The unique identifier of the cassandra node
+
+#### *property* address
+
+The IP address of the endpoint. This is the RPC address the driver uses when connecting to the node.
+
+#### *property* datacenter
+
+The datacenter the node is in.
+
+#### *property* rack
+
+The rack the node is in.
+
+### *exception* cassandra.pool.NoConnectionsAvailable
+
+All existing connections to a given host are busy, or there are
+no open connections.
+
 
 # predicates.md
 
@@ -5247,6 +6862,47 @@ By default these are ignored by the server. They can be useful for servers imple
 a custom QueryHandler.
 
 See `Session.execute()`, :`Session.execute_async()`, `ResponseFuture.custom_payload`.
+
+### *class* cassandra.protocol.\_ProtocolHandler
+
+\_ProtocolHander handles encoding and decoding messages.
+
+This class can be specialized to compose Handlers which implement alternative
+result decoding or type deserialization. Class definitions are passed to `cassandra.cluster.Cluster`
+on initialization.
+
+Contracted class methods are [`_ProtocolHandler.encode_message()`](#cassandra.protocol._ProtocolHandler.encode_message) and [`_ProtocolHandler.decode_message()`](#cassandra.protocol._ProtocolHandler.decode_message).
+
+#### message_types_by_opcode *= {default mapping}*
+
+Default mapping of opcode to Message implementation. The default `decode_message` implementation uses
+this to instantiate a message and populate using `recv_body`. This mapping can be updated to inject specialized
+result decoding implementations.
+
+#### *classmethod* encode_message(msg, stream_id, protocol_version, compressor, allow_beta_protocol_version)
+
+Encodes a message using the specified frame parameters, and compressor
+
+* **Parameters:**
+  * **msg** – the message, typically of cassandra.protocol._MessageType, generated by the driver
+  * **stream_id** – protocol stream id for the frame header
+  * **protocol_version** – version for the frame header, and used encoding contents
+  * **compressor** – optional compression function to be used on the body
+
+#### *classmethod* decode_message(protocol_version, user_type_map, stream_id, flags, opcode, body, decompressor, result_metadata)
+
+Decodes a native protocol message body
+
+* **Parameters:**
+  * **protocol_version** – version to use decoding contents
+  * **user_type_map** – map[keyspace name] = map[type name] = custom type to instantiate when deserializing this type
+  * **stream_id** – native protocol stream id from the frame header
+  * **flags** – native protocol flags bitmap from the header
+  * **opcode** – native protocol opcode from the header
+  * **body** – frame body
+  * **decompressor** – optional decompression function to inflate the body
+* **Returns:**
+  a message decoded from the body and frame attributes
 
 <a id="faster-deser"></a>
 
@@ -5280,6 +6936,492 @@ These protocol handlers comprise different parsers, and return results as descri
 
 # `cassandra.query` - Prepared Statements, Batch Statements, Tracing, and Row Factories
 
+### cassandra.query.tuple_factory(colnames, rows)
+
+Returns each row as a tuple
+
+Example:
+
+```default
+>>> from cassandra.query import tuple_factory
+>>> session = cluster.connect('mykeyspace')
+>>> session.row_factory = tuple_factory
+>>> rows = session.execute("SELECT name, age FROM users LIMIT 1")
+>>> print rows[0]
+('Bob', 42)
+```
+
+#### Versionchanged
+Changed in version 2.0.0: moved from `cassandra.decoder` to `cassandra.query`
+
+### cassandra.query.named_tuple_factory(colnames, rows)
+
+Returns each row as a [namedtuple](https://docs.python.org/2/library/collections.html#collections.namedtuple).
+This is the default row factory.
+
+Example:
+
+```default
+>>> from cassandra.query import named_tuple_factory
+>>> session = cluster.connect('mykeyspace')
+>>> session.row_factory = named_tuple_factory
+>>> rows = session.execute("SELECT name, age FROM users LIMIT 1")
+>>> user = rows[0]
+
+>>> # you can access field by their name:
+>>> print "name: %s, age: %d" % (user.name, user.age)
+name: Bob, age: 42
+
+>>> # or you can access fields by their position (like a tuple)
+>>> name, age = user
+>>> print "name: %s, age: %d" % (name, age)
+name: Bob, age: 42
+>>> name = user[0]
+>>> age = user[1]
+>>> print "name: %s, age: %d" % (name, age)
+name: Bob, age: 42
+```
+
+#### Versionchanged
+Changed in version 2.0.0: moved from `cassandra.decoder` to `cassandra.query`
+
+### cassandra.query.dict_factory(colnames, rows)
+
+Returns each row as a dict.
+
+Example:
+
+```default
+>>> from cassandra.query import dict_factory
+>>> session = cluster.connect('mykeyspace')
+>>> session.row_factory = dict_factory
+>>> rows = session.execute("SELECT name, age FROM users LIMIT 1")
+>>> print rows[0]
+{u'age': 42, u'name': u'Bob'}
+```
+
+#### Versionchanged
+Changed in version 2.0.0: moved from `cassandra.decoder` to `cassandra.query`
+
+### cassandra.query.ordered_dict_factory(colnames, rows)
+
+Like [`dict_factory()`](#cassandra.query.dict_factory), but returns each row as an OrderedDict,
+so the order of the columns is preserved.
+
+#### Versionchanged
+Changed in version 2.0.0: moved from `cassandra.decoder` to `cassandra.query`
+
+### *class* cassandra.query.SimpleStatement(query_string, retry_policy=None, consistency_level=None, routing_key=None, serial_consistency_level=None, fetch_size=<object object>, keyspace=None, custom_payload=None, is_idempotent=False)
+
+A simple, un-prepared query.
+
+query_string should be a literal CQL statement with the exception
+of parameter placeholders that will be filled through the
+parameters argument of `Session.execute()`.
+
+See [`Statement`](#cassandra.query.Statement) attributes for a description of the other parameters.
+
+### *class* cassandra.query.PreparedStatement
+
+A statement that has been prepared against at least one Cassandra node.
+Instances of this class should not be created directly, but through
+`Session.prepare()`.
+
+A [`PreparedStatement`](#cassandra.query.PreparedStatement) should be prepared only once. Re-preparing a statement
+may affect performance (as the operation requires a network roundtrip).
+
+<b>A note about <code>\*</code> in prepared statements</b>: Do not use `*` in prepared statements if you might
+change the schema of the table being queried. The driver and server each
+maintain a map between metadata for a schema and statements that were
+prepared against that schema. When a user changes a schema, e.g. by adding
+or removing a column, the server invalidates its mappings involving that
+schema. However, there is currently no way to propagate that invalidation
+to drivers. Thus, after a schema change, the driver will incorrectly
+interpret the results of `SELECT *` queries prepared before the schema
+change. This is currently being addressed in [CASSANDRA-10786](https://issues.apache.org/jira/browse/CASSANDRA-10786).
+
+#### bind(values)
+
+Creates and returns a [`BoundStatement`](#cassandra.query.BoundStatement) instance using values.
+
+See [`BoundStatement.bind()`](#cassandra.query.BoundStatement.bind) for rules on input `values`.
+
+### *class* cassandra.query.BoundStatement(prepared_statement, retry_policy=None, consistency_level=None, routing_key=None, serial_consistency_level=None, fetch_size=<object object>, keyspace=None, custom_payload=None)
+
+A prepared statement that has been bound to a particular set of values.
+These may be created directly or through [`PreparedStatement.bind()`](#cassandra.query.PreparedStatement.bind).
+
+prepared_statement should be an instance of [`PreparedStatement`](#cassandra.query.PreparedStatement).
+
+See [`Statement`](#cassandra.query.Statement) attributes for a description of the other parameters.
+
+#### prepared_statement *= None*
+
+The [`PreparedStatement`](#cassandra.query.PreparedStatement) instance that this was created from.
+
+#### values *= None*
+
+The sequence of values that were bound to the prepared statement.
+
+#### bind(values)
+
+Binds a sequence of values for the prepared statement parameters
+and returns this instance.  Note that values *must* be:
+
+* a sequence, even if you are only binding one value, or
+* a dict that relates 1-to-1 between dict keys and columns
+
+#### Versionchanged
+Changed in version 2.6.0: [`UNSET_VALUE`](#cassandra.query.UNSET_VALUE) was introduced. These can be bound as positional parameters
+in a sequence, or by name in a dict. Additionally, when using protocol v4+:
+
+* short sequences will be extended to match bind parameters with UNSET_VALUE
+* names may be omitted from a dict with UNSET_VALUE implied.
+
+#### Versionchanged
+Changed in version 3.0.0: method will not throw if extra keys are present in bound dict (PYTHON-178)
+
+#### *property* routing_key
+
+The [`partition_key`](metadata.md#cassandra.metadata.TableMetadata.partition_key) portion of the primary key,
+which can be used to determine which nodes are replicas for the query.
+
+If the partition key is a composite, a list or tuple must be passed in.
+Each key component should be in its packed (binary) format, so all
+components should be strings.
+
+### *class* cassandra.query.Statement
+
+An abstract class representing a single query. There are three subclasses:
+[`SimpleStatement`](#cassandra.query.SimpleStatement), [`BoundStatement`](#cassandra.query.BoundStatement), and [`BatchStatement`](#cassandra.query.BatchStatement).
+These can be passed to `Session.execute()`.
+
+#### retry_policy *= None*
+
+An instance of a [`cassandra.policies.RetryPolicy`](policies.md#cassandra.policies.RetryPolicy) or one of its
+subclasses.  This controls when a query will be retried and how it
+will be retried.
+
+#### consistency_level *= None*
+
+The [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) to be used for this operation.  Defaults
+to `None`, which means that the default consistency level for
+the Session this is executed in will be used.
+
+#### fetch_size *= <object object>*
+
+How many rows will be fetched at a time.  This overrides the default
+of `Session.default_fetch_size`
+
+This only takes effect when protocol version 2 or higher is used.
+See `Cluster.protocol_version` for details.
+
+#### Versionadded
+Added in version 2.0.0.
+
+#### keyspace *= None*
+
+The string name of the keyspace this query acts on. This is used when
+[`TokenAwarePolicy`](policies.md#cassandra.policies.TokenAwarePolicy) is configured in the profile load balancing policy.
+
+It is set implicitly on [`BoundStatement`](#cassandra.query.BoundStatement), and [`BatchStatement`](#cassandra.query.BatchStatement),
+but must be set explicitly on [`SimpleStatement`](#cassandra.query.SimpleStatement).
+
+#### Versionadded
+Added in version 2.1.3.
+
+#### custom_payload *= None*
+
+[Custom Payloads](protocol.md#custom-payload) to be passed to the server.
+
+These are only allowed when using protocol version 4 or higher.
+
+#### Versionadded
+Added in version 2.6.0.
+
+#### is_idempotent *= False*
+
+Flag indicating whether this statement is safe to run multiple times in speculative execution.
+
+#### *property* routing_key
+
+The [`partition_key`](metadata.md#cassandra.metadata.TableMetadata.partition_key) portion of the primary key,
+which can be used to determine which nodes are replicas for the query.
+
+If the partition key is a composite, a list or tuple must be passed in.
+Each key component should be in its packed (binary) format, so all
+components should be strings.
+
+#### *property* serial_consistency_level
+
+The serial consistency level is only used by conditional updates
+(`INSERT`, `UPDATE` and `DELETE` with an `IF` condition).  For
+those, the `serial_consistency_level` defines the consistency level of
+the serial phase (or “paxos” phase) while the normal
+[`consistency_level`](#cassandra.query.Statement.consistency_level) defines the consistency for the “learn” phase,
+i.e. what type of reads will be guaranteed to see the update right away.
+For example, if a conditional write has a [`consistency_level`](#cassandra.query.Statement.consistency_level) of
+[`QUORUM`](../cassandra.md#cassandra.ConsistencyLevel.QUORUM) (and is successful), then a
+[`QUORUM`](../cassandra.md#cassandra.ConsistencyLevel.QUORUM) read is guaranteed to see that write.
+But if the regular [`consistency_level`](#cassandra.query.Statement.consistency_level) of that write is
+[`ANY`](../cassandra.md#cassandra.ConsistencyLevel.ANY), then only a read with a
+[`consistency_level`](#cassandra.query.Statement.consistency_level) of [`SERIAL`](../cassandra.md#cassandra.ConsistencyLevel.SERIAL) is
+guaranteed to see it (even a read with consistency
+[`ALL`](../cassandra.md#cassandra.ConsistencyLevel.ALL) is not guaranteed to be enough).
+
+The serial consistency can only be one of [`SERIAL`](../cassandra.md#cassandra.ConsistencyLevel.SERIAL)
+or [`LOCAL_SERIAL`](../cassandra.md#cassandra.ConsistencyLevel.LOCAL_SERIAL). While `SERIAL` guarantees full
+linearizability (with other `SERIAL` updates), `LOCAL_SERIAL` only
+guarantees it in the local data center.
+
+The serial consistency level is ignored for any query that is not a
+conditional update. Serial reads should use the regular
+[`consistency_level`](#cassandra.query.Statement.consistency_level).
+
+Serial consistency levels may only be used against Cassandra 2.0+
+and the `protocol_version` must be set to 2 or higher.
+
+See [Lightweight Transactions (Compare-and-set)](../../lwt.md) for a discussion on how to work with results returned from
+conditional statements.
+
+#### Versionadded
+Added in version 2.0.0.
+
+### cassandra.query.UNSET_VALUE
+
+Specifies an unset value when binding a prepared statement.
+
+Unset values are ignored, allowing prepared statements to be used without specify
+
+See [https://issues.apache.org/jira/browse/CASSANDRA-7304](https://issues.apache.org/jira/browse/CASSANDRA-7304) for further details on semantics.
+
+#### Versionadded
+Added in version 2.6.0.
+
+Only valid when using native protocol v4+
+
+### *class* cassandra.query.BatchStatement(batch_type=BatchType.LOGGED, retry_policy=None, consistency_level=None)
+
+A protocol-level batch of operations which are applied atomically
+by default.
+
+#### Versionadded
+Added in version 2.0.0.
+
+batch_type specifies The [`BatchType`](#cassandra.query.BatchType) for the batch operation.
+Defaults to [`BatchType.LOGGED`](#cassandra.query.BatchType.LOGGED).
+
+retry_policy should be a [`RetryPolicy`](policies.md#cassandra.policies.RetryPolicy) instance for
+controlling retries on the operation.
+
+consistency_level should be a [`ConsistencyLevel`](../cassandra.md#cassandra.ConsistencyLevel) value
+to be used for all operations in the batch.
+
+custom_payload is a [Custom Payloads](protocol.md#custom-payload) passed to the server.
+Note: as Statement objects are added to the batch, this map is
+updated with any values found in their custom payloads. These are
+only allowed when using protocol version 4 or higher.
+
+Example usage:
+
+```python
+insert_user = session.prepare("INSERT INTO users (name, age) VALUES (?, ?)")
+batch = BatchStatement(consistency_level=ConsistencyLevel.QUORUM)
+
+for (name, age) in users_to_insert:
+    batch.add(insert_user, (name, age))
+
+session.execute(batch)
+```
+
+You can also mix different types of operations within a batch:
+
+```python
+batch = BatchStatement()
+batch.add(SimpleStatement("INSERT INTO users (name, age) VALUES (%s, %s)"), (name, age))
+batch.add(SimpleStatement("DELETE FROM pending_users WHERE name=%s"), (name,))
+session.execute(batch)
+```
+
+#### Versionadded
+Added in version 2.0.0.
+
+#### Versionchanged
+Changed in version 2.1.0: Added serial_consistency_level as a parameter
+
+#### Versionchanged
+Changed in version 2.6.0: Added custom_payload as a parameter
+
+#### serial_consistency_level *= None*
+
+The same as [`Statement.serial_consistency_level`](#cassandra.query.Statement.serial_consistency_level), but is only
+supported when using protocol version 3 or higher.
+
+#### batch_type *= None*
+
+The [`BatchType`](#cassandra.query.BatchType) for the batch operation.  Defaults to
+[`BatchType.LOGGED`](#cassandra.query.BatchType.LOGGED).
+
+#### clear()
+
+This is a convenience method to clear a batch statement for reuse.
+
+*Note:* it should not be used concurrently with uncompleted execution futures executing the same
+`BatchStatement`.
+
+#### add(statement, parameters=None)
+
+Adds a [`Statement`](#cassandra.query.Statement) and optional sequence of parameters
+to be used with the statement to the batch.
+
+Like with other statements, parameters must be a sequence, even
+if there is only one item.
+
+#### add_all(statements, parameters)
+
+Adds a sequence of [`Statement`](#cassandra.query.Statement) objects and a matching sequence
+of parameters to the batch. Statement and parameter sequences must be of equal length or
+one will be truncated. `None` can be used in the parameters position where are needed.
+
+### *class* cassandra.query.BatchType
+
+A BatchType is used with [`BatchStatement`](#cassandra.query.BatchStatement) instances to control
+the atomicity of the batch operation.
+
+#### Versionadded
+Added in version 2.0.0.
+
+#### LOGGED *= BatchType.LOGGED*
+
+Atomic batch operation.
+
+#### UNLOGGED *= BatchType.UNLOGGED*
+
+Non-atomic batch operation.
+
+#### COUNTER *= BatchType.COUNTER*
+
+Batches of counter operations.
+
+### *class* cassandra.query.ValueSequence(iterable=(),)
+
+A wrapper class that is used to specify that a sequence of values should
+be treated as a CQL list of values instead of a single column collection when used
+as part of the parameters argument for `Session.execute()`.
+
+This is typically needed when supplying a list of keys to select.
+For example:
+
+```default
+>>> my_user_ids = ('alice', 'bob', 'charles')
+>>> query = "SELECT * FROM users WHERE user_id IN %s"
+>>> session.execute(query, parameters=[ValueSequence(my_user_ids)])
+```
+
+A wrapper class that is used to specify that a sequence of values should
+be treated as a CQL list of values instead of a single column collection when used
+as part of the parameters argument for `Session.execute()`.
+
+This is typically needed when supplying a list of keys to select.
+For example:
+
+```default
+>>> my_user_ids = ('alice', 'bob', 'charles')
+>>> query = "SELECT * FROM users WHERE user_id IN %s"
+>>> session.execute(query, parameters=[ValueSequence(my_user_ids)])
+```
+
+### *class* cassandra.query.QueryTrace
+
+A trace of the duration and events that occurred when executing
+an operation.
+
+#### request_type *= None*
+
+A string that very generally describes the traced operation.
+
+#### duration *= None*
+
+A `datetime.timedelta` measure of the duration of the query.
+
+#### client *= None*
+
+The IP address of the client that issued this request
+
+This is only available when using Cassandra 2.2+
+
+#### coordinator *= None*
+
+The IP address of the host that acted as coordinator for this request.
+
+#### parameters *= None*
+
+A `dict` of parameters for the traced operation, such as the
+specific query string.
+
+#### started_at *= None*
+
+A UTC `datetime.datetime` object describing when the operation
+was started.
+
+#### events *= None*
+
+A chronologically sorted list of [`TraceEvent`](#cassandra.query.TraceEvent) instances
+representing the steps the traced operation went through.  This
+corresponds to the rows in `system_traces.events` for this tracing
+session.
+
+#### trace_id *= None*
+
+`uuid.UUID` unique identifier for this tracing session.  Matches
+the `session_id` column in `system_traces.sessions` and
+`system_traces.events`.
+
+#### populate(max_wait=2.0, wait_for_complete=True, query_cl=None)
+
+Retrieves the actual tracing details from Cassandra and populates the
+attributes of this instance.  Because tracing details are stored
+asynchronously by Cassandra, this may need to retry the session
+detail fetch.  If the trace is still not available after max_wait
+seconds, [`TraceUnavailable`](#cassandra.query.TraceUnavailable) will be raised; if max_wait is
+`None`, this will retry forever.
+
+wait_for_complete=False bypasses the wait for duration to be populated.
+This can be used to query events from partial sessions.
+
+query_cl specifies a consistency level to use for polling the trace tables,
+if it should be different than the session default.
+
+### *class* cassandra.query.TraceEvent
+
+Representation of a single event within a query trace.
+
+#### description *= None*
+
+A brief description of the event.
+
+#### datetime *= None*
+
+A UTC `datetime.datetime` marking when the event occurred.
+
+#### source *= None*
+
+The IP address of the node this event occurred on.
+
+#### source_elapsed *= None*
+
+A `datetime.timedelta` measuring the amount of time until
+this event occurred starting from when [`source`](#cassandra.query.TraceEvent.source) first
+received the query.
+
+#### thread_name *= None*
+
+The name of the thread that this event occurred on.
+
+### *exception* cassandra.query.TraceUnavailable
+
+Raised when complete trace details cannot be fetched from Cassandra.
+
 
 # query.md
 
@@ -5311,7 +7453,7 @@ automatically paged.
 
 By default, `Session.default_fetch_size` controls how many rows will
 be fetched per page.  This can be overridden per-query by setting
-`fetch_size` on a `Statement`.  By default, each page
+[`fetch_size`](api/cassandra/query.md#cassandra.query.Statement.fetch_size) on a [`Statement`](api/cassandra/query.md#cassandra.query.Statement).  By default, each page
 will contain at most 5000 rows.
 
 ## Handling Paged Results
@@ -5961,8 +8103,8 @@ If you create your SSLContext using [ssl.create_default_context](https://docs.py
 be aware that SSLContext.check_hostname is set to True by default, so the hostname validation will be done
 by Python and not the driver. For this reason, we need to set the server_hostname at best effort, which is the
 resolved ip address. If this validation needs to be done against the FQDN, consider enabling it using the ssl_options
-as described in the following examples or implement your own `EndPoint` and
-`EndPointFactory`.
+as described in the following examples or implement your own [`EndPoint`](api/cassandra/connection.md#cassandra.connection.EndPoint) and
+[`EndPointFactory`](api/cassandra/connection.md#cassandra.connection.EndPointFactory).
 
 The following examples assume you have generated your Cassandra certificate and
 keystore files with these intructions:
@@ -6442,9 +8584,9 @@ a warning when prepend is used. Subsequent versions will have this warning remov
 ### Date Column Type
 
 The Date column type in legacy cqlengine used a `timestamp` CQL type and truncated the time.
-Going forward, the `Date` type represents a `date` for Cassandra 2.2+
+Going forward, the [`Date`](../api/cassandra/cqlengine/columns.md#cassandra.cqlengine.columns.Date) type represents a `date` for Cassandra 2.2+
 ([PYTHON-245](https://datastax-oss.atlassian.net/browse/PYTHON-245)).
-Users of the legacy functionality should convert models to use `DateTime` (which
+Users of the legacy functionality should convert models to use [`DateTime`](../api/cassandra/cqlengine/columns.md#cassandra.cqlengine.columns.DateTime) (which
 uses `timestamp` internally), and use the build-in `datetime.date` for input values.
 
 ## Remove cqlengine
@@ -6516,7 +8658,7 @@ warnings. Future releases will remove these features in favor of the alternative
 ### Float/Double Overload
 
 Previously there was no `Double` column type. Doubles were modeled by specifying `Float(double_precision=True)`.
-This inititializer parameter is now deprecated. Applications should use `Double` for CQL `double`, and `Float`
+This inititializer parameter is now deprecated. Applications should use [`Double`](../api/cassandra/cqlengine/columns.md#cassandra.cqlengine.columns.Double) for CQL `double`, and [`Float`](../api/cassandra/cqlengine/columns.md#cassandra.cqlengine.columns.Float)
 for CQL `float`.
 
 ### Schema Management
@@ -6534,7 +8676,7 @@ intent is simply to make the function match the CQL verb it invokes.
 
 The names for class attributes controlling model inheritance are changing. Changes are as follows:
 
-- Replace ‘polymorphic_key’ in the base class Column definition with `discriminator_column`
+- Replace ‘polymorphic_key’ in the base class Column definition with [`discriminator_column`](../api/cassandra/cqlengine/columns.md#cassandra.cqlengine.columns.Column.discriminator_column)
 - Replace the ‘_\_polymorphic_key_\_’ class attribute the derived classes with `__discriminator_value__`
 
 The functionality is unchanged – the intent here is to make the names and language around these attributes more precise.
@@ -6579,7 +8721,7 @@ class Dog(Pet):
 
 ### TimeUUID.from_datetime
 
-This function is deprecated in favor of the core utility function `uuid_from_time()`.
+This function is deprecated in favor of the core utility function [`uuid_from_time()`](../api/cassandra/util.md#cassandra.util.uuid_from_time).
 
 
 # upgrading.md
@@ -6738,7 +8880,7 @@ returned for each query:
 
 [PYTHON-178](https://datastax-oss.atlassian.net/browse/PYTHON-178Cassadfasdf)
 
-Previously, `BoundStatement.bind()` would raise if a mapping
+Previously, [`BoundStatement.bind()`](api/cassandra/query.md#cassandra.query.BoundStatement.bind) would raise if a mapping
 was passed with extra names not found in the prepared statement.
 
 Behavior in 3.0+ is to ignore extra names.
@@ -6751,7 +8893,7 @@ Previously the driver had a soft dependency on `blist sortedset`, using
 that where available and using an internal fallback where possible.
 
 Now, the driver never chooses the `blist` variant, instead returning the
-internal `util.SortedSet` for all `set` results. The class implements
+internal [`util.SortedSet`](api/cassandra/util.md#cassandra.util.SortedSet) for all `set` results. The class implements
 all standard set operations, so no integration code should need to change unless
 it explicitly checks for `sortedset` type.
 
@@ -6768,7 +8910,7 @@ The present API is documented: [`cassandra.metadata`](api/cassandra/metadata.md#
 * All types are now exposed as CQL types instead of types derived from the internal server implementation
 * Some metadata attributes have changed names to match current nomenclature (for example, `Index.kind` in place of `Index.type`).
 * Some metadata attributes removed
-  * `TableMetadata.keyspace` reference replaced with `TableMetadata.keyspace_name`
+  * `TableMetadata.keyspace` reference replaced with [`TableMetadata.keyspace_name`](api/cassandra/metadata.md#cassandra.metadata.TableMetadata.keyspace_name)
   * `ColumnMetadata.index` is removed table- and keyspace-level mappings are still maintained
 
 ### Several deprecated features are removed
@@ -6921,7 +9063,7 @@ With version 2 of the native protocol, you can now batch statements at
 the protocol level. This allows you to use many different prepared
 statements within a single batch.
 
-See `BatchStatement` for details and usage examples.
+See [`BatchStatement`](api/cassandra/query.md#cassandra.query.BatchStatement) for details and usage examples.
 
 ### SASL-based Authentication
 
@@ -6931,7 +9073,7 @@ See the section on [Security](security.md#security) for details and examples.
 ### Lightweight Transactions
 
 [Lightweight transactions](http://www.datastax.com/dev/blog/lightweight-transactions-in-cassandra-2-0) are another new feature.  To use lightweight transactions, add `IF` clauses
-to your CQL queries and set the `serial_consistency_level`
+to your CQL queries and set the [`serial_consistency_level`](api/cassandra/query.md#cassandra.query.Statement.serial_consistency_level)
 on your statements.
 
 ### Calling Cluster.shutdown()
@@ -6948,13 +9090,13 @@ The original functions have been left in place with a `DeprecationWarning` for
 now:
 
 * [`cassandra.decoder.tuple_factory`](api/cassandra/decoder.md#cassandra.decoder.tuple_factory) has moved to
-  `cassandra.query.tuple_factory`
+  [`cassandra.query.tuple_factory`](api/cassandra/query.md#cassandra.query.tuple_factory)
 * [`cassandra.decoder.named_tuple_factory`](api/cassandra/decoder.md#cassandra.decoder.named_tuple_factory) has moved to
-  `cassandra.query.named_tuple_factory`
+  [`cassandra.query.named_tuple_factory`](api/cassandra/query.md#cassandra.query.named_tuple_factory)
 * [`cassandra.decoder.dict_factory`](api/cassandra/decoder.md#cassandra.decoder.dict_factory) has moved to
-  `cassandra.query.dict_factory`
+  [`cassandra.query.dict_factory`](api/cassandra/query.md#cassandra.query.dict_factory)
 * [`cassandra.decoder.ordered_dict_factory`](api/cassandra/decoder.md#cassandra.decoder.ordered_dict_factory) has moved to
-  `cassandra.query.ordered_dict_factory`
+  [`cassandra.query.ordered_dict_factory`](api/cassandra/query.md#cassandra.query.ordered_dict_factory)
 
 ### Dependency Changes
 
@@ -7099,5 +9241,369 @@ simply return `namedtuple` instances (just like prepared statements do).
 # util.md
 
 # `cassandra.util` - Utilities
+
+### cassandra.util.datetime_from_timestamp(timestamp)
+
+Creates a timezone-agnostic datetime from timestamp (in seconds) in a consistent manner.
+Works around a Windows issue with large negative timestamps (PYTHON-119),
+and rounding differences in Python 3.4 (PYTHON-340).
+
+* **Parameters:**
+  **timestamp** – a unix timestamp, in seconds
+
+### cassandra.util.utc_datetime_from_ms_timestamp(timestamp)
+
+Creates a UTC datetime from a timestamp in milliseconds. See
+[`datetime_from_timestamp()`](#cassandra.util.datetime_from_timestamp).
+
+Raises an OverflowError if the timestamp is out of range for
+`datetime`.
+
+* **Parameters:**
+  **timestamp** – timestamp, in milliseconds
+
+### cassandra.util.ms_timestamp_from_datetime(dt)
+
+Converts a datetime to a timestamp expressed in milliseconds.
+
+* **Parameters:**
+  **dt** – a `datetime.datetime`
+
+### cassandra.util.unix_time_from_uuid1(uuid_arg)
+
+Converts a version 1 `uuid.UUID` to a timestamp with the same precision
+as `time.time()` returns.  This is useful for examining the
+results of queries returning a v1 `UUID`.
+
+* **Parameters:**
+  **uuid_arg** – a version 1 `UUID`
+
+### cassandra.util.datetime_from_uuid1(uuid_arg)
+
+Creates a timezone-agnostic datetime from the timestamp in the
+specified type-1 UUID.
+
+* **Parameters:**
+  **uuid_arg** – a version 1 `UUID`
+
+### cassandra.util.min_uuid_from_time(timestamp)
+
+Generates the minimum TimeUUID (type 1) for a given timestamp, as compared by Cassandra.
+
+See [`uuid_from_time()`](#cassandra.util.uuid_from_time) for argument and return types.
+
+### cassandra.util.max_uuid_from_time(timestamp)
+
+Generates the maximum TimeUUID (type 1) for a given timestamp, as compared by Cassandra.
+
+See [`uuid_from_time()`](#cassandra.util.uuid_from_time) for argument and return types.
+
+### cassandra.util.uuid_from_time(time_arg, node=None, clock_seq=None)
+
+Converts a datetime or timestamp to a type 1 `uuid.UUID`.
+
+* **Parameters:**
+  * **time_arg** – The time to use for the timestamp portion of the UUID.
+    This can either be a `datetime` object or a timestamp
+    in seconds (as returned from `time.time()`).
+  * **node** (*long*) – None integer for the UUID (up to 48 bits). If not specified, this
+    field is randomized.
+  * **clock_seq** (*int*) – Clock sequence field for the UUID (up to 14 bits). If not specified,
+    a random sequence is generated.
+* **Return type:**
+  `uuid.UUID`
+
+### cassandra.util.LOWEST_TIME_UUID *= UUID('00000000-0000-1000-8080-808080808080')*
+
+The lowest possible TimeUUID, as sorted by Cassandra.
+
+### cassandra.util.HIGHEST_TIME_UUID *= UUID('ffffffff-ffff-1fff-bf7f-7f7f7f7f7f7f')*
+
+The highest possible TimeUUID, as sorted by Cassandra.
+
+### *class* cassandra.util.SortedSet(iterable=())
+
+A sorted set based on sorted list
+
+A sorted set implementation is used in this case because it does not
+require its elements to be immutable/hashable.
+
+#Not implemented: update functions, inplace operators
+
+### cassandra.util.sortedset
+
+alias of [`SortedSet`](#cassandra.util.SortedSet)
+
+### *class* cassandra.util.OrderedMap(\*args, \*\*kwargs)
+
+An ordered map that accepts non-hashable types for keys. It also maintains the
+insertion order of items, behaving as OrderedDict in that regard. These maps
+are constructed and read just as normal mapping types, exept that they may
+contain arbitrary collections and other non-hashable items as keys:
+
+```default
+>>> od = OrderedMap([({'one': 1, 'two': 2}, 'value'),
+...                  ({'three': 3, 'four': 4}, 'value2')])
+>>> list(od.keys())
+[{'two': 2, 'one': 1}, {'three': 3, 'four': 4}]
+>>> list(od.values())
+['value', 'value2']
+```
+
+These constructs are needed to support nested collections in Cassandra 2.1.3+,
+where frozen collections can be specified as parameters to others:
+
+```default
+CREATE TABLE example (
+    ...
+    value map<frozen<map<int, int>>, double>
+    ...
+)
+```
+
+This class derives from the (immutable) Mapping API. Objects in these maps
+are not intended be modified.
+
+### *class* cassandra.util.OrderedMapSerializedKey(cass_type, protocol_version)
+
+### *class* cassandra.util.Time(value)
+
+Idealized time, independent of day.
+
+Up to nanosecond resolution
+
+Initializer value can be:
+
+- integer_type: absolute nanoseconds in the day
+- datetime.time: built-in time
+- string_type: a string time of the form “HH:MM:SS[.mmmuuunnn]”
+
+#### *property* hour
+
+The hour component of this time (0-23)
+
+#### *property* minute
+
+The minute component of this time (0-59)
+
+#### *property* second
+
+The second component of this time (0-59)
+
+#### *property* nanosecond
+
+The fractional seconds component of the time, in nanoseconds
+
+#### time()
+
+Return a built-in datetime.time (nanosecond precision truncated to micros).
+
+### *class* cassandra.util.Date(value)
+
+Idealized date: year, month, day
+
+Offers wider year range than datetime.date. For Dates that cannot be represented
+as a datetime.date (because datetime.MINYEAR, datetime.MAXYEAR), this type falls back
+to printing days_from_epoch offset.
+
+Initializer value can be:
+
+- integer_type: absolute days from epoch (1970, 1, 1). Can be negative.
+- datetime.date: built-in date
+- string_type: a string time of the form “yyyy-mm-dd”
+
+#### *property* seconds
+
+Absolute seconds from epoch (can be negative)
+
+#### date()
+
+Return a built-in datetime.date for Dates falling in the years [datetime.MINYEAR, datetime.MAXYEAR]
+
+ValueError is raised for Dates outside this range.
+
+### cassandra.util.inet_ntop(af, packed_ip) → string formatted IP address
+
+Windows doesn’t have socket.inet_pton and socket.inet_ntop until Python 3.4
+This is an alternative impl using ctypes, based on this win_inet_pton project:
+[https://github.com/hickeroar/win_inet_pton](https://github.com/hickeroar/win_inet_pton)
+
+### *class* cassandra.util.Point(x=nan, y=nan)
+
+Represents a point geometry for DSE
+
+#### x *= None*
+
+x coordinate of the point
+
+#### y *= None*
+
+y coordinate of the point
+
+#### *static* from_wkt(s)
+
+Parse a Point geometry from a wkt string and return a new Point object.
+
+### *class* cassandra.util.LineString(coords=())
+
+Represents a linestring geometry for DSE
+
+‘coords\`: a sequence of (x, y) coordinates of points in the linestring
+
+#### coords *= None*
+
+Tuple of (x, y) coordinates in the linestring
+
+#### *static* from_wkt(s)
+
+Parse a LineString geometry from a wkt string and return a new LineString object.
+
+### *class* cassandra.util.Polygon(exterior=(), interiors=None)
+
+Represents a polygon geometry for DSE
+
+‘exterior\`: a sequence of (x, y) coordinates of points in the linestring
+interiors: None, or a sequence of sequences or (x, y) coordinates of points describing interior linear rings
+
+#### exterior *= None*
+
+\_LinearRing representing the exterior of the polygon
+
+#### interiors *= None*
+
+Tuple of \_LinearRings representing interior holes in the polygon
+
+#### *static* from_wkt(s)
+
+Parse a Polygon geometry from a wkt string and return a new Polygon object.
+
+### *class* cassandra.util.Distance(x=nan, y=nan, radius=nan)
+
+Represents a Distance geometry for DSE
+
+#### x *= None*
+
+x coordinate of the center point
+
+#### y *= None*
+
+y coordinate of the center point
+
+#### radius *= None*
+
+radius to represent the distance from the center point
+
+#### *static* from_wkt(s)
+
+Parse a Distance geometry from a wkt string and return a new Distance object.
+
+### *class* cassandra.util.Duration(months=0, days=0, nanoseconds=0)
+
+Cassandra Duration Type
+
+### *class* cassandra.util.DateRangePrecision
+
+An “enum” representing the valid values for `DateRange.precision`.
+
+#### YEAR *= 'YEAR'*
+
+#### MONTH *= 'MONTH'*
+
+#### DAY *= 'DAY'*
+
+#### HOUR *= 'HOUR'*
+
+#### MINUTE *= 'MINUTE'*
+
+#### SECOND *= 'SECOND'*
+
+#### MILLISECOND *= 'MILLISECOND'*
+
+#### PRECISIONS *= ('YEAR', 'MONTH', 'DAY', 'HOUR', 'MINUTE', 'SECOND', 'MILLISECOND')*
+
+### *class* cassandra.util.DateRangeBound(value, precision)
+
+Represents a single date value and its precision for [`DateRange`](#cassandra.util.DateRange).
+
+#### milliseconds
+
+Integer representing milliseconds since the UNIX epoch. May be negative.
+
+#### precision
+
+String representing the precision of a bound. Must be a valid
+[`DateRangePrecision`](#cassandra.util.DateRangePrecision) member.
+
+[`DateRangeBound`](#cassandra.util.DateRangeBound) uses a millisecond offset from the UNIX epoch to
+allow [`DateRange`](#cassandra.util.DateRange) to represent values datetime.datetime cannot.
+For such values, string representions will show this offset rather than the
+CQL representation.
+
+* **Parameters:**
+  * **value** – a value representing ms since the epoch. Accepts an
+    integer or a datetime.
+  * **precision** – a string representing precision
+
+#### datetime()
+
+Return [`milliseconds`](#cassandra.util.DateRangeBound.milliseconds) as a `datetime.datetime` if possible.
+Raises an OverflowError if the value is out of range.
+
+#### *classmethod* from_value(value)
+
+Construct a new [`DateRangeBound`](#cassandra.util.DateRangeBound) from a given value. If
+possible, use the value[‘milliseconds’] and value[‘precision’] keys
+of the argument. Otherwise, use the argument as a (milliseconds,
+precision) iterable.
+
+* **Parameters:**
+  **value** – a dictlike or iterable object
+
+### cassandra.util.OPEN_BOUND *= DateRangeBound(milliseconds=None, precision=None)*
+
+Represents \*, an open value or bound for [`DateRange`](#cassandra.util.DateRange).
+
+### *class* cassandra.util.DateRange(lower_bound=None, upper_bound=None, value=None)
+
+DSE DateRange Type
+
+#### lower_bound
+
+[`DateRangeBound`](#cassandra.util.DateRangeBound) representing the lower bound of a bounded range.
+
+#### upper_bound
+
+[`DateRangeBound`](#cassandra.util.DateRangeBound) representing the upper bound of a bounded range.
+
+#### value
+
+[`DateRangeBound`](#cassandra.util.DateRangeBound) representing the value of a single-value range.
+
+As noted in its documentation, [`DateRangeBound`](#cassandra.util.DateRangeBound) uses a millisecond
+offset from the UNIX epoch to allow [`DateRange`](#cassandra.util.DateRange) to represent values
+datetime.datetime cannot. For such values, string representions will show
+this offset rather than the CQL representation.
+
+* **Parameters:**
+  * **lower_bound** – a [`DateRangeBound`](#cassandra.util.DateRangeBound) or object accepted by
+    [`DateRangeBound.from_value()`](#cassandra.util.DateRangeBound.from_value) to be used as a
+    [`lower_bound`](#cassandra.util.DateRange.lower_bound). Mutually exclusive with value. If
+    upper_bound is specified and this is not, the [`lower_bound`](#cassandra.util.DateRange.lower_bound)
+    will be open.
+  * **upper_bound** – a [`DateRangeBound`](#cassandra.util.DateRangeBound) or object accepted by
+    [`DateRangeBound.from_value()`](#cassandra.util.DateRangeBound.from_value) to be used as a
+    [`upper_bound`](#cassandra.util.DateRange.upper_bound). Mutually exclusive with value. If
+    lower_bound is specified and this is not, the [`upper_bound`](#cassandra.util.DateRange.upper_bound)
+    will be open.
+  * **value** – a [`DateRangeBound`](#cassandra.util.DateRangeBound) or object accepted by
+    [`DateRangeBound.from_value()`](#cassandra.util.DateRangeBound.from_value) to be used as [`value`](#cassandra.util.DateRange.value). Mutually
+    exclusive with lower_bound and lower_bound.
+
+### *class* cassandra.util.Version(version)
+
+Internal minimalist class to compare versions.
+A valid version is: <int>.<int>.<int>.<int or str>.
+
+TODO: when python2 support is removed, use packaging.version.
 
 

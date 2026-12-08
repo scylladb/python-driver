@@ -552,32 +552,26 @@ This allows equality comparison between assigned values and values read back fro
 
 <dl class="py class">
 <dt class="sig sig-object py" id="cassandra.cqlengine.columns.List">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.cqlengine.columns.</span></span><span class="sig-name descname"><span class="pre">List</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value_type</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">default</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;class</span> <span class="pre">'list'&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">frozen</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">**kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.cqlengine.columns.List" title="Link to this definition">¶</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.cqlengine.columns.</span></span><span class="sig-name descname"><span class="pre">List</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value_type</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">default</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;class</span> <span class="pre">'list'&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">**kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.cqlengine.columns.List" title="Link to this definition">¶</a></dt>
 <dd><p>Stores a list of ordered values</p>
 <p><a class="reference external" href="http://www.datastax.com/documentation/cql/3.1/cql/cql_using/use_list_t.html">http://www.datastax.com/documentation/cql/3.1/cql/cql_using/use_list_t.html</a></p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
-<li><p><strong>value_type</strong> – a column class indicating the types of the value</p></li>
-<li><p><strong>frozen</strong> – if True, the collection will be frozen (immutable) and
-use FULL indexes instead of VALUES indexes</p></li>
-</ul>
+<dd class="field-odd"><p><strong>value_type</strong> – a column class indicating the types of the value</p>
 </dd>
 </dl>
 </dd></dl>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="cassandra.cqlengine.columns.Map">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.cqlengine.columns.</span></span><span class="sig-name descname"><span class="pre">Map</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">key_type</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value_type</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">default</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;class</span> <span class="pre">'dict'&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">frozen</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">**kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.cqlengine.columns.Map" title="Link to this definition">¶</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.cqlengine.columns.</span></span><span class="sig-name descname"><span class="pre">Map</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">key_type</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value_type</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">default</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;class</span> <span class="pre">'dict'&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">**kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.cqlengine.columns.Map" title="Link to this definition">¶</a></dt>
 <dd><p>Stores a key -&gt; value map (dictionary)</p>
-<p><a class="reference external" href="https://docs.scylladb.com/manual/stable/cql/types.html#maps">https://docs.scylladb.com/manual/stable/cql/types.html#maps</a></p>
+<p><a class="reference external" href="https://docs.datastax.com/en/dse/6.7/cql/cql/cql_using/useMap.html">https://docs.datastax.com/en/dse/6.7/cql/cql/cql_using/useMap.html</a></p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>key_type</strong> – a column class indicating the types of the key</p></li>
 <li><p><strong>value_type</strong> – a column class indicating the types of the value</p></li>
-<li><p><strong>frozen</strong> – if True, the collection will be frozen (immutable) and
-use FULL indexes instead of VALUES indexes</p></li>
 </ul>
 </dd>
 </dl>
@@ -585,7 +579,7 @@ use FULL indexes instead of VALUES indexes</p></li>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="cassandra.cqlengine.columns.Set">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.cqlengine.columns.</span></span><span class="sig-name descname"><span class="pre">Set</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value_type</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">strict</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">default</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;class</span> <span class="pre">'set'&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">frozen</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">**kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.cqlengine.columns.Set" title="Link to this definition">¶</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cassandra.cqlengine.columns.</span></span><span class="sig-name descname"><span class="pre">Set</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value_type</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">strict</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">default</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;class</span> <span class="pre">'set'&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">**kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cassandra.cqlengine.columns.Set" title="Link to this definition">¶</a></dt>
 <dd><p>Stores a set of unordered, unique values</p>
 <p><a class="reference external" href="http://www.datastax.com/documentation/cql/3.1/cql/cql_using/use_set_t.html">http://www.datastax.com/documentation/cql/3.1/cql/cql_using/use_set_t.html</a></p>
 <dl class="field-list simple">
@@ -594,8 +588,6 @@ use FULL indexes instead of VALUES indexes</p></li>
 <li><p><strong>value_type</strong> – a column class indicating the types of the value</p></li>
 <li><p><strong>strict</strong> – sets whether non set values will be coerced to set
 type on validation, or raise a validation error, defaults to True</p></li>
-<li><p><strong>frozen</strong> – if True, the collection will be frozen (immutable) and
-use FULL indexes instead of VALUES indexes</p></li>
 </ul>
 </dd>
 </dl>
@@ -919,6 +911,38 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             
                 
                     <li>
+                        <a href="../../../../3.29.12-scylla/api/cassandra/cqlengine/columns.html">
+                            3.29.12
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../../3.29.11-scylla/api/cassandra/cqlengine/columns.html">
+                            3.29.11
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../../3.29.10-scylla/api/cassandra/cqlengine/columns.html">
+                            3.29.10
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
+                        <a href="../../../../3.29.9-scylla/api/cassandra/cqlengine/columns.html">
+                            3.29.9
+                        </a>
+                    </li>
+                
+            
+                
+                    <li>
                         <a href="../../../../3.29.8-scylla/api/cassandra/cqlengine/columns.html">
                             3.29.8
                         </a>
@@ -1023,8 +1047,8 @@ See Copyright <a href="https://python-driver.docs.scylladb.com/stable/#copyright
             
                 
                     <li>
-                        <a href="../../../../3.25.4-scylla/api/cassandra/cqlengine/columns.html">
-                            3.25.4
+                        <a href="../../../../3.24.8-scylla/api/cassandra/cqlengine/columns.html">
+                            3.24.8
                         </a>
                     </li>
                 

@@ -63,7 +63,7 @@ not spell it out here.
 
 Date and time in Cassandra are idealized markers, much like `datetime.date` and `datetime.time` in the Python standard
 library. Unlike these Python implementations, the Cassandra encoding supports much wider ranges. To accommodate these
-ranges without overflow, this driver returns these data in custom types: `util.Date` and `util.Time`.
+ranges without overflow, this driver returns these data in custom types: [`util.Date`](api/cassandra/util.md#cassandra.util.Date) and [`util.Time`](api/cassandra/util.md#cassandra.util.Time).
 
 ### Write Path
 
@@ -72,17 +72,17 @@ integer. See [Working with dates](https://github.com/apache/cassandra/blob/trunk
 or [Working with time](https://github.com/apache/cassandra/blob/trunk/doc/cql3/CQL.textile#working-with-time) for details
 on the encoding or string formats.
 
-For prepared statements, the driver accepts anything that can be used to construct the `util.Date` or
-`util.Time` classes. See the linked API docs for details.
+For prepared statements, the driver accepts anything that can be used to construct the [`util.Date`](api/cassandra/util.md#cassandra.util.Date) or
+[`util.Time`](api/cassandra/util.md#cassandra.util.Time) classes. See the linked API docs for details.
 
 ### Read Path
 
 The driver always returns custom types for `date` and `time`.
 
-The driver returns `util.Date` for `date` in order to accommodate the wider range of values without overflow.
+The driver returns [`util.Date`](api/cassandra/util.md#cassandra.util.Date) for `date` in order to accommodate the wider range of values without overflow.
 For applications working within the supported range of [`datetime.MINYEAR`, `datetime.MAXYEAR`], these are easily
-converted to standard `datetime.date` insances using `Date.date()`.
+converted to standard `datetime.date` insances using [`Date.date()`](api/cassandra/util.md#cassandra.util.Date.date).
 
-The driver returns `util.Time` for `time` in order to retain nanosecond precision stored in the database.
+The driver returns [`util.Time`](api/cassandra/util.md#cassandra.util.Time) for `time` in order to retain nanosecond precision stored in the database.
 For applications not concerned with this level of precision, these are easily converted to standard `datetime.time`
-insances using `Time.time()`.
+insances using [`Time.time()`](api/cassandra/util.md#cassandra.util.Time.time).

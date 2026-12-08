@@ -152,7 +152,7 @@ returned for each query:
 
 [PYTHON-178](https://datastax-oss.atlassian.net/browse/PYTHON-178Cassadfasdf)
 
-Previously, `BoundStatement.bind()` would raise if a mapping
+Previously, [`BoundStatement.bind()`](api/cassandra/query.md#cassandra.query.BoundStatement.bind) would raise if a mapping
 was passed with extra names not found in the prepared statement.
 
 Behavior in 3.0+ is to ignore extra names.
@@ -165,7 +165,7 @@ Previously the driver had a soft dependency on `blist sortedset`, using
 that where available and using an internal fallback where possible.
 
 Now, the driver never chooses the `blist` variant, instead returning the
-internal `util.SortedSet` for all `set` results. The class implements
+internal [`util.SortedSet`](api/cassandra/util.md#cassandra.util.SortedSet) for all `set` results. The class implements
 all standard set operations, so no integration code should need to change unless
 it explicitly checks for `sortedset` type.
 
@@ -182,7 +182,7 @@ The present API is documented: [`cassandra.metadata`](api/cassandra/metadata.md#
 * All types are now exposed as CQL types instead of types derived from the internal server implementation
 * Some metadata attributes have changed names to match current nomenclature (for example, `Index.kind` in place of `Index.type`).
 * Some metadata attributes removed
-  * `TableMetadata.keyspace` reference replaced with `TableMetadata.keyspace_name`
+  * `TableMetadata.keyspace` reference replaced with [`TableMetadata.keyspace_name`](api/cassandra/metadata.md#cassandra.metadata.TableMetadata.keyspace_name)
   * `ColumnMetadata.index` is removed table- and keyspace-level mappings are still maintained
 
 ### Several deprecated features are removed
@@ -335,7 +335,7 @@ With version 2 of the native protocol, you can now batch statements at
 the protocol level. This allows you to use many different prepared
 statements within a single batch.
 
-See `BatchStatement` for details and usage examples.
+See [`BatchStatement`](api/cassandra/query.md#cassandra.query.BatchStatement) for details and usage examples.
 
 ### SASL-based Authentication
 
@@ -345,7 +345,7 @@ See the section on [Security](security.md#security) for details and examples.
 ### Lightweight Transactions
 
 [Lightweight transactions](http://www.datastax.com/dev/blog/lightweight-transactions-in-cassandra-2-0) are another new feature.  To use lightweight transactions, add `IF` clauses
-to your CQL queries and set the `serial_consistency_level`
+to your CQL queries and set the [`serial_consistency_level`](api/cassandra/query.md#cassandra.query.Statement.serial_consistency_level)
 on your statements.
 
 ### Calling Cluster.shutdown()
@@ -362,13 +362,13 @@ The original functions have been left in place with a `DeprecationWarning` for
 now:
 
 * [`cassandra.decoder.tuple_factory`](api/cassandra/decoder.md#cassandra.decoder.tuple_factory) has moved to
-  `cassandra.query.tuple_factory`
+  [`cassandra.query.tuple_factory`](api/cassandra/query.md#cassandra.query.tuple_factory)
 * [`cassandra.decoder.named_tuple_factory`](api/cassandra/decoder.md#cassandra.decoder.named_tuple_factory) has moved to
-  `cassandra.query.named_tuple_factory`
+  [`cassandra.query.named_tuple_factory`](api/cassandra/query.md#cassandra.query.named_tuple_factory)
 * [`cassandra.decoder.dict_factory`](api/cassandra/decoder.md#cassandra.decoder.dict_factory) has moved to
-  `cassandra.query.dict_factory`
+  [`cassandra.query.dict_factory`](api/cassandra/query.md#cassandra.query.dict_factory)
 * [`cassandra.decoder.ordered_dict_factory`](api/cassandra/decoder.md#cassandra.decoder.ordered_dict_factory) has moved to
-  `cassandra.query.ordered_dict_factory`
+  [`cassandra.query.ordered_dict_factory`](api/cassandra/query.md#cassandra.query.ordered_dict_factory)
 
 ### Dependency Changes
 

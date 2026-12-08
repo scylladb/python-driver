@@ -4,7 +4,7 @@ Lightweight Transactions (LWTs) are mostly pass-through CQL for the driver. Howe
 the server returns some specialized results indicating the outcome and optional state
 preceding the transaction.
 
-For pertinent execution parameters, see `Statement.serial_consistency_level`.
+For pertinent execution parameters, see [`Statement.serial_consistency_level`](api/cassandra/query.md#cassandra.query.Statement.serial_consistency_level).
 
 This section discusses working with specialized result sets returned by the server for LWTs,
 and how to work with them using the driver.
