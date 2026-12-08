@@ -732,7 +732,15 @@ class StageTests(unittest.TestCase):
                 )
 
     def test_docs_builder_preserves_config_after_single_line_tag_list(self):
+        for raw_target in (False, True):
+            with self.subTest(raw_target=raw_target):
+                self.check_docs_builder_catalog(raw_target)
+
+    def check_docs_builder_catalog(self, raw_target):
         with self.candidate() as (root, validated):
+            Path("docs/Makefile").write_text(
+                "multiversion-raw:\n" if raw_target else "multiversion:\n"
+            )
             conf = Path("docs/conf.py")
             conf.write_text(
                 "TAGS = ['3.29.13-scylla']\n"
@@ -741,7 +749,7 @@ class StageTests(unittest.TestCase):
                 "smv_rename_latest_version = 'stable'\n"
                 "extensions = [\n    'sphinx.ext.autodoc',\n]\n"
             )
-            stages.git("add", "docs/conf.py")
+            stages.git("add", "docs/conf.py", "docs/Makefile")
             stages.git(
                 "-c",
                 "user.name=Test",
@@ -772,7 +780,8 @@ class StageTests(unittest.TestCase):
                 self.assertIn(
                     "extensions = [\n    'sphinx.ext.autodoc',\n]\n", text
                 )
-                self.assertEqual(args[-1], "multiversion-raw")
+                self.assertEqual(args[-1], "multiversion-raw" if raw_target
+                                 else "multiversion")
                 index = docs / "_build/dirhtml/99.0.1-scylla/index.html"
                 index.parent.mkdir(parents=True, exist_ok=True)
                 index.write_text("Built documentation")

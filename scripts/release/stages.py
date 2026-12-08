@@ -594,8 +594,17 @@ def build_docs(candidate, destination, rehearsal):
                         "'hide_version_dropdown', []), "
                         + repr(info["tag"]) + "]\n"
                     )
+            # Pinned master tooling can predate the catalog-generating public
+            # target. Its original multiversion target already preserves ours.
+            makefile = tooling / "docs/Makefile"
+            raw_target = (
+                makefile.is_file() and re.search(
+                    r"^multiversion-raw:", makefile.read_text(), re.M
+                )
+            )
+            target = "multiversion-raw" if raw_target else "multiversion"
             subprocess.run(
-                ["make", "-C", str(tooling / "docs"), "multiversion-raw"],
+                ["make", "-C", str(tooling / "docs"), target],
                 check=True,
                 timeout=3600,
             )
