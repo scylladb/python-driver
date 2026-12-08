@@ -18,7 +18,7 @@ release_catalog = catalog.release_catalog
 prepare = catalog.prepare
 
 
-def prepare_site(root, release_tag=None):
+def prepare_site(root, release_tag=None, published_only=False):
     """Build a dispatched legacy release even outside the menu window."""
     if release_tag:
         if not re.fullmatch(
@@ -29,7 +29,10 @@ def prepare_site(root, release_tag=None):
             ["git", "rev-parse", "--verify", "refs/tags/" + release_tag],
             cwd=root, check=True, capture_output=True,
         )
-    selected = prepare(root)
+    tags = catalog.published_tags(root) if published_only else None
+    if published_only and release_tag and release_tag not in tags:
+        raise ValueError("Release documentation requires a published release.")
+    selected = prepare(root, tags=tags)
     conf_path = root / "docs/conf.py"
     text = re.sub(
         r"\n# BEGIN dispatched release override\n[\s\S]*?"
@@ -51,4 +54,5 @@ def prepare_site(root, release_tag=None):
 
 
 if __name__ == "__main__":
-    prepare_site(ROOT, os.environ.get("RELEASE_DOCS_TAG"))
+    prepare_site(ROOT, os.environ.get("RELEASE_DOCS_TAG"),
+                 os.environ.get("PUBLISHED_DOCS_ONLY") == "true")

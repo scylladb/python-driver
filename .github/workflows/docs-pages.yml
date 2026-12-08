@@ -58,6 +58,8 @@ jobs:
       - name: Build docs
         env:
           RELEASE_DOCS_TAG: ${{ inputs.release-tag }}
+          PUBLISHED_DOCS_ONLY: 'true'
+          GH_TOKEN: ${{ github.token }}
         run: make -C docs dry-run
 
       - name: Retain built site

@@ -2,6 +2,7 @@
 
 import ast
 import importlib.util
+import json
 import os
 import re
 import runpy
@@ -21,6 +22,25 @@ spec.loader.exec_module(catalog)
 
 
 class DocsCatalogTests(unittest.TestCase):
+    def test_production_catalog_waits_for_published_github_release(self):
+        self.git("tag", "3.29.14-scylla")
+        pages = [[{"tag_name": "3.29.13-scylla", "draft": False,
+                   "prerelease": False}], [
+            {"tag_name": "3.29.14-scylla", "draft": True,
+             "prerelease": False}]]
+        with patch.object(catalog.catalog.subprocess, "check_output",
+                          return_value=json.dumps(pages)) as api:
+            catalog.prepare_site(self.root, published_only=True)
+            self.assertEqual(self.values()["TAGS"], ["3.29.13-scylla"])
+            self.assertIn("--paginate", api.call_args.args[0])
+            with self.assertRaisesRegex(ValueError, "published release"):
+                catalog.prepare_site(self.root, "3.29.14-scylla", True)
+        pages[1][0]["draft"] = False
+        with patch.object(catalog.catalog.subprocess, "check_output",
+                          return_value=json.dumps(pages)):
+            catalog.prepare_site(self.root, published_only=True)
+            self.assertIn("3.29.14-scylla", self.values()["TAGS"])
+
     def setUp(self):
         environment = {
             key: value

@@ -1,164 +1,67 @@
 name: Release queue
 
 on:
-  workflow_dispatch:
-    inputs:
-      release-pr:
-        description: Prepared release PR targeting the selected branch
-        type: number
-        required: true
-      rehearsal:
-        description: Fork rehearsal with disposable signing and fake PyPI/docs
-        type: boolean
-        default: true
-      inject-upload-failure:
-        description: Fail fake PyPI after one file to test rerun recovery
-        type: boolean
-        default: false
+  pull_request:
+    types: [opened, synchronize, reopened]
+  merge_group:
+    types: [checks_requested]
 
-# This is a publisher-controlled queue: its finalizer performs the merge.
-# It does not amend GitHub's gh-readonly-queue branches.
+# Validation is disposable; publication has its own non-cancelling lock.
 concurrency:
-  group: staged-python-driver-release
-  cancel-in-progress: false
+  group: release-queue-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
   candidate:
-    name: Prepare release merge candidate
+    name: Inspect native merge group
+    if: github.event_name == 'merge_group' && github.repository == 'scylladb/python-driver'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
+      pull-requests: read
       checks: read
-      actions: write
     outputs:
-      version: ${{ steps.prepare-candidate.outputs.version }}
+      release: ${{ steps.candidate.outputs.release }}
+      version: ${{ steps.candidate.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Preserve queue helpers before checking out candidate code
-        run: |
-          mkdir "$RUNNER_TEMP/tools"
-          cp scripts/release/*.py scripts/release/publisher.asc "$RUNNER_TEMP/tools/"
-      - name: Merge release PR locally and validate its metadata
-        id: prepare-candidate
+      - name: Export exact native queue candidate
+        id: candidate
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_PR: ${{ inputs.release-pr }}
-          REHEARSAL: ${{ inputs.rehearsal }}
-        run: |
-          args=()
-          if [ "$REHEARSAL" = true ]; then args+=(--rehearsal); fi
-          python3 "$RUNNER_TEMP/tools/stages.py" prepare-candidate --pr "$RELEASE_PR" --output "$RUNNER_TEMP/candidate" "${args[@]}"
-      - name: Recheck publisher dry runs before queue validation
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.prepare-candidate.outputs.version }}
-          REHEARSAL: ${{ inputs.rehearsal }}
-        run: |
-          args=()
-          if [ "$REHEARSAL" = true ]; then args+=(--rehearsal); fi
-          python3 "$RUNNER_TEMP/tools/stages.py" request-preflight --version "$VERSION" --output "$RUNNER_TEMP/preflight/request.json" "${args[@]}"
+        run: python3 scripts/release/native_queue.py prepare --output "$RUNNER_TEMP/candidate"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        with:
-          name: release-preflight-request
-          path: ${{ runner.temp }}/preflight
-          if-no-files-found: error
-          overwrite: true
-          retention-days: 90
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: steps.candidate.outputs.release == 'true'
         with:
           name: release-candidate
           path: ${{ runner.temp }}/candidate
           if-no-files-found: error
           retention-days: 90
 
-  publisher-ready:
-    needs: candidate
-    runs-on: ubuntu-24.04
-    timeout-minutes: 340
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
-        with:
-          name: release-preflight-request
-          path: ${{ runner.temp }}/preflight
-      - name: Wait for recorded preflight; reruns resume this same run
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REHEARSAL: ${{ inputs.rehearsal }}
-        run: |
-          args=()
-          if [ "$REHEARSAL" = true ]; then args+=(--rehearsal); fi
-          python3 scripts/release/stages.py wait-preflight --input "$RUNNER_TEMP/preflight/request.json" "${args[@]}"
-
   packages:
-    if: ${{ !inputs.rehearsal }}
+    if: needs.candidate.outputs.release == 'true'
     needs: candidate
     uses: ./.github/workflows/lib-build.yml
     with:
       source-bundle: release-candidate
 
   integration:
-    if: ${{ !inputs.rehearsal }}
+    if: needs.candidate.outputs.release == 'true'
     needs: candidate
     uses: ./.github/workflows/release-matrix.yml
     with:
       release-version: ${{ needs.candidate.outputs.version }}
 
-  rehearsal-packages:
-    if: inputs.rehearsal
-    needs: candidate
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
-        with:
-          name: release-candidate
-          path: ${{ runner.temp }}/candidate
-      - name: Check out exact candidate
-        run: python3 scripts/release/stages.py checkout-candidate --input "$RUNNER_TEMP/candidate"
-      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d
-        with:
-          python-version: '3.13'
-      - name: Build real portable distributions for fork rehearsal
-        env:
-          CASS_DRIVER_NO_EXTENSIONS: '1'
-        run: |
-          uv build
-          uvx --from 'twine==6.2.0' twine check --strict dist/*
-          uv venv "$RUNNER_TEMP/wheel-test"
-          uv pip install --python "$RUNNER_TEMP/wheel-test/bin/python" dist/*.whl
-          (cd "$RUNNER_TEMP"; "$RUNNER_TEMP/wheel-test/bin/python" -c 'import cassandra, cassandra.cluster; print(cassandra.__version__)')
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        with:
-          name: wheels-rehearsal-linux
-          path: dist/*.whl
-          if-no-files-found: error
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        with:
-          name: source-dist
-          path: dist/*.tar.gz
-          if-no-files-found: error
-
   docs:
+    if: needs.candidate.outputs.release == 'true'
     needs: candidate
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -180,12 +83,7 @@ jobs:
         with:
           python-version: '3.14'
       - name: Build candidate docs with a local tag and pinned tooling
-        env:
-          REHEARSAL: ${{ inputs.rehearsal }}
-        run: |
-          args=()
-          if [ "$REHEARSAL" = true ]; then args+=(--rehearsal); fi
-          python3 "$RUNNER_TEMP/tools/stages.py" build-docs --candidate "$RUNNER_TEMP/candidate" --output "$RUNNER_TEMP/docs" "${args[@]}"
+        run: python3 "$RUNNER_TEMP/tools/stages.py" build-docs --candidate "$RUNNER_TEMP/candidate" --output "$RUNNER_TEMP/docs"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: release-docs
@@ -195,6 +93,7 @@ jobs:
           retention-days: 90
 
   helper-tests:
+    if: needs.candidate.outputs.release == 'true'
     needs: candidate
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -215,12 +114,12 @@ jobs:
 
   validation:
     name: Validate release artifacts
-    needs: [candidate, publisher-ready, packages, integration, rehearsal-packages, docs, helper-tests]
+    needs: [candidate, packages, integration, docs, helper-tests]
     if: >-
-      !cancelled() && needs.candidate.result == 'success' && needs.publisher-ready.result == 'success' &&
-      needs.docs.result == 'success' && needs.helper-tests.result == 'success' &&
-      ((inputs.rehearsal && needs.rehearsal-packages.result == 'success') ||
-      (!inputs.rehearsal && needs.packages.result == 'success' && needs.integration.result == 'success'))
+      !cancelled() && needs.candidate.outputs.release == 'true' &&
+      needs.candidate.result == 'success' && needs.packages.result == 'success' &&
+      needs.integration.result == 'success' && needs.docs.result == 'success' &&
+      needs.helper-tests.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -238,15 +137,9 @@ jobs:
           name: release-candidate
           path: ${{ runner.temp }}/candidate
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
-        if: ${{ !inputs.rehearsal }}
         with:
           pattern: wheels-*
           path: ${{ runner.temp }}/builds
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
-        if: inputs.rehearsal
-        with:
-          name: wheels-rehearsal-linux
-          path: ${{ runner.temp }}/builds/wheels-rehearsal-linux
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
           name: source-dist
@@ -256,12 +149,7 @@ jobs:
           name: release-docs
           path: ${{ runner.temp }}/docs
       - name: Validate and collect artifacts before granting credentials
-        env:
-          REHEARSAL: ${{ inputs.rehearsal }}
-        run: |
-          args=()
-          if [ "$REHEARSAL" = true ]; then args+=(--rehearsal); fi
-          python3 "$RUNNER_TEMP/tools/stages.py" validate-artifacts --candidate "$RUNNER_TEMP/candidate" --builds "$RUNNER_TEMP/builds" --docs "$RUNNER_TEMP/docs" --output "$RUNNER_TEMP/validated" "${args[@]}"
+        run: python3 "$RUNNER_TEMP/tools/stages.py" validate-artifacts --candidate "$RUNNER_TEMP/candidate" --builds "$RUNNER_TEMP/builds" --docs "$RUNNER_TEMP/docs" --output "$RUNNER_TEMP/validated"
       - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d
         with:
           python-version: '3.13'
@@ -274,184 +162,19 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-  checkpoint:
-    name: Restore signed release checkpoint
-    needs: validation
-    if: ${{ !cancelled() && needs.validation.result == 'success' }}
+  gate:
+    name: Release queue validation
+    needs: [candidate, validation]
+    if: always()
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      restored: ${{ steps.restore.outputs.restored }}
-      artifact: ${{ steps.restore.outputs.artifact }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Restore original signed checkpoint on reruns
-        id: restore
+      - name: Require successful validation for release merge groups
         env:
-          GH_TOKEN: ${{ github.token }}
-          REHEARSAL: ${{ inputs.rehearsal }}
+          EVENT: ${{ github.event_name }}
+          CANDIDATE: ${{ needs.candidate.result }}
+          RELEASE: ${{ needs.candidate.outputs.release }}
+          VALIDATION: ${{ needs.validation.result }}
         run: |
-          args=()
-          if [ "$REHEARSAL" = true ]; then args+=(--rehearsal); fi
-          python3 scripts/release/stages.py restore-signed --output "$RUNNER_TEMP/signed" "${args[@]}"
-
-  sign:
-    name: Sign validated release
-    needs: checkpoint
-    if: ${{ !cancelled() && needs.checkpoint.result == 'success' && needs.checkpoint.outputs.restored != 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    environment: ${{ inputs.rehearsal && 'release-rehearsal' || 'release' }}
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      artifact: ${{ steps.restore.outputs.artifact || steps.checkpoint.outputs.artifact-id }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Preserve trusted finalizer
-        run: |
-          mkdir "$RUNNER_TEMP/tools"
-          cp scripts/release/*.py scripts/release/publisher.asc "$RUNNER_TEMP/tools/"
-      - name: Recheck original checkpoint before using the signing key
-        id: restore
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REHEARSAL: ${{ inputs.rehearsal }}
-        run: |
-          args=()
-          if [ "$REHEARSAL" = true ]; then args+=(--rehearsal); fi
-          python3 "$RUNNER_TEMP/tools/stages.py" restore-signed --output "$RUNNER_TEMP/signed" "${args[@]}"
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
-        if: steps.restore.outputs.restored != 'true'
-        with:
-          name: release-validated
-          path: ${{ runner.temp }}/validated
-      - name: Create publisher-signed commit and immutable checkpoint
-        if: steps.restore.outputs.restored != 'true'
-        env:
-          REHEARSAL: ${{ inputs.rehearsal }}
-          RELEASE_GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
-          RELEASE_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
-        run: |
-          args=()
-          if [ "$REHEARSAL" = true ]; then args+=(--rehearsal); fi
-          python3 "$RUNNER_TEMP/tools/stages.py" sign-release --input "$RUNNER_TEMP/validated" --output "$RUNNER_TEMP/signed" "${args[@]}"
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        if: steps.restore.outputs.restored != 'true'
-        id: checkpoint
-        with:
-          name: release-signed
-          path: ${{ runner.temp }}/signed
-          if-no-files-found: error
-          retention-days: 90
-
-  finalize:
-    name: Merge validated release
-    needs: [validation, checkpoint, sign]
-    if: >-
-      ${{ !cancelled() && needs.validation.result == 'success' && needs.checkpoint.result == 'success' &&
-          (needs.sign.result == 'success' ||
-           (needs.checkpoint.outputs.restored == 'true' && needs.sign.result == 'skipped')) }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    environment: ${{ inputs.rehearsal && 'release-rehearsal' || 'release' }}
-    permissions:
-      contents: write
-      actions: read
-    outputs:
-      commit: ${{ steps.merge-validated-release.outputs.commit }}
-      artifact: ${{ needs.checkpoint.outputs.artifact || needs.sign.outputs.artifact }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Preserve trusted finalizer
-        run: |
-          mkdir "$RUNNER_TEMP/tools"
-          cp scripts/release/*.py scripts/release/publisher.asc "$RUNNER_TEMP/tools/"
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
-        with:
-          artifact-ids: ${{ needs.checkpoint.outputs.artifact || needs.sign.outputs.artifact }}
-          run-id: ${{ github.run_id }}
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/signed
-      - name: Fast-forward target branch to exact signed merge commit
-        id: merge-validated-release
-        env:
-          GH_TOKEN: ${{ inputs.rehearsal && github.token || secrets.PUBLISHER_TOKEN }}
-          REHEARSAL: ${{ inputs.rehearsal }}
-        run: |
-          args=()
-          if [ "$REHEARSAL" = true ]; then args+=(--rehearsal); fi
-          python3 "$RUNNER_TEMP/tools/stages.py" merge-validated-release --input "$RUNNER_TEMP/signed" "${args[@]}"
-
-  publication-ref:
-    needs: finalize
-    if: ${{ !cancelled() && needs.finalize.result == 'success' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    environment: ${{ inputs.rehearsal && 'release-rehearsal' || 'release' }}
-    permissions:
-      contents: write
-      actions: read
-    outputs:
-      ref: ${{ steps.publication.outputs.ref }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
-        with:
-          artifact-ids: ${{ needs.finalize.outputs.artifact }}
-          run-id: ${{ github.run_id }}
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/signed
-      - name: Pin dispatch to a never-updated publication tag
-        id: publication
-        env:
-          GH_TOKEN: ${{ inputs.rehearsal && github.token || secrets.PUBLISHER_TOKEN }}
-          REHEARSAL: ${{ inputs.rehearsal }}
-        run: |
-          args=()
-          if [ "$REHEARSAL" = true ]; then args+=(--rehearsal); fi
-          python3 scripts/release/stages.py create-publication-ref --input "$RUNNER_TEMP/signed" "${args[@]}"
-
-  publish:
-    needs: [finalize, publication-ref]
-    if: ${{ !cancelled() && needs.finalize.result == 'success' && needs.publication-ref.result == 'success' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      actions: write
-    steps:
-      - name: Dispatch publisher on recorded release commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RELEASE_REF: ${{ needs.publication-ref.outputs.ref }}
-          PRODUCER: ${{ github.run_id }}
-          ARTIFACT: ${{ needs.finalize.outputs.artifact }}
-          COMMIT: ${{ needs.finalize.outputs.commit }}
-          REHEARSAL: ${{ inputs.rehearsal }}
-          INJECT: ${{ inputs.inject-upload-failure }}
-        run: |
-          gh workflow run release-publish.yml --ref "$RELEASE_REF" \
-            -f producer-run="$PRODUCER" -f artifact-id="$ARTIFACT" \
-            -f release-commit="$COMMIT" -f rehearsal="$REHEARSAL" \
-            -f inject-upload-failure="$INJECT"
+          if [ "$EVENT" = pull_request ]; then exit 0; fi
+          test "$CANDIDATE" = success
+          if [ "$RELEASE" = true ]; then test "$VALIDATION" = success; fi

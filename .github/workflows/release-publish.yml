@@ -1,42 +1,30 @@
 name: Release publication
-run-name: ${{ inputs.preflight-only && format('Release preflight {0}', inputs.request-id) || format('Release publication {0}', inputs.release-commit) }}
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('Release preflight {0}', inputs.request-id) || format('Publish native release queue {0}', github.event.workflow_run.id) }}
 
 on:
+  workflow_run:
+    workflows: [Release queue]
+    types: [completed]
+  # Read-only credential checks remain dispatchable; dispatch cannot publish.
   workflow_dispatch:
     inputs:
       preflight-only:
-        description: Check credentials and settings without publishing or merging
+        description: Check settings and credentials without publication
         type: boolean
-        default: false
+        default: true
       request-id:
         description: Preflight caller correlation
         type: string
       version:
         description: Prepared version for preflight
         type: string
-      producer-run:
-        description: Successful release queue run
-        type: string
-        required: false
-      artifact-id:
-        description: Immutable release-signed artifact ID from queue finalizer
-        type: string
-        required: false
-      release-commit:
-        description: Exact publisher-signed commit already landed on this branch
-        type: string
-        required: false
       rehearsal:
-        description: Fork-only fake PyPI and docs publishers
+        description: Fork-only credential rehearsal
         type: boolean
         default: true
-      inject-upload-failure:
-        description: Fail first fake PyPI attempt after one file
-        type: boolean
-        default: false
 
 concurrency:
-  group: ${{ inputs.preflight-only && format('release-preflight-{0}', github.run_id) || 'python-driver-release' }}
+  group: ${{ github.event_name == 'workflow_dispatch' && format('release-preflight-{0}', github.run_id) || 'python-driver-release' }}
   queue: max
   cancel-in-progress: false
 
@@ -46,7 +34,7 @@ permissions:
 
 jobs:
   preflight-checks:
-    if: inputs.preflight-only
+    if: github.event_name == 'workflow_dispatch' && inputs.preflight-only
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -70,7 +58,7 @@ jobs:
 
   preflight:
     needs: preflight-checks
-    if: inputs.preflight-only
+    if: github.event_name == 'workflow_dispatch' && inputs.preflight-only
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: ${{ inputs.rehearsal && 'release-rehearsal' || 'release' }}
@@ -96,43 +84,130 @@ jobs:
           python3 scripts/release/stages.py preflight --version "$VERSION" "${args[@]}"
 
   handoff:
-    name: Verify release producer and checkpoint
-    if: ${{ !inputs.preflight-only }}
+    name: Verify queue producer and wait for landing
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.repository == 'scylladb/python-driver' &&
+      github.event.workflow_run.event == 'merge_group' &&
+      github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 30
+    outputs:
+      landed: ${{ steps.landing.outputs.landed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
-        with:
-          artifact-ids: ${{ inputs.artifact-id }}
-          run-id: ${{ inputs.producer-run }}
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/signed
-      - name: Verify successful producer, artifact ID, signatures and merged source
+      - name: Download and verify the exact queue run's validated artifact
+        id: producer
         env:
           GH_TOKEN: ${{ github.token }}
-          PRODUCER: ${{ inputs.producer-run }}
-          ARTIFACT: ${{ inputs.artifact-id }}
-          COMMIT: ${{ inputs.release-commit }}
-          REHEARSAL: ${{ inputs.rehearsal }}
-        run: |
-          args=()
-          if [ "$REHEARSAL" = true ]; then args+=(--rehearsal); fi
-          python3 scripts/release/stages.py verify-producer --input "$RUNNER_TEMP/signed" --producer-run "$PRODUCER" --artifact-id "$ARTIFACT" --commit "$COMMIT" "${args[@]}"
+        run: python3 scripts/release/native_queue.py download --output "$RUNNER_TEMP/validated"
+      - name: Wait for GitHub to land the tested tree
+        id: landing
+        if: steps.producer.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release/native_queue.py wait-landed --input "$RUNNER_TEMP/validated"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: steps.landing.outputs.landed == 'true'
+        with:
+          name: release-landed
+          overwrite: true
+          path: ${{ runner.temp }}/validated
+          if-no-files-found: error
+          retention-days: 90
+
+  checkpoint:
+    name: Restore original signed publication
+    needs: handoff
+    if: needs.handoff.outputs.landed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      restored: ${{ steps.restore.outputs.restored }}
+      artifact: ${{ steps.restore.outputs.artifact }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Restore immutable signed checkpoint on retries
+        id: restore
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release/native_queue.py restore --output "$RUNNER_TEMP/signed"
+
+  sign:
+    name: Sign landed release
+    needs: checkpoint
+    if: needs.checkpoint.outputs.restored != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: read
+      actions: read
+      issues: read
+    outputs:
+      artifact: ${{ steps.restore.outputs.artifact || steps.signed.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      # Partial reruns retain the successful checkpoint job's old outputs.
+      - name: Recheck original checkpoint before using the signing key
+        id: restore
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release/native_queue.py restore --output "$RUNNER_TEMP/signed"
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        if: steps.restore.outputs.restored != 'true'
+        with:
+          name: release-landed
+          path: ${{ runner.temp }}/validated
+      - name: Check landed queue signing prerequisites
+        if: steps.restore.outputs.restored != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release/native_queue.py prepare-signing --input "$RUNNER_TEMP/validated" --output "$RUNNER_TEMP/signing-input"
+      - name: Sign landed queue tree
+        if: steps.restore.outputs.restored != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          RELEASE_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: python3 scripts/release/native_queue.py sign --input "$RUNNER_TEMP/signing-input" --output "$RUNNER_TEMP/signed"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        id: signed
+        if: steps.restore.outputs.restored != 'true'
+        with:
+          name: release-signed
+          path: ${{ runner.temp }}/signed
+          if-no-files-found: error
+          retention-days: 90
 
   tag:
     name: Publish signed release tag
-    needs: handoff
+    needs: [checkpoint, sign]
+    if: >-
+      !cancelled() && needs.checkpoint.result == 'success' &&
+      (needs.sign.result == 'success' ||
+       (needs.checkpoint.outputs.restored == 'true' && needs.sign.result == 'skipped'))
+    outputs:
+      artifact: ${{ needs.checkpoint.outputs.artifact || needs.sign.outputs.artifact }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment: ${{ inputs.rehearsal && 'release-rehearsal' || 'release' }}
+    environment: release
     permissions:
       actions: read
       contents: write
+      issues: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -141,23 +216,19 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
-          artifact-ids: ${{ inputs.artifact-id }}
-          run-id: ${{ inputs.producer-run }}
+          artifact-ids: ${{ needs.checkpoint.outputs.artifact || needs.sign.outputs.artifact }}
+          run-id: ${{ github.run_id }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/signed
       - name: Push exact retained signed tag
         env:
-          GH_TOKEN: ${{ inputs.rehearsal && github.token || secrets.PUBLISHER_TOKEN }}
-          REHEARSAL: ${{ inputs.rehearsal }}
+          GH_TOKEN: ${{ secrets.PUBLISHER_TOKEN }}
         run: |
-          args=()
-          if [ "$REHEARSAL" = true ]; then args+=(--rehearsal); fi
-          python3 scripts/release/stages.py publish-tag --input "$RUNNER_TEMP/signed" "${args[@]}"
+          python3 scripts/release/stages.py publish-tag --input "$RUNNER_TEMP/signed"
 
   pypi-stage:
     name: Stage missing PyPI packages
     needs: tag
-    if: ${{ !inputs.rehearsal }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -175,8 +246,8 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
-          artifact-ids: ${{ inputs.artifact-id }}
-          run-id: ${{ inputs.producer-run }}
+          artifact-ids: ${{ needs.tag.outputs.artifact }}
+          run-id: ${{ github.run_id }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/signed
       - name: Stage only missing production PyPI files
@@ -195,8 +266,8 @@ jobs:
           retention-days: 90
 
   pypi:
-    needs: pypi-stage
-    if: ${{ !inputs.rehearsal && needs.pypi-stage.outputs.missing == 'true' }}
+    needs: [tag, pypi-stage]
+    if: needs.pypi-stage.outputs.missing == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: release
@@ -213,8 +284,8 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
-          artifact-ids: ${{ inputs.artifact-id }}
-          run-id: ${{ inputs.producer-run }}
+          artifact-ids: ${{ needs.tag.outputs.artifact }}
+          run-id: ${{ github.run_id }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/signed
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
@@ -232,53 +303,12 @@ jobs:
           attestations: true
           skip-existing: true
 
-  rehearsal-pypi:
-    needs: tag
-    if: inputs.rehearsal
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
-        with:
-          artifact-ids: ${{ inputs.artifact-id }}
-          run-id: ${{ inputs.producer-run }}
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/signed
-      - name: Restore fake PyPI state from this publication's previous attempts
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/release/stages.py restore-fake --rehearsal --store "$RUNNER_TEMP/fake-pypi"
-      - name: Fake PyPI upload with immutable file checks
-        env:
-          INJECT: ${{ inputs.inject-upload-failure }}
-        run: |
-          args=()
-          if [ "$INJECT" = true ] && [ "$GITHUB_RUN_ATTEMPT" = 1 ]; then args+=(--fail-after 1); fi
-          python3 scripts/release/stages.py fake-pypi --rehearsal --input "$RUNNER_TEMP/signed" --store "$RUNNER_TEMP/fake-pypi" "${args[@]}"
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        if: always()
-        with:
-          name: rehearsal-pypi-state-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/fake-pypi
-          if-no-files-found: error
-          retention-days: 90
-
   verify-pypi:
-    needs: [pypi-stage, pypi, rehearsal-pypi]
+    needs: [tag, pypi-stage, pypi]
     if: >-
-      ${{ !cancelled() &&
-          ((inputs.rehearsal && needs.rehearsal-pypi.result == 'success') ||
-           (!inputs.rehearsal && needs.pypi-stage.result == 'success' &&
-            (needs.pypi.result == 'success' ||
-             (needs.pypi-stage.outputs.missing == 'false' && needs.pypi.result == 'skipped')))) }}
+      !cancelled() && needs.pypi-stage.result == 'success' &&
+      (needs.pypi.result == 'success' ||
+       (needs.pypi-stage.outputs.missing == 'false' && needs.pypi.result == 'skipped'))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -289,27 +319,23 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
-          artifact-ids: ${{ inputs.artifact-id }}
-          run-id: ${{ inputs.producer-run }}
+          artifact-ids: ${{ needs.tag.outputs.artifact }}
+          run-id: ${{ github.run_id }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/signed
       - name: Verify production PyPI contents
-        if: ${{ !inputs.rehearsal }}
         run: python3 scripts/release/stages.py verify-pypi --input "$RUNNER_TEMP/signed"
-      - name: Verify rehearsal checkpoint
-        if: inputs.rehearsal
-        run: python3 scripts/release/stages.py verify-checkpoint --rehearsal --input "$RUNNER_TEMP/signed"
-
   github:
     name: Publish GitHub release
-    needs: verify-pypi
+    needs: [tag, verify-pypi]
     if: ${{ !cancelled() && needs.verify-pypi.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    environment: ${{ inputs.rehearsal && 'release-rehearsal' || 'release' }}
+    environment: release
     permissions:
       actions: read
       contents: write
+      issues: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -318,21 +344,18 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
-          artifact-ids: ${{ inputs.artifact-id }}
-          run-id: ${{ inputs.producer-run }}
+          artifact-ids: ${{ needs.tag.outputs.artifact }}
+          run-id: ${{ github.run_id }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/signed
       - name: Resume draft assets and publish immutable GitHub release
         env:
-          GH_TOKEN: ${{ inputs.rehearsal && github.token || secrets.PUBLISHER_TOKEN }}
-          REHEARSAL: ${{ inputs.rehearsal }}
+          GH_TOKEN: ${{ secrets.PUBLISHER_TOKEN }}
         run: |
-          args=()
-          if [ "$REHEARSAL" = true ]; then args+=(--rehearsal); fi
-          python3 scripts/release/stages.py publish-github-release --input "$RUNNER_TEMP/signed" "${args[@]}"
+          python3 scripts/release/stages.py publish-github-release --input "$RUNNER_TEMP/signed"
 
   docs:
-    needs: github
+    needs: [tag, github]
     if: ${{ !cancelled() && needs.github.result == 'success' }}
     concurrency:
       group: docs-pages
@@ -343,6 +366,7 @@ jobs:
     permissions:
       actions: read
       contents: write
+      issues: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -351,28 +375,18 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
-          artifact-ids: ${{ inputs.artifact-id }}
-          run-id: ${{ inputs.producer-run }}
+          artifact-ids: ${{ needs.tag.outputs.artifact }}
+          run-id: ${{ github.run_id }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/signed
-      - name: Fake deployment of retained documentation
-        if: inputs.rehearsal
-        run: python3 scripts/release/stages.py fake-docs --rehearsal --input "$RUNNER_TEMP/signed" --store "$RUNNER_TEMP/fake-docs"
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        if: inputs.rehearsal
-        with:
-          name: rehearsal-docs-deployment-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/fake-docs
-          if-no-files-found: error
       - name: Verify and deploy retained production documentation
-        if: ${{ !inputs.rehearsal }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/release/stages.py deploy-docs --input "$RUNNER_TEMP/signed"
 
   refresh-docs:
     needs: docs
-    if: ${{ !cancelled() && !inputs.rehearsal && needs.docs.result == 'success' }}
+    if: ${{ !cancelled() && needs.docs.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

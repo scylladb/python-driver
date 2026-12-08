@@ -12,10 +12,7 @@ import release
 
 
 def concrete_branch(name):
-    return bool(re.fullmatch(r"master|branch-[a-zA-Z0-9._/-]+", name)) and all(
-        part not in ("", ".", "..") and not part.endswith(".lock")
-        for part in name.split("/")
-    ) and ".." not in name and not name.endswith(".")
+    return bool(re.fullmatch(r"master|branch-\d+\.\d+\.x", name))
 
 
 def publisher_actor(value):
@@ -71,13 +68,6 @@ def check(branches, publisher_actors=()):
             ),
             f"Allow branch {branch} in the release environment.",
         )
-    expect(
-        any(
-            p["type"] == "tag" and p["name"] == "release-publish-*"
-            for p in policies
-        ),
-        "Allow tag policy release-publish-* in the release environment.",
-    )
 
     allowed_branches = set(branches)
     for policy in policies:
@@ -120,6 +110,22 @@ def check(branches, publisher_actors=()):
         )
         pr_rules = [rule for rule in rules if rule["type"] == "pull_request"]
         expect(pr_rules, f"Protect {branch} with a pull request requirement.")
+        queue_rules = [rule for rule in rules if rule["type"] == "merge_queue"]
+        expect(queue_rules, f"Enable the native merge queue on {branch}.")
+        for rule in queue_rules:
+            parameters = rule["parameters"]
+            expect(parameters.get("max_entries_to_build") == 1
+                   and parameters.get("max_entries_to_merge") == 1,
+                   f"Validate and merge one queue entry at a time on {branch}.")
+            expect(parameters.get("check_response_timeout_minutes", 0) >= 240,
+                   f"Allow at least 240 minutes for queue checks on {branch}.")
+        expect(any(
+            rule["type"] == "required_status_checks" and any(
+                check["context"] == "Release queue validation"
+                and check.get("integration_id") == 15368
+                for check in rule["parameters"]["required_status_checks"]
+            ) for rule in rules
+        ), f"Require Release queue validation on {branch}.")
         for rule in pr_rules:
             ruleset = release.api(f"rulesets/{rule['ruleset_id']}")
             expect(
@@ -144,7 +150,7 @@ def check(branches, publisher_actors=()):
         if any(rule["type"] == "creation" for rule in ruleset["rules"])
     ]
     expect(
-        bool(creation_rulesets) and all(
+        all(
             release.ADMIN_BYPASS in ruleset["bypass_actors"]
             and all(
                 actor == release.ADMIN_BYPASS
@@ -160,8 +166,9 @@ def check(branches, publisher_actors=()):
         ),
         "Restrict release-publish-* tag creation to administrators and explicitly configured publishers in every matching ruleset.",
     )
+    legacy_refs = release.api("git/matching-refs/tags/release-publish-")
     expect(
-        any(
+        not legacy_refs and not tag_rulesets or any(
             {"update", "deletion"}
             <= {rule["type"] for rule in ruleset["rules"]}
             and not ruleset["bypass_actors"]
@@ -237,7 +244,7 @@ def main():
         not concrete_branch(branch)
         for branch in args.branch
     ):
-        parser.error("Use master or a branch-* maintenance branch.")
+        parser.error("Use master or branch-MAJOR.MINOR.x.")
     errors = check(args.branch, args.publisher_actor)
     for error in errors:
         print(error)
