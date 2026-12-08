@@ -11,7 +11,7 @@ import release
 class SettingsTests(unittest.TestCase):
     def setUp(self):
         self.bypass = [
-            {"actor_id": 42, "actor_type": "Team", "bypass_mode": "always"}
+            dict(release.ADMIN_BYPASS)
         ]
         self.values = {
             "environments/release": {
@@ -94,17 +94,8 @@ class SettingsTests(unittest.TestCase):
                 {"id": 4, "source_type": "Repository", "enforcement": "active"}
             ],
         }
-        self.team = {"id": 42}
 
     def audit(self):
-        def gh(path, **kwargs):
-            if path.endswith("/members?per_page=100"):
-                return [{"login": "scylladb-publisher"}]
-            self.assertEqual(
-                path, "orgs/scylladb/teams/python-driver-publisher"
-            )
-            return self.team
-
         with (
             patch.object(
                 release,
@@ -116,9 +107,10 @@ class SettingsTests(unittest.TestCase):
                 "pages",
                 side_effect=lambda path, key=None: deepcopy(self.lists[path]),
             ),
-            patch.object(release, "gh", side_effect=gh),
+            patch.object(release, "gh") as gh,
         ):
             errors = check_settings.check(["master", "branch-3.29.x"])
+        gh.assert_not_called()
         # The audit uses read-only calls and never a payload or method override.
         self.assertTrue(
             all(
@@ -140,11 +132,11 @@ class SettingsTests(unittest.TestCase):
         self.assertIn("branch-3.29.x", errors[0])
         self.assertIn("tag policy", errors[1])
 
-    def test_missing_team_and_branch_protection_are_both_reported(self):
-        self.team = None
+    def test_missing_admin_bypass_and_branch_protection_are_reported(self):
+        self.values["rulesets/1"]["bypass_actors"] = []
         self.lists["rules/branches/branch-3.29.x"] = []
         errors = "\n".join(self.audit())
-        self.assertIn("Create the dedicated", errors)
+        self.assertIn("Grant all repository admins", errors)
         self.assertIn("Protect branch-3.29.x", errors)
 
     def test_tag_immutability_cannot_have_a_bypass(self):
@@ -198,11 +190,11 @@ class SettingsTests(unittest.TestCase):
 
     def test_missing_environment_does_not_hide_other_prerequisites(self):
         self.values["environments/release"] = None
-        self.team = None
+        self.values["rulesets/1"]["bypass_actors"] = []
         errors = "\n".join(self.audit())
         self.assertIn("Create the release environment", errors)
         self.assertIn("Configure GPG_PRIVATE_KEY", errors)
-        self.assertIn("Create the dedicated", errors)
+        self.assertIn("Grant all repository admins", errors)
 
     def test_excluded_bookkeeping_workflows_are_not_allowed(self):
         for exclusions, count in (

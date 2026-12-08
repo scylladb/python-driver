@@ -29,13 +29,13 @@ def expression(condition, values, cancelled=False):
     )
     condition = condition.replace("cancelled()", repr(cancelled))
     condition = re.sub(
-        r"needs\.[a-z-]+\.(?:result|outputs\.[a-z-]+)|inputs\.[a-z-]+",
+        r"needs\.[a-z-]+\.(?:result|outputs\.[a-z-]+)|inputs\.[a-z-]+|github\.[a-z_.]+",
         lambda match: repr(values[match.group()]),
         condition,
     )
     condition = condition.replace("&&", " and ").replace("||", " or ")
     condition = re.sub(r"!(?!=)", " not ", condition)
-    return eval(" ".join(condition.split()), {"__builtins__": {}}, {})
+    return eval(" ".join(condition.split()), {"__builtins__": {}, "contains": lambda value, part: part.lower() in value.lower()}, {})
 
 
 def gate(job, values, cancelled=False):
@@ -46,6 +46,24 @@ def gate(job, values, cancelled=False):
 
 
 class WorkflowTests(unittest.TestCase):
+    def test_docs_wait_for_publication_with_any_administrator(self):
+        source = WORKFLOW.with_name("docs-pages.yml").read_text()
+        condition = re.search(
+            r"\n    if: (.+?)(?=\n    [a-z-]+:)", source, re.S
+        ).group(1)
+        for event, actor, message, expected in (
+            ("push", "admin", "Release 3.29.14\n\nRelease-Publisher: true", False),
+            ("push", "scylladb-publisher", "Legacy release", False),
+            ("push", "admin", "Update docs", True),
+            ("workflow_dispatch", "admin", "Release-Publisher: true", True),
+        ):
+            with self.subTest(event=event, actor=actor, message=message):
+                self.assertEqual(expression(condition, {
+                    "github.event_name": event,
+                    "github.actor": actor,
+                    "github.event.head_commit.message": message,
+                }), expected)
+
     def test_signing_requires_all_validation_or_original_retained_state(self):
         job = "checkpoint"
         baseline = {

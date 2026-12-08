@@ -35,7 +35,10 @@ concurrency:
 
 jobs:
   release:
-    if: github.event_name != 'push' || github.actor != 'scylladb-publisher'
+    if: >-
+      github.event_name != 'push' ||
+      (github.actor != 'scylladb-publisher' &&
+      !contains(github.event.head_commit.message, 'Release-Publisher: true'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

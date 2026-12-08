@@ -98,15 +98,14 @@ in its deployment branch policies, plus
 the **tag** policy `release-publish-*` for publication. Create two active tag
 rulesets matching `refs/tags/release-publish-*`:
 
-- Restrict creations, with an **Always** bypass only for the dedicated
-  `scylladb/python-driver-publisher` team containing `scylladb-publisher`.
-  Do not grant bypass to repository roles, other teams or `GITHUB_TOKEN`.
+- Restrict creations, with an **Always** bypass for the repository **Admin**
+  role and organization administrators.
 - Restrict updates and deletions, with no bypass actors, including the publisher.
 
 The queue's `publication-ref` job uses `PUBLISHER_TOKEN` to create
-the ref after verifying its signed checkpoint. Other users and workflow tokens
-must be unable to create a matching tag, including one pointing at modified
-workflow code. Keep the publisher credential only in the protected `release`
+the ref after verifying its signed checkpoint. Non-administrators and workflow
+tokens must be unable to create a matching tag, including one pointing at modified
+workflow code. Use a repository administrator credential as `PUBLISHER_TOKEN`. Keep it only in the protected `release`
 environment, and protect every allowed release branch before granting it that
 environment. This prevents untrusted tag revisions from accessing release
 secrets or the PyPI trusted publisher; helper checks alone do not establish that
@@ -122,7 +121,7 @@ python3 scripts/release/check_settings.py --branch master --branch branch-3.29.x
 ```
 
 This read-only check covers environment branch and tag policies, signing-secret
-names, branch protection, publisher-team bypass, publication-ref protection,
+names, branch protection, administrator bypass, publication-ref protection,
 immutable releases and the Actions event policy for PR bookkeeping. It reports
 all missing prerequisites together. Keep branch protection in place before
 allowing a maintenance branch to use the release environment. Passing unit tests
@@ -319,7 +318,7 @@ may be needed.
 ## Publication
 
 The top-level `release.yml` job uses PyPI OIDC with attestations enabled. Before
-upload, it verifies the dedicated publisher team bypass, repository immutability,
+upload, it verifies the administrator Always bypass, repository immutability,
 release blockers, the remote baseline/tag and existing PyPI file hashes. It stages
 only missing packages for upload, then checks that PyPI exposes exactly the
 expected filenames and SHA-256 hashes. It pushes the retained signed commit and
@@ -345,8 +344,10 @@ from Git tags. A maintenance release does not need to merge its source into
 master for its documentation to be published. The release workflow checks that
 dispatch succeeds; docs build and deployment run separately under **Docs / Publish**.
 If that run fails, fix the docs tooling on master and rerun the docs workflow
-there. Automatic docs deployment is suppressed for pushes made by
-`scylladb-publisher`; other changes to master can still rebuild the site.
+there. Signed release commits contain the `Release-Publisher: true` trailer,
+which suppresses automatic docs deployment until publication completes, regardless
+of which administrator pushes them. Legacy pushes from `scylladb-publisher` also
+remain suppressed. Other changes to master can still rebuild the site.
 An older maintenance release keeps a newer GitHub release's Latest designation.
 Docs publication discovers stable tags and selects the newest eight major/minor
 release lines. The newest two lines include every patch; each older line includes
@@ -394,24 +395,23 @@ Configured during this implementation:
 - Environment secrets `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE`, and `PUBLISHER_TOKEN`.
   The existing `~/.repos-gpg/scylladb/python-driver/signing-private.asc` and
   passphrase were supplied through stdin; only `publisher.asc` is committed.
-  The publisher credential belongs to the existing `scylladb-publisher` account.
+  The publisher credential must belong to a repository administrator.
 - Python public certificate registered on `scylladb-publisher`.
 - Repository release immutability enabled for future releases.
 
 Required before the first real release:
 
-1. An organization administrator must create the closed
-   `scylladb/python-driver-publisher` team containing only `scylladb-publisher`,
-   grant that team write access to this repository, and add it as an **Always**
-   bypass actor on each selected release branch's pull request ruleset (`master`
-   currently uses ruleset
-   `3470144`). Retain the pull request rule and other existing rules and actors.
-   The available token cannot create this team because it lacks `admin:org`.
-   Publication checks team membership and every effective pull request ruleset
-   before uploading to PyPI; a missing bypass blocks publication.
+1. Grant the repository **Admin** role and organization administrators an
+   **Always** bypass on each selected release branch's pull request ruleset
+   (`master` uses ruleset `3470144`) and the publication-ref creation ruleset.
+   Keep pull request requirements and all other branch rules. Keep the separate
+   publication-ref update/deletion ruleset without bypass actors. Set
+   `PUBLISHER_TOKEN` to an administrator credential with the repository permissions
+   needed for release operations, including Administration read. No dedicated
+   publisher team or organization-management token scope is required.
 2. A PyPI project owner must register a GitHub trusted publisher for project
    **scylla-driver**, owner **scylladb**, repository **python-driver**, workflow
-   **release.yml**, environment **release**. See
+   **release-publish.yml**, environment **release**. See
    [PyPI registration](https://docs.pypi.org/trusted-publishers/adding-a-publisher/).
    No authenticated PyPI management connection was available during implementation.
 3. Merge this PR and retire the previous PyPI publisher registrations for
@@ -423,7 +423,7 @@ Required before the first real release:
 
 Before allowing `branch-**` in either release environment, extend the ruleset
 requiring reviewed pull requests to the same `branch-**` pattern and retain the
-dedicated publisher team bypass. Protect every matching branch, including new
+administrator Always bypass. Protect every matching branch, including new
 ones, before granting it access to signing secrets. Then allow `branch-**` in the
 selected deployment-branch policies for both `release` and `release-dry-run`.
 Deployment wildcards do not match `/`. For a slash-containing branch such as

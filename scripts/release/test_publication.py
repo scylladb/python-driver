@@ -405,7 +405,7 @@ class PublicationTests(unittest.TestCase):
         }
         with (
             patch.object(
-                release, "gh", return_value={"login": "scylladb-publisher"}
+                release, "gh", return_value={"permissions": {"admin": True}}
             ),
             patch.object(release, "check_push_target",
                          return_value="baseline"),
@@ -476,8 +476,7 @@ class PublicationTests(unittest.TestCase):
                 state = {"baseline": baseline, "commit": signed, "tag": tag,
                          "tag_object": signed}
                 with (
-                    patch.object(release, "gh", return_value={
-                                 "login": "scylladb-publisher"}),
+                    patch.object(release, "gh", return_value={"permissions": {"admin": True}}),
                     patch.object(release, "remote_ref", side_effect=observed),
                     patch.object(release, "git", side_effect=racing_push),
                 ):
@@ -486,57 +485,28 @@ class PublicationTests(unittest.TestCase):
                 self.assertEqual(observed(ref), None if deleted else advanced)
                 self.assertIsNone(observed("refs/tags/" + tag))
 
-    def test_publisher_bypass_is_specific_and_pr_rule_is_preserved(self):
-        for members, actors, accepted in [
-            (
-                [{"login": "scylladb-publisher"}],
-                [
-                    {
-                        "actor_type": "Team",
-                        "actor_id": 99,
-                        "bypass_mode": "always",
-                    }
-                ],
-                True,
-            ),
-            (
-                [{"login": "scylladb-publisher"}, {"login": "contributor"}],
-                [
-                    {
-                        "actor_type": "Team",
-                        "actor_id": 99,
-                        "bypass_mode": "always",
-                    }
-                ],
-                False,
-            ),
-            ([{"login": "scylladb-publisher"}], [], False),
-        ]:
+    def test_administrator_bypass_and_pr_rule_are_required(self):
+        for actors, protected, accepted in (
+            ([release.ADMIN_BYPASS], True, True),
+            ([], True, False),
+            ([dict(release.ADMIN_BYPASS, bypass_mode="pull_request")], True, False),
+            ([dict(release.ADMIN_BYPASS, actor_id=2)], True, False),
+            ([release.ADMIN_BYPASS], False, False),
+        ):
             with (
-                patch.object(
-                    release,
-                    "gh",
-                    side_effect=[
-                        {"login": "scylladb-publisher"},
-                        {"id": 99},
-                        {"state": "active"},
-                        members,
-                    ],
-                ),
-                patch.object(
-                    release,
-                    "api",
-                    side_effect=[
-                        [{"type": "pull_request", "ruleset_id": 123}],
-                        {"bypass_actors": actors},
-                    ],
-                ),
+                self.subTest(actors=actors, protected=protected),
+                patch.object(release, "gh", return_value={"permissions": {"admin": True}}) as gh,
+                patch.object(release, "api", side_effect=[
+                    [{"type": "pull_request", "ruleset_id": 123}] if protected else [],
+                    {"bypass_actors": actors},
+                ]),
             ):
                 if accepted:
                     release.publisher_ready()
                 else:
                     with self.assertRaises(release.Invalid):
                         release.publisher_ready()
+                gh.assert_called_once_with("repos/" + release.REPOSITORY)
 
     def test_maintenance_push_does_not_update_master(self):
         ref = "refs/heads/branch-3.29.x"
@@ -548,7 +518,7 @@ class PublicationTests(unittest.TestCase):
         }
         with (
             patch.object(
-                release, "gh", return_value={"login": "scylladb-publisher"}
+                release, "gh", return_value={"permissions": {"admin": True}}
             ),
             patch.object(release, "launch_ref", return_value=ref),
             patch.object(release, "check_push_target",
@@ -577,12 +547,7 @@ class PublicationTests(unittest.TestCase):
                 patch.object(
                     release,
                     "gh",
-                    side_effect=[
-                        {"login": "scylladb-publisher"},
-                        {"id": 99},
-                        {"state": "active"},
-                        [{"login": "scylladb-publisher"}],
-                    ],
+                    return_value={"permissions": {"admin": True}},
                 ),
                 patch.object(
                     release,
@@ -594,7 +559,7 @@ class PublicationTests(unittest.TestCase):
                 ) as api,
             ):
                 with self.assertRaisesRegex(
-                    release.Invalid, "publisher-only team bypass"
+                    release.Invalid, "administrator Always bypass"
                 ):
                     release.publisher_ready()
                 self.assertEqual(
@@ -606,25 +571,21 @@ class PublicationTests(unittest.TestCase):
         first = [{"type": "pull_request", "ruleset_id": 123}]
         first += [{"type": "required_signatures"}] * 99
         with (
-            patch.object(release, "gh", side_effect=[
-                {"login": "scylladb-publisher"}, {"id": 99},
-                {"state": "active"}, [{"login": "scylladb-publisher"}],
-            ]),
+            patch.object(release, "gh", return_value={"permissions": {"admin": True}}),
             patch.object(release, "api", side_effect=[
                 first, [{"type": "pull_request", "ruleset_id": 456}],
-                {"bypass_actors": [{"actor_type": "Team", "actor_id": 99,
-                                    "bypass_mode": "always"}]},
+                {"bypass_actors": [release.ADMIN_BYPASS]},
                 {"bypass_actors": []},
             ]) as api,
         ):
-            with self.assertRaisesRegex(release.Invalid, "publisher-only team bypass"):
+            with self.assertRaisesRegex(release.Invalid, "administrator Always bypass"):
                 release.publisher_ready()
             self.assertTrue(api.call_args_list[1].args[0].endswith("page=2"))
             self.assertEqual(api.call_args_list[-1].args[0], "rulesets/456")
 
-    def test_wrong_publisher_account_cannot_push(self):
+    def test_non_administrator_cannot_push(self):
         with (
-            patch.object(release, "gh", return_value={"login": "contributor"}),
+            patch.object(release, "gh", return_value={"permissions": {"admin": False}}),
             patch.object(release, "git") as git,
         ):
             with self.assertRaises(release.Invalid):
