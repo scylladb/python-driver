@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -13,6 +14,8 @@ DEPLOY = Path(__file__).resolve().parents[2] / "docs/_utils/deploy.sh"
 VERSION = "3.29.14-scylla"
 
 
+@unittest.skipIf(sys.platform == "win32",
+                 "Documentation deployment requires a POSIX shell")
 class DocsDeploymentTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
