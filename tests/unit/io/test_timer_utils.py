@@ -15,6 +15,7 @@
 
 import gc
 import platform
+from types import SimpleNamespace
 import weakref
 from unittest.mock import Mock
 
@@ -32,6 +33,9 @@ class Clock:
 
     monotonic = time
 
+    def get_clock_info(self, name):
+        return SimpleNamespace(resolution=0)
+
 
 def test_timer_validation_accepts_delayed_scheduling(monkeypatch):
     clock = Clock()
@@ -44,6 +48,31 @@ def test_timer_validation_accepts_delayed_scheduling(monkeypatch):
         return Mock()
 
     utils.submit_and_wait_for_completion(None, create_timer, 0, 3, 1, 10)
+
+
+def test_timer_validation_accepts_coarse_wall_clock(monkeypatch):
+    class CoarseClock(Clock):
+        now = 100.014
+
+        def time(self):
+            # Older Windows wall clocks advance in 1/64-second steps.
+            return int(self.now * 64) / 64
+
+        def get_clock_info(self, name):
+            assert name == 'time'
+            return SimpleNamespace(resolution=1 / 64)
+
+    clock = CoarseClock()
+    monkeypatch.setattr(utils, 'time', clock)
+    monkeypatch.setattr('cassandra.connection.time', clock)
+
+    def create_timer(timeout, callback):
+        timer = Timer(timeout, callback)
+        clock.now = timer.end
+        assert timer.finish(clock.time())
+        return timer
+
+    utils.submit_and_wait_for_completion(None, create_timer, 1, 2, 1, 1)
 
 
 def test_timer_validation_rejects_early_callbacks():
