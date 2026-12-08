@@ -1,0 +1,105 @@
+"""Check the administrator audit against incomplete production setups."""
+
+from copy import deepcopy
+import unittest
+from unittest.mock import patch
+
+import check_settings
+import release
+
+
+class SettingsTests(unittest.TestCase):
+    def setUp(self):
+        self.bypass = [{'actor_id': 42, 'actor_type': 'Team', 'bypass_mode': 'always'}]
+        self.values = {
+            'environments/release': {
+                'deployment_branch_policy': {'protected_branches': False, 'custom_branch_policies': True},
+                'protection_rules': [{'type': 'branch_policy'}],
+            },
+            'immutable-releases': {'enabled': True},
+            'rulesets/1': {'bypass_actors': self.bypass},
+            'rulesets/2': {
+                'conditions': {'ref_name': {'include': ['refs/tags/release-publish-*'], 'exclude': []}},
+                'rules': [{'type': 'creation'}], 'bypass_actors': self.bypass,
+            },
+            'rulesets/3': {
+                'conditions': {'ref_name': {'include': ['refs/tags/release-publish-*'], 'exclude': []}},
+                'rules': [{'type': 'update'}, {'type': 'deletion'}], 'bypass_actors': [],
+            },
+            'actions/policies/4': {
+                'conditions': {'workflow_path': {'include': [
+                    '.github/workflows/label-release-notes.yml', '.github/workflows/call_jira_sync.yml'],
+                    'exclude': []}},
+                'rules': [{'type': 'restrict_action_events', 'parameters': {
+                    'allowed_events': ['pull_request_target', 'workflow_dispatch']}}],
+            },
+        }
+        self.lists = {
+            'environments/release/deployment-branch-policies': [
+                {'type': 'branch', 'name': 'master'},
+                {'type': 'branch', 'name': 'branch-3.29.x'},
+                {'type': 'tag', 'name': 'release-publish-*'},
+            ],
+            'environments/release/secrets': [{'name': name} for name in (
+                'GPG_PRIVATE_KEY', 'GPG_PASSPHRASE', 'PUBLISHER_TOKEN')],
+            'rules/branches/master': [{'type': 'pull_request', 'ruleset_id': 1}],
+            'rules/branches/branch-3.29.x': [{'type': 'pull_request', 'ruleset_id': 1}],
+            'rulesets?includes_parents=true': [
+                {'id': 2, 'target': 'tag', 'enforcement': 'active'},
+                {'id': 3, 'target': 'tag', 'enforcement': 'active'},
+            ],
+            'actions/policies': [{'id': 4, 'source_type': 'Repository', 'enforcement': 'active'}],
+        }
+        self.team = {'id': 42}
+
+    def audit(self):
+        def gh(path, **kwargs):
+            if path.endswith('/members?per_page=100'):
+                return [{'login': 'scylladb-publisher'}]
+            self.assertEqual(path, 'orgs/scylladb/teams/python-driver-publisher')
+            return self.team
+
+        with (patch.object(release, 'api', side_effect=lambda path: deepcopy(self.values[path])) as api,
+              patch.object(release, 'pages', side_effect=lambda path, key=None: deepcopy(self.lists[path])),
+              patch.object(release, 'gh', side_effect=gh)):
+            errors = check_settings.check(['master', 'branch-3.29.x'])
+        # The audit uses read-only calls and never a payload or method override.
+        self.assertTrue(all(len(call.args) == 1 and not call.kwargs for call in api.call_args_list))
+        return errors
+
+    def test_complete_settings_pass(self):
+        self.assertEqual(self.audit(), [])
+
+    def test_master_permission_does_not_cover_maintenance_or_tag(self):
+        self.lists['environments/release/deployment-branch-policies'] = [
+            {'type': 'branch', 'name': 'master'}]
+        errors = self.audit()
+        self.assertEqual(len(errors), 2)
+        self.assertIn('branch-3.29.x', errors[0])
+        self.assertIn('tag policy', errors[1])
+
+    def test_missing_team_and_branch_protection_are_both_reported(self):
+        self.team = None
+        self.lists['rules/branches/branch-3.29.x'] = []
+        errors = '\n'.join(self.audit())
+        self.assertIn('Create the dedicated', errors)
+        self.assertIn('Protect branch-3.29.x', errors)
+
+    def test_tag_immutability_cannot_have_a_bypass(self):
+        self.values['rulesets/3']['bypass_actors'] = self.bypass
+        self.assertIn('without bypass', '\n'.join(self.audit()))
+
+    def test_environment_approval_is_reported(self):
+        self.values['environments/release']['protection_rules'].append({'type': 'required_reviewers'})
+        self.assertIn('approval and wait', '\n'.join(self.audit()))
+
+    def test_bookkeeping_permission_must_cover_both_workflows(self):
+        self.values['actions/policies/4']['conditions']['workflow_path']['include'] = [
+            '.github/workflows/label-release-notes.yml']
+        errors = self.audit()
+        self.assertEqual(len(errors), 1)
+        self.assertIn('call_jira_sync.yml', errors[0])
+
+    def test_disabled_actions_policy_does_not_override_default_block(self):
+        self.lists['actions/policies'][0]['enforcement'] = 'disabled'
+        self.assertEqual(len(self.audit()), 2)
