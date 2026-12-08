@@ -70,14 +70,34 @@ The test suite will emit a warning if it detects this situation.
 Building the Docs
 =================
 
-To build and preview the documentation for the ScyllaDB Python driver locally, you must first manually install `python-driver`.
-This is necessary for autogenerating the reference documentation of the driver.
-You can find detailed instructions on how to install the driver in the `Installation guide <https://python-driver.docs.scylladb.com/stable/installation.html#manual-installation>`_.
+Use ``uv`` to install the locked documentation dependencies and the Python
+version specified by ``requires-python`` in ``docs/pyproject.toml``.
+The reference documentation imports the driver directly from its source tree.
+Run the same strict, build-only check as **Docs / Build PR**::
 
-After installing the driver, you can build the documentation:
-- Make sure you have Python version compatible with docs. You can see supported version in ``docs/pyproject.toml`` - look for ``python`` in ``tool.poetry.dependencies`` section.
-- Install poetry: ``pip install poetry``
-- To preview docs in your browser: ``make -C docs preview``
+    make -C docs test
+
+To build the complete versioned site, including the release catalog and
+redirects, without deploying anything::
+
+    git fetch origin master --tags
+    make -C docs dry-run
+
+This updates the generated ``TAGS`` assignment in ``docs/conf.py``, derives
+the latest stable version from that catalog, and writes the site to
+``docs/_build/dirhtml/``. Versioned
+pages come from committed Git refs; use ``make -C docs test`` to check edits
+in your working tree. Preview local edits with ``make -C docs preview``.
+
+For a CI dry run, dispatch **Docs / Publish** on the branch containing the
+tooling to test, with ``dry-run`` enabled::
+
+    gh workflow run docs-pages.yml --ref <branch> -F dry-run=true
+
+The dry run uploads a ``docs-site`` artifact and skips the deployment job.
+Normal publication uses master. Release validation pins the build tooling,
+Sphinx configuration and templates from master, then builds each release's
+pages and API reference against the driver source from that release's Git ref.
 
 Tests
 =====
@@ -173,7 +193,7 @@ GitHub releases and release notes
 =================================
 
 Use the signed manual release workflow in ``.github/workflows/release.yml``.
-See ``scripts/release/README.md`` for validation, approval, publication and
+See ``scripts/release/README.md`` for validation, credential access, publication and
 recovery instructions. This is the release pipeline; release-note filtering
 adds no separate publication path and does not change its test-skip inputs,
 signing, retained-state recovery or PyPI hash checks.

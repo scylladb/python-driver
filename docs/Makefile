@@ -82,6 +82,14 @@ multiversionpreview: multiversion
 	$(UV) run --frozen python -m http.server 5500 --directory $(BUILDDIR)/dirhtml
 
 # Test commands
+.PHONY: dry-run
+dry-run:
+	$(UV) run --frozen python _utils/catalog.py
+	$(MAKE) multiversion
+	$(MAKE) redirects
+	test -f $(BUILDDIR)/dirhtml/index.html
+	test -f $(BUILDDIR)/dirhtml/stable/index.html
+
 .PHONY: test
 test:
 	$(SPHINXBUILD) -b dirhtml $(TESTSPHINXOPTS) $(BUILDDIR)/dirhtml

@@ -1,0 +1,126 @@
+name: Release PR
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Release PR checks
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      startsWith(github.head_ref, 'release/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.candidate.outputs.version }}
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Validate prepared metadata and portable release guards
+        run: |
+          python3 scripts/release/stages.py validate-pr
+          python3 -m unittest discover -s scripts/release -p 'test_*.py' -v
+      - name: Validate workflow syntax
+        # actionlint 1.7.7 predates GitHub's concurrency.queue setting.
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 -ignore 'unexpected key "queue" for "concurrency" section' .github/workflows/release-pr.yml .github/workflows/release-queue.yml .github/workflows/release-publish.yml
+      - name: Export PR merge candidate for platform tests
+        id: candidate
+        run: python3 scripts/release/stages.py export-pr-candidate --output "$RUNNER_TEMP/candidate"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: release-candidate
+          path: ${{ runner.temp }}/candidate
+          if-no-files-found: error
+      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d
+        with:
+          python-version: '3.14'
+      - name: Build and check real portable packages
+        env:
+          CASS_DRIVER_NO_EXTENSIONS: '1'
+        run: |
+          uv build
+          uvx --from 'twine==6.2.0' twine check --strict dist/*
+      - name: Build documentation before merge
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          args=()
+          if [ "$REPOSITORY" != scylladb/python-driver ]; then args+=(--rehearsal); fi
+          mkdir "$RUNNER_TEMP/tools"
+          cp scripts/release/*.py scripts/release/publisher.asc "$RUNNER_TEMP/tools/"
+          python3 "$RUNNER_TEMP/tools/stages.py" build-docs --candidate "$RUNNER_TEMP/candidate" --output "$RUNNER_TEMP/docs" "${args[@]}"
+      - name: Run publisher dry runs from trusted PR base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          VERSION: ${{ steps.candidate.outputs.version }}
+        run: |
+          args=()
+          if [ "$REPOSITORY" != scylladb/python-driver ]; then args+=(--rehearsal); fi
+          python3 scripts/release/stages.py request-preflight --version "$VERSION" --output "$RUNNER_TEMP/preflight/request.json" "${args[@]}"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: release-preflight-request
+          path: ${{ runner.temp }}/preflight
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 90
+
+  publisher-ready:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: release-preflight-request
+          path: ${{ runner.temp }}/preflight
+      - name: Wait for recorded preflight; reruns resume this same run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          args=()
+          if [ "$REPOSITORY" != scylladb/python-driver ]; then args+=(--rehearsal); fi
+          python3 scripts/release/stages.py wait-preflight --input "$RUNNER_TEMP/preflight/request.json" "${args[@]}"
+
+  packages:
+    if: github.repository == 'scylladb/python-driver'
+    needs: checks
+    uses: ./.github/workflows/lib-build.yml
+    with:
+      source-bundle: release-candidate
+
+  integration:
+    if: github.repository == 'scylladb/python-driver'
+    needs: checks
+    uses: ./.github/workflows/release-matrix.yml
+    with:
+      release-version: ${{ needs.checks.outputs.version }}
+
+  validate:
+    name: Release PR validation
+    needs: [checks, publisher-ready, packages, integration]
+    if: >-
+      !cancelled() && needs.checks.result == 'success' && needs.publisher-ready.result == 'success' &&
+      ((github.repository != 'scylladb/python-driver') ||
+      (needs.packages.result == 'success' && needs.integration.result == 'success'))
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo 'Release metadata, packages, tests, docs and publisher preflight passed.'

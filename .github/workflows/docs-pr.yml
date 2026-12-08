@@ -20,6 +20,10 @@ on:
     paths:
       - "docs/**"
       - ".github/workflows/docs-pr.yml"
+      - ".github/workflows/docs-pages.yml"
+      - "scripts/release/docs_catalog.py"
+      - "tests/unit/test_docs_*.py"
+      - "scripts/release/test_workflow.py"
       - "cassandra/**"
       - "pyproject.toml"
       - "setup.py"
@@ -48,3 +52,8 @@ jobs:
 
       - name: Build docs
         run: make -C docs test
+
+      - name: Check documentation tooling
+        run: |
+          python3 -m unittest discover -s tests/unit -p 'test_docs_*.py' -v
+          python3 -m unittest discover -s scripts/release -p 'test_workflow.py' -v
