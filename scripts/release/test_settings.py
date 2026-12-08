@@ -89,7 +89,10 @@ class SettingsTests(unittest.TestCase):
                     "check_response_timeout_minutes": 360,
                 }},
                 {"type": "required_status_checks", "parameters": {
-                    "required_status_checks": [{"context": "Release queue validation", "integration_id": 15368}],
+                    "required_status_checks": [{
+                        "context": "Release queue validation",
+                        "integration_id": 15368,
+                    }],
                 }}
             ],
             "rules/branches/branch-3.29.x": [
@@ -99,7 +102,10 @@ class SettingsTests(unittest.TestCase):
                     "check_response_timeout_minutes": 360,
                 }},
                 {"type": "required_status_checks", "parameters": {
-                    "required_status_checks": [{"context": "Release queue validation", "integration_id": 15368}],
+                    "required_status_checks": [{
+                        "context": "Release queue validation",
+                        "integration_id": 15368,
+                    }],
                 }}
             ],
             "rulesets?includes_parents=true": [
