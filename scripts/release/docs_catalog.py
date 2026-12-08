@@ -1,10 +1,22 @@
 """Select documentation releases without a maintained tag list."""
 
+import json
 import re
 import subprocess
 
 MAX_MINOR_LINES = 8
 FULL_PATCH_LINES = 2
+
+
+def published_tags(root):
+    """Exclude tags whose release has not completed publication."""
+    pages = json.loads(subprocess.check_output(
+        ["gh", "api", "--paginate", "--slurp",
+         "repos/scylladb/python-driver/releases?per_page=100"],
+        cwd=root, text=True,
+    ))
+    return [item["tag_name"] for page in pages for item in page
+            if not item["draft"] and not item["prerelease"]]
 
 
 def release_catalog(root, tags=None, candidate=None):
