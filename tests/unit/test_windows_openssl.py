@@ -27,7 +27,13 @@ def test_site_startup_registers_dlls_and_retains_handle(tmp_path, monkeypatch):
     handle = object()
     register = Mock(return_value=handle)
     monkeypatch.setattr(os, 'add_dll_directory', register, raising=False)
-    monkeypatch.setattr(sys, 'path', sys.path.copy())
+    active_packages = tmp_path / 'active-wheel-site-packages'
+    active_packages.mkdir()
+    (active_packages / '_scylla_wheel_openssl.py').write_text(
+        "raise AssertionError('Imported the active hook instead of the fixture')\n",
+        encoding='utf-8')
+    monkeypatch.syspath_prepend(str(active_packages))
+    monkeypatch.syspath_prepend(str(packages))
     name = '_scylla_wheel_openssl'
     original = sys.modules.pop(name, None)
     try:
