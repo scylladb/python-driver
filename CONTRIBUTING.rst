@@ -320,12 +320,14 @@ documentation changes also remain in the notes.
 Titles, authors and broad ``chore``/``dependencies`` labels do not determine
 omission.
 
-Labeling runs when a PR opens, changes, reopens, is edited or closes.
-After a merge, the workflow also rechecks PRs merged in the last 30 days on
-any branch. This recovers labels missed when earlier runs could not start
-or failed. A successful run after the failure is required for recovery;
-the workflow cannot repair repository Actions policies that prevent it
-from starting.
+The native merge queue calls ``Classify release notes`` before its required
+validation check can pass. It classifies the queued PR and rechecks PRs merged
+in the last 30 days on any branch. This recovers labels missed when earlier
+runs could not start or failed. Classification uses the repository's existing
+single-entry queue configuration. An unrecognized queue ref fails validation.
+PR opens, edits, updates and closes do not dispatch separate classifier runs.
+A successful queue or manual run is required for recovery; the workflow cannot
+repair repository Actions policies that prevent it from starting.
 ``sync-labels: true`` removes the omission label when filenames stop matching.
 The action reads the labeler configuration from the trusted workflow revision;
 it does not check out or execute code from the PR.
@@ -342,7 +344,9 @@ specific older PRs, pass comma- or space-separated numbers, for example
 individual events and recovery; production and mixed changes remain visible.
 
 Wait for the labeling run to succeed, then review the changed files and actual
-labels. The labeler matches changed filenames; check rename origins manually
+labels. Before enabling queue classification, update the existing scoped
+Actions policy as described in ``scripts/release/README.md``. The labeler
+matches changed filenames; check rename origins manually
 when reviewing moves out of production paths::
 
     gh api --paginate repos/scylladb/python-driver/pulls/123/files --jq '.[] | {filename, status, previous_filename}'

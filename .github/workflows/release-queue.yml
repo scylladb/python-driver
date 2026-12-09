@@ -13,6 +13,14 @@ permissions:
   contents: read
 
 jobs:
+  release-notes:
+    name: Classify release notes
+    uses: ./.github/workflows/label-release-notes.yml
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+
   wheels:
     name: Queue wheel tests
     needs: candidate
@@ -175,20 +183,22 @@ jobs:
 
   gate:
     name: Release queue validation
-    needs: [candidate, wheels, coverage, validation]
+    needs: [candidate, wheels, coverage, validation, release-notes]
     if: always()
     runs-on: ubuntu-24.04
     steps:
-      - name: Require wheel tests, coverage and release validation
+      - name: Require wheel tests, coverage, release validation and note classification
         env:
           CANDIDATE: ${{ needs.candidate.result }}
           RELEASE: ${{ needs.candidate.outputs.release }}
           VALIDATION: ${{ needs.validation.result }}
           WHEELS: ${{ needs.wheels.result }}
           COVERAGE: ${{ needs.coverage.result }}
+          RELEASE_NOTES: ${{ needs.release-notes.result }}
         run: |
           test "$CANDIDATE" = success
           test "$COVERAGE" = success
+          test "$RELEASE_NOTES" = success
           if [ "$RELEASE" = true ]; then
             test "$VALIDATION" = success
           else

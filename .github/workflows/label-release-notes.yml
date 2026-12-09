@@ -1,8 +1,11 @@
 name: Classify release notes
 
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, edited, closed]
+  workflow_call:
+    inputs:
+      pr_number:
+        required: false
+        type: string
   workflow_dispatch:
     inputs:
       pr_number:
@@ -16,11 +19,12 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: release-notes-${{ github.event.pull_request.number || inputs.pr_number }}
+  group: release-notes-${{ github.event.merge_group.head_ref || inputs.pr_number || 'recovery' }}
   cancel-in-progress: false
 
 jobs:
   classify:
+    if: github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -46,28 +50,34 @@ jobs:
                   raise ValueError("Use positive PR numbers separated by commas or spaces.")
               numbers.update(map(int, re.split(r"[\s,]+", requested)))
           else:
-              pr = event.get("pull_request")
-              if pr:
-                  numbers.add(pr["number"])
-              if not pr or event.get("action") == "closed" and pr.get("merged"):
-                  cutoff = (datetime.now(timezone.utc) - timedelta(days=30)).strftime(
-                      "%Y-%m-%dT%H:%M:%SZ"
+              group = event.get("merge_group")
+              if group:
+                  prefix = "refs/heads/gh-readonly-queue/" + group["base_ref"][11:]
+                  match = re.fullmatch(
+                      re.escape(prefix) + r"/pr-([1-9][0-9]*)(?:-[0-9a-f]+)?",
+                      group["head_ref"],
                   )
-                  page = 1
-                  while True:
-                      endpoint = (
-                          f"repos/{os.environ['GITHUB_REPOSITORY']}/pulls"
-                          f"?state=closed&sort=updated&direction=desc&per_page=100&page={page}"
-                      )
-                      pulls = json.loads(subprocess.check_output(
-                          ["gh", "api", endpoint], text=True,
-                      ))
-                      for merged in pulls:
-                          if merged.get("merged_at") and merged["merged_at"] >= cutoff:
-                              numbers.add(merged["number"])
-                      if len(pulls) < 100 or pulls[-1]["updated_at"] < cutoff:
-                          break
-                      page += 1
+                  if event.get("action") != "checks_requested" or not match:
+                      raise ValueError("Cannot identify the single queued PR.")
+                  numbers.add(int(match[1]))
+              cutoff = (datetime.now(timezone.utc) - timedelta(days=30)).strftime(
+                  "%Y-%m-%dT%H:%M:%SZ"
+              )
+              page = 1
+              while True:
+                  endpoint = (
+                      f"repos/{os.environ['GITHUB_REPOSITORY']}/pulls"
+                      f"?state=closed&sort=updated&direction=desc&per_page=100&page={page}"
+                  )
+                  pulls = json.loads(subprocess.check_output(
+                      ["gh", "api", endpoint], text=True,
+                  ))
+                  for merged in pulls:
+                      if merged.get("merged_at") and merged["merged_at"] >= cutoff:
+                          numbers.add(merged["number"])
+                  if len(pulls) < 100 or pulls[-1]["updated_at"] < cutoff:
+                      break
+                  page += 1
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               output.write("numbers<<PRS\n")
               output.write("\n".join(map(str, sorted(numbers))))

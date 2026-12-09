@@ -65,22 +65,53 @@ class ReleaseNotesRecoveryTests(unittest.TestCase):
             "updated_at": ago(updated_days),
         }
 
-    def test_ordinary_events_only_classify_the_affected_pr(self):
-        for action in ("opened", "synchronize", "edited", "reopened", "closed"):
-            with self.subTest(action=action):
-                numbers, calls = self.run_selector({
-                    "action": action, "pull_request": {"number": 42, "merged": False},
-                })
-                self.assertEqual(numbers, [42])
-                self.assertEqual(calls, [])
+    def queue_event(self, number=42, branch="master"):
+        return {
+            "action": "checks_requested",
+            "merge_group": {
+                "base_ref": f"refs/heads/{branch}",
+                "head_ref": f"refs/heads/gh-readonly-queue/{branch}/pr-{number}-abc123",
+            },
+        }
 
-    def test_merge_recovers_missed_prs_across_pages_and_branches(self):
+    def test_queue_classifies_its_unmerged_pr_on_each_maintained_branch(self):
+        for branch in ("master", "branch-3.29.x"):
+            with self.subTest(branch=branch):
+                numbers, calls = self.run_selector(self.queue_event(branch=branch), pages=[[]])
+                self.assertEqual(numbers, [42])
+                self.assertEqual(len(calls), 1)
+
+    def test_unrecognized_queue_refs_and_actions_fail_classification(self):
+        for head_ref in (
+            "refs/heads/unrelated/pr-42-abc123",
+            "refs/heads/gh-readonly-queue/other/pr-42-abc123",
+            "refs/heads/gh-readonly-queue/master/pr-0-abc123",
+            "refs/heads/gh-readonly-queue/master/pr-42-abc123/pr-43-abc123",
+        ):
+            with self.subTest(head_ref=head_ref), self.assertRaises(ValueError):
+                event = self.queue_event()
+                event["merge_group"]["head_ref"] = head_ref
+                self.run_selector(event)
+        event = self.queue_event()
+        event["action"] = "destroyed"
+        with self.assertRaises(ValueError):
+            self.run_selector(event)
+
+    def test_classifier_is_only_invoked_from_the_queue_or_manual_dispatch(self):
+        header = WORKFLOW.read_text().split("\njobs:", 1)[0]
+        self.assertIn("\n  workflow_call:", header)
+        self.assertIn("\n  workflow_dispatch:", header)
+        self.assertNotIn("\n  pull_request_target:", header)
+        self.assertNotIn("\n  pull_request:", header)
+        queue = WORKFLOW.with_name("release-queue.yml").read_text()
+        self.assertIn("uses: ./.github/workflows/label-release-notes.yml", queue)
+        self.assertIn("RELEASE_NOTES: ${{ needs.release-notes.result }}", queue)
+
+    def test_queue_recovers_missed_prs_across_pages_and_branches(self):
         first = [self.pull(1329, merged_days=1)] + [self.pull(1)] * 99
         second = [self.pull(1330, merged_days=2), self.pull(8, merged_days=60),
                   self.pull(9, updated_days=40)]
-        numbers, calls = self.run_selector({
-            "action": "closed", "pull_request": {"number": 1330, "merged": True},
-        }, pages=[first, second])
+        numbers, calls = self.run_selector(self.queue_event(1330), pages=[first, second])
         self.assertEqual(numbers, [1329, 1330])
         self.assertEqual(len(calls), 2)
         for page, call in enumerate(calls, 1):
