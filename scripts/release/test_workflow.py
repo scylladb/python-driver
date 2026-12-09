@@ -118,8 +118,7 @@ class StagedWorkflowTests(unittest.TestCase):
                             for line in command.splitlines())
 
         def run(**values):
-            environment = {**os.environ, "EVENT": "merge_group",
-                           "CANDIDATE": "success", "RELEASE": "false",
+            environment = {**os.environ, "CANDIDATE": "success", "RELEASE": "false",
                            "WHEELS": "success", "COVERAGE": "success",
                            "VALIDATION": "skipped", **values}
             return subprocess.run(["bash", "-e", "-c", command],
@@ -136,8 +135,8 @@ class StagedWorkflowTests(unittest.TestCase):
             with self.subTest(release_validation=result):
                 self.assertNotEqual(run(RELEASE="true", VALIDATION=result), 0)
                 self.assertNotEqual(run(RELEASE="true", VALIDATION="success", COVERAGE=result), 0)
-        self.assertEqual(run(EVENT="pull_request", CANDIDATE="skipped",
-                             WHEELS="skipped", COVERAGE="skipped"), 0)
+        self.assertNotEqual(run(CANDIDATE="skipped",
+                                WHEELS="skipped", COVERAGE="skipped"), 0)
         self.assertIn("needs: [candidate, wheels, coverage, validation]", source)
         # Queue CI runs once under the required workflow, not independently.
         for name in ("build-test.yml", "coverage.yml"):
@@ -146,6 +145,24 @@ class StagedWorkflowTests(unittest.TestCase):
             self.assertIn("\n  workflow_call:", standalone)
         self.assertIn("uses: ./.github/workflows/build-test.yml", workflow.read_text())
         self.assertIn("uses: ./.github/workflows/coverage.yml", workflow.read_text())
+
+    def test_queue_jobs_are_separate_from_the_pr_entry_check(self):
+        queue = WORKFLOW.with_name("release-queue.yml").read_text()
+        entry = WORKFLOW.with_name("pr-checks.yml").read_text()
+        queue_header = queue.split("\njobs:", 1)[0]
+        entry_header, entry_jobs = entry.split("\njobs:", 1)
+        self.assertIn("\n  merge_group:", queue_header)
+        self.assertNotIn("\n  pull_request:", queue_header)
+        self.assertIn("\n  pull_request:", entry_header)
+        self.assertNotIn("\n  merge_group:", entry_header)
+        self.assertNotIn("\n  workflow_call:", entry_header)
+        for source in (queue, entry):
+            self.assertIn("name: Release queue validation", source)
+        self.assertEqual(re.findall(r"^  [a-z-]+:", entry_jobs, re.M),
+                         ["  queue-entry:"])
+        self.assertNotIn("uses:", entry_jobs)
+        self.assertNotIn("secrets.", entry)
+        self.assertNotIn('if [ "$EVENT" = pull_request ]', queue)
 
     def test_publication_reuses_signed_artifact_without_rebuilding(self):
         workflow = WORKFLOW.with_name("release-publish.yml")

@@ -178,6 +178,13 @@ Removing a platform label disables future runs; an in-flight run can be canceled
 in Actions. Platform labels explicitly opt in even with `disable-test-build`.
 They also work for PRs that only change documentation or scripts.
 
+`release-queue.yml` runs only on `merge_group`, so its queue jobs do not
+appear as skipped jobs in ordinary PR runs. A separate `PR checks` workflow
+reports only the required `Release queue validation` entry status on PRs.
+GitHub needs that status before queue entry; the queue workflow reports the
+same status after full validation of the merge-group commit. Pre-release CI
+does not call either workflow.
+
 Full coverage tests the combined merge-group commit in the merge queue. The
 coverage workflow reports a skipped check on ordinary full-plan PRs; narrow
 plans run their selected tests. The required `Release queue validation` gate

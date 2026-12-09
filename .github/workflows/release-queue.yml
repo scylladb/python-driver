@@ -1,8 +1,6 @@
 name: Release queue
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
   merge_group:
     types: [checks_requested]
 
@@ -183,14 +181,12 @@ jobs:
     steps:
       - name: Require wheel tests, coverage and release validation
         env:
-          EVENT: ${{ github.event_name }}
           CANDIDATE: ${{ needs.candidate.result }}
           RELEASE: ${{ needs.candidate.outputs.release }}
           VALIDATION: ${{ needs.validation.result }}
           WHEELS: ${{ needs.wheels.result }}
           COVERAGE: ${{ needs.coverage.result }}
         run: |
-          if [ "$EVENT" = pull_request ]; then exit 0; fi
           test "$CANDIDATE" = success
           test "$COVERAGE" = success
           if [ "$RELEASE" = true ]; then
