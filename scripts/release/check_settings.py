@@ -179,7 +179,7 @@ def check(branches, publisher_actors=()):
 
     bookkeeping = {
         ".github/workflows/label-release-notes.yml": {
-            "pull_request_target", "workflow_dispatch",
+            "merge_group", "workflow_call", "workflow_dispatch",
         },
         ".github/workflows/call_jira_sync.yml": {"pull_request_target"},
     }
@@ -220,7 +220,8 @@ def check(branches, publisher_actors=()):
                     allowed.add(path)
     for path in sorted(bookkeeping):
         expect(path in allowed,
-               f"Allow pull_request_target and required manual events explicitly for {path} in Actions policies.")
+               f"Allow required events for {path} in Actions policies: "
+               + ", ".join(sorted(bookkeeping[path])) + ".")
     return errors
 
 
