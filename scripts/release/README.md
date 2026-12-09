@@ -24,9 +24,11 @@ There is no manual publication dispatch in the permanent release pipeline.
    ```
 2. **Release PR** checks metadata, all wheel platforms, the external integration
    matrix, docs and publisher credential preflight before queue entry.
-3. **Release queue** handles `merge_group: checks_requested`. A package version
-   change identifies a release candidate. It validates the metadata-only diff
-   against the merge group's base and requires successful **Release PR
+3. **Release queue** handles only `merge_group: checks_requested`. The separate
+   **PR checks** workflow reports the single required **Release queue validation**
+   status before queue entry, without displaying the queue jobs in PR runs.
+   A package version change identifies a release candidate. It validates the
+   metadata-only diff against the merge group's base and requires successful **Release PR
    validation** on its exact source PR head. The source PR must produce the
    same merge tree as the single queue entry. It exports GitHub's actual head,
    and builds the five wheel platforms, source distribution, four Scylla targets
@@ -35,7 +37,9 @@ There is no manual publication dispatch in the permanent release pipeline.
    the source, distributions, docs and complete hash inventory for 90 days.
    **Release queue validation** is the required gate. Ordinary PRs and merge
    groups without a version change pass this release-specific gate without
-   publishing; their ordinary CI remains separate.
+   publishing. The same required gate also requires full coverage for every queue
+   entry and Linux x86_64/ARM64 wheel tests for ordinary entries. Release entries
+   satisfy wheel testing through their five-platform package validation.
 4. **Release publication** starts from the successful queue workflow's
    `workflow_run` event. Trusted default-branch helpers verify the exact upstream
    producer run, event, workflow path, source SHA, artifact inventory and bundle.

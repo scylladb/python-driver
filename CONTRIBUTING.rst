@@ -175,6 +175,16 @@ passing run to `Codecov <https://codecov.io/gh/scylladb/python-driver>`_,
 which comments the coverage delta on the pull request. Its statuses are
 informational, so a drop never blocks a merge.
 
+The merge queue also runs this workflow against its combined commit. Its
+required ``Release queue validation`` check requires full coverage to succeed,
+plus Linux x86_64 and ARM64 wheel/unit tests for ordinary entries. Release
+entries use their existing five-platform package validation. PR opt-out labels
+and path exclusions do not skip these queue checks.
+
+``Release queue`` runs only on merge-group events. A separate ``PR checks``
+workflow reports the single required entry status before queue admission,
+without listing skipped queue jobs on PRs.
+
 Running the Benchmarks
 ======================
 There needs to be a version of Scyll running locally so before running the benchmarks, if ccm is installed:

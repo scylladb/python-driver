@@ -16,15 +16,19 @@ on:
       - .github/dependabot.yml
       - .github/pull_request_template.md
       - .github/workflows/docs-*
+  workflow_call:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: wheels-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
 
 jobs:
   test-wheels-build:
     name: "Test wheels building"
-    if: "!contains(github.event.pull_request.labels.*.name, 'disable-test-build')"
+    if: >-
+      github.event_name != 'pull_request' ||
+      !contains(github.event.pull_request.labels.*.name, 'disable-test-build')
     uses: ./.github/workflows/lib-build.yml
     with:
-      smoke_tests: true
+      target: ${{ github.event_name == 'merge_group' && 'linux,linux-aarch64' || 'linux,macos-x86,macos-arm,windows,linux-aarch64' }}
+      smoke_tests: ${{ github.event_name == 'pull_request' }}

@@ -1,8 +1,6 @@
 name: Release queue
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
   merge_group:
     types: [checks_requested]
 
@@ -15,6 +13,19 @@ permissions:
   contents: read
 
 jobs:
+  wheels:
+    name: Queue wheel tests
+    needs: candidate
+    if: needs.candidate.outputs.release == 'false'
+    uses: ./.github/workflows/build-test.yml
+
+  coverage:
+    name: Queue coverage
+    if: github.event_name == 'merge_group'
+    uses: ./.github/workflows/coverage.yml
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
   candidate:
     name: Inspect native merge group
     if: github.event_name == 'merge_group' && github.repository == 'scylladb/python-driver'
@@ -164,17 +175,23 @@ jobs:
 
   gate:
     name: Release queue validation
-    needs: [candidate, validation]
+    needs: [candidate, wheels, coverage, validation]
     if: always()
     runs-on: ubuntu-24.04
     steps:
-      - name: Require successful validation for release merge groups
+      - name: Require wheel tests, coverage and release validation
         env:
-          EVENT: ${{ github.event_name }}
           CANDIDATE: ${{ needs.candidate.result }}
           RELEASE: ${{ needs.candidate.outputs.release }}
           VALIDATION: ${{ needs.validation.result }}
+          WHEELS: ${{ needs.wheels.result }}
+          COVERAGE: ${{ needs.coverage.result }}
         run: |
-          if [ "$EVENT" = pull_request ]; then exit 0; fi
           test "$CANDIDATE" = success
-          if [ "$RELEASE" = true ]; then test "$VALIDATION" = success; fi
+          test "$COVERAGE" = success
+          if [ "$RELEASE" = true ]; then
+            test "$VALIDATION" = success
+          else
+            test "$RELEASE" = false
+            test "$WHEELS" = success
+          fi
