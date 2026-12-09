@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build an immutable, reusable Scylla master test environment. The driver wheel
+# Build an immutable, reusable Scylla release test environment. The driver wheel
 # is installed by each test run, after loading this image.
 set -euo pipefail
 

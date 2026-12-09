@@ -52,19 +52,24 @@ jobs:
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
+  scylla-versions:
+    name: Resolve released Scylla versions
+    if: *run-pre-release
+    uses: ./.github/workflows/pre-release-matrix.yml
+
   integration:
     name: Driver integration tests
-    needs: scylla-image
+    needs: scylla-versions
     if: *run-pre-release
     uses: ./.github/workflows/integration-tests.yml
     with:
-      scylla-image-artifact: scylla-test-image
-      scylla-image-reference: ${{ needs.scylla-image.outputs.reference }}
+      test-matrix: ${{ needs.scylla-versions.outputs.matrix }}
       ignore-disable-label: true
       full-matrix: true
 
   scylla-source:
-    name: Resolve Scylla master and split test.py suites
+    name: Pin LATEST Scylla release and split test.py suites
+    needs: scylla-versions
     if: *run-pre-release
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -77,13 +82,15 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Resolve master once
+      - name: Pin the resolved LATEST release tag
         id: source
+        env:
+          SCYLLA_RELEASE_VERSION: ${{ needs.scylla-versions.outputs.latest-version }}
         run: |
           mkdir scylla-plan
-          python3 scripts/scylla_source.py resolve --output scylla-plan/source.json
+          python3 scripts/scylla_source.py resolve --version "$SCYLLA_RELEASE_VERSION" --output scylla-plan/source.json
 
-      - name: Check out pinned master tests
+      - name: Check out pinned release tests
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: scylladb/scylladb
@@ -102,7 +109,7 @@ jobs:
           path: scylla-plan
 
   scylla-image:
-    name: Build or restore Scylla master test image
+    name: Build or restore LATEST Scylla release test image
     needs: scylla-source
     runs-on: ${{ vars.SCYLLA_BUILD_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 360

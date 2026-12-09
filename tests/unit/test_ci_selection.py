@@ -81,6 +81,7 @@ class SelectionTests(unittest.TestCase):
                 "tests/unit/test_ci_selection.py",
             ]),
             ("scripts/scylla_source.py", ["tests/unit/test_scylla_source.py"]),
+            ("scripts/ci/scylla_matrix.py", ["tests/unit/test_scylla_matrix.py"]),
             ("scripts/release/signing.py", [
                 "scripts/release", "tests/unit/test_release_helpers.py",
             ]),

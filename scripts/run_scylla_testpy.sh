@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run inside the shared image built from the pinned Scylla master commit.
+# Run inside the shared image built from the pinned Scylla release commit.
 set -euo pipefail
 
 : "${SCYLLA_SOURCE:?Set SCYLLA_SOURCE to the built Scylla checkout in the image}"

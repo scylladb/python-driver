@@ -170,9 +170,10 @@ this reason. Modules that are Cython-only with no pure-Python fallback
 at all in that mode, so they are not measured by this script.
 
 CI runs the same script, integration suite included, for all merge-queue
-entries and manual runs through ``.github/workflows/coverage.yml``. Ordinary
-full-plan PR runs report a skipped coverage check without running the suite,
-allowing the same check to be required for queue entry. Narrow plans run the
+entries through the required ``Release queue validation`` workflow and manual
+runs through ``.github/workflows/coverage.yml``. The queue gate requires both
+wheel tests and coverage to succeed. Ordinary full-plan PR runs report a skipped
+coverage check without running the suite. Narrow plans run the
 selected tests described below. The opt-in ``pre-release-ci`` workflow also
 runs full coverage.
 Merge-queue runs test the combined merge-group commit and are not disabled by
@@ -186,6 +187,10 @@ Narrow plans run only the selected integration modules, or no integration tests.
 Merge-queue coverage adds the pure-Python driver paths on the combined commit,
 alongside Linux x86_64 and ARM64 wheel/unit tests. The full integration
 interpreter/reactor matrix is reserved for pre-release and manual runs.
+Pre-release distributes its 11 pairs across released Scylla ``LTS``,
+``LTS-PRIOR``, ``PRIOR`` and ``LATEST`` targets. Its upstream Python/CQL tests
+use source pinned to the ``LATEST`` release tag; no pre-release job tests Scylla
+master.
 Branch pushes do not automatically repeat these test workflows. See
 ``.github/PRE_RELEASE_CI.md`` for the stages and optional platform labels.
 

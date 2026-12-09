@@ -25,6 +25,7 @@ HELPER_TESTS = {
     ".github/workflows/docs-pr.yml": ["scripts/release/test_workflow.py"],
     ".github/workflows/docs-pages.yml": ["scripts/release/test_workflow.py"],
     "scripts/ci/select_tests.py": ["tests/unit/test_ci_selection.py"],
+    "scripts/ci/scylla_matrix.py": ["tests/unit/test_scylla_matrix.py"],
     "scripts/scylla_source.py": ["tests/unit/test_scylla_source.py"],
     "scripts/check_numpy_imports.py": NUMPY_TESTS,
     "scripts/release/release.py": [
