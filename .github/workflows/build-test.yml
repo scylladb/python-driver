@@ -4,8 +4,7 @@ on:
   pull_request:
     branches:
       - master
-  merge_group:
-    types: [checks_requested]
+  workflow_call:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
