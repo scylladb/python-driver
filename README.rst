@@ -63,13 +63,16 @@ Install them with::
     $ pip install scylla-driver-stubs
 
 The package provides type declarations for mypy, Pyright, and other
-compatible tools. It currently targets ``scylla-driver==3.29.13``.
+compatible tools. It currently targets ``scylla-driver==3.29.13`` 
+and requires that exact driver version. Installing it may replace an
+existing version of ``scylla-driver``.
 
 The stubs are independently maintained by Cytanix Ltd. and are not
 officially supported by ScyllaDB.
 
-The source code is available on
-`GitHub <https://github.com/Cytanix/scylla-driver-stubs/>`_.
+For source code, compatibility information, and issues related to
+the stubs, see the
+`Cytanix Github repository <https://github.com/Cytanix/scylla-driver-stubs/>`_.
 
 
 Documentation
