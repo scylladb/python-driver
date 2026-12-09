@@ -283,6 +283,7 @@ class ReleasePublicationGuardTests(unittest.TestCase):
         self.assertTrue(payload["draft"])
         self.assertFalse(payload["prerelease"])
         self.assertEqual(payload["tag_name"], "3.29.14-scylla")
+        self.assertEqual(payload["name"], "Release 3.29.14")
         self.assertEqual(payload["target_commitish"], "signed-commit")
         self.assertIn("SHA256SUMS", payload["body"])
         self.assertEqual(listings, ["releases?per_page=100&page=1"])
