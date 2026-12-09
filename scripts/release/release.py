@@ -982,7 +982,7 @@ def github_release(directory, state):
             payload={
                 "tag_name": state["tag"],
                 "target_commitish": state["commit"],
-                "name": state["tag"],
+                "name": f"Release {state['version']}",
                 "body": f"ScyllaDB Python driver {state['version']}.\n"
                 "See CHANGELOG.rst for release notes. Verify "
                 "assets with publisher.asc and "
