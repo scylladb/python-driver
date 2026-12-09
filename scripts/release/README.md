@@ -35,7 +35,9 @@ There is no manual publication dispatch in the permanent release pipeline.
    the source, distributions, docs and complete hash inventory for 90 days.
    **Release queue validation** is the required gate. Ordinary PRs and merge
    groups without a version change pass this release-specific gate without
-   publishing; their ordinary CI remains separate.
+   publishing. The same required gate also requires full coverage for every queue
+   entry and Linux x86_64/ARM64 wheel tests for ordinary entries. Release entries
+   satisfy wheel testing through their five-platform package validation.
 4. **Release publication** starts from the successful queue workflow's
    `workflow_run` event. Trusted default-branch helpers verify the exact upstream
    producer run, event, workflow path, source SHA, artifact inventory and bundle.

@@ -1,6 +1,8 @@
 """Evaluate the release job gates for skips, recovery, failure and dry runs."""
 
 from pathlib import Path
+import os
+import subprocess
 import re
 import unittest
 from unittest.mock import patch
@@ -106,6 +108,44 @@ class StagedWorkflowTests(unittest.TestCase):
             for forbidden in ("workflow_dispatch:", "merge-validated-release",
                               "create-publication-ref", "git push"):
                 self.assertNotIn(forbidden, source)
+
+    def test_required_queue_gate_rejects_failed_skipped_or_cancelled_ci(self):
+        workflow = WORKFLOW.with_name("release-queue.yml")
+        with patch.object(sys.modules[__name__], "WORKFLOW", workflow):
+            source = job_source("gate")
+        command = source.split("        run: |\n", 1)[1]
+        command = "\n".join(line.removeprefix("          ")
+                            for line in command.splitlines())
+
+        def run(**values):
+            environment = {**os.environ, "EVENT": "merge_group",
+                           "CANDIDATE": "success", "RELEASE": "false",
+                           "WHEELS": "success", "COVERAGE": "success",
+                           "VALIDATION": "skipped", **values}
+            return subprocess.run(["bash", "-e", "-c", command],
+                                  env=environment, capture_output=True).returncode
+
+        self.assertEqual(run(), 0)
+        for dependency in ("CANDIDATE", "WHEELS", "COVERAGE"):
+            for result in ("failure", "cancelled", "skipped"):
+                with self.subTest(dependency=dependency, result=result):
+                    self.assertNotEqual(run(**{dependency: result}), 0)
+        self.assertNotEqual(run(RELEASE=""), 0)
+        self.assertEqual(run(RELEASE="true", VALIDATION="success", WHEELS="skipped"), 0)
+        for result in ("failure", "cancelled", "skipped"):
+            with self.subTest(release_validation=result):
+                self.assertNotEqual(run(RELEASE="true", VALIDATION=result), 0)
+                self.assertNotEqual(run(RELEASE="true", VALIDATION="success", COVERAGE=result), 0)
+        self.assertEqual(run(EVENT="pull_request", CANDIDATE="skipped",
+                             WHEELS="skipped", COVERAGE="skipped"), 0)
+        self.assertIn("needs: [candidate, wheels, coverage, validation]", source)
+        # Queue CI runs once under the required workflow, not independently.
+        for name in ("build-test.yml", "coverage.yml"):
+            standalone = WORKFLOW.with_name(name).read_text()
+            self.assertNotIn("\n  merge_group:", standalone)
+            self.assertIn("\n  workflow_call:", standalone)
+        self.assertIn("uses: ./.github/workflows/build-test.yml", workflow.read_text())
+        self.assertIn("uses: ./.github/workflows/coverage.yml", workflow.read_text())
 
     def test_publication_reuses_signed_artifact_without_rebuilding(self):
         workflow = WORKFLOW.with_name("release-publish.yml")

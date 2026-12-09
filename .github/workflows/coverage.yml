@@ -17,8 +17,6 @@ on:
       - .github/pull_request_template.md
       - .github/workflows/docs-*
   pull_request:
-  merge_group:
-    types: [checks_requested]
   workflow_dispatch:
   workflow_call:
     inputs:
