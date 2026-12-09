@@ -107,7 +107,11 @@ python3 scripts/release/check_settings.py --branch master --branch branch-3.29.x
 
 Keep the scoped **Trusted pull request bookkeeping** Actions policy from
 `scripts/release/bookkeeping-policy.json`. It allows only the release-note
-labeler and Jira sync workflows to use their required events. Create it once,
+labeler and Jira sync workflows to use their required events. The classifier
+is called by the native merge queue and requires `merge_group`, `workflow_call`
+and `workflow_dispatch`; Jira sync still requires `pull_request_target`.
+Update the existing policy before enabling queue classification, or its failure
+will block the required queue check. Create the policy once,
 or update the existing matching policy ID; do not create duplicate policies:
 
 ```sh
@@ -115,6 +119,16 @@ gh api --method POST repos/scylladb/python-driver/actions/policies \
   --input scripts/release/bookkeeping-policy.json
 # For an existing policy, use --method PUT and append /POLICY_ID instead.
 ```
+
+`release-queue.yml` calls **Classify release notes** with label-write permissions
+confined to that job. Its required validation gate waits for classification,
+including recovery of labels for PRs merged in the last 30 days. Manual dispatch
+of `label-release-notes.yml` remains available for recovery and older backfills.
+Queue runs load `.github/labeler.yml` from the immutable queue base commit;
+manual runs use the workflow commit. A dependent job checks the completed
+classifier's identity and all its annotations. Warnings, including a skipped
+PR after a failed fetch, prevent queue validation from succeeding.
+The same workflow changes must be backported to each maintained release branch.
 
 The optional credential preflight is dispatchable in `release-publish.yml` with
 `preflight-only: true`, `rehearsal: false` and the prepared `version`; it cannot

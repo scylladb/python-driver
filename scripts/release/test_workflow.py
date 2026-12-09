@@ -120,12 +120,13 @@ class StagedWorkflowTests(unittest.TestCase):
         def run(**values):
             environment = {**os.environ, "CANDIDATE": "success", "RELEASE": "false",
                            "WHEELS": "success", "COVERAGE": "success",
+                           "RELEASE_NOTES": "success",
                            "VALIDATION": "skipped", **values}
             return subprocess.run(["bash", "-e", "-c", command],
                                   env=environment, capture_output=True).returncode
 
         self.assertEqual(run(), 0)
-        for dependency in ("CANDIDATE", "WHEELS", "COVERAGE"):
+        for dependency in ("CANDIDATE", "WHEELS", "COVERAGE", "RELEASE_NOTES"):
             for result in ("failure", "cancelled", "skipped"):
                 with self.subTest(dependency=dependency, result=result):
                     self.assertNotEqual(run(**{dependency: result}), 0)
@@ -135,9 +136,10 @@ class StagedWorkflowTests(unittest.TestCase):
             with self.subTest(release_validation=result):
                 self.assertNotEqual(run(RELEASE="true", VALIDATION=result), 0)
                 self.assertNotEqual(run(RELEASE="true", VALIDATION="success", COVERAGE=result), 0)
+                self.assertNotEqual(run(RELEASE="true", VALIDATION="success", RELEASE_NOTES=result), 0)
         self.assertNotEqual(run(CANDIDATE="skipped",
                                 WHEELS="skipped", COVERAGE="skipped"), 0)
-        self.assertIn("needs: [candidate, wheels, coverage, validation]", source)
+        self.assertIn("needs: [candidate, wheels, coverage, validation, release-notes]", source)
         # Queue CI runs once under the required workflow, not independently.
         for name in ("build-test.yml", "coverage.yml"):
             standalone = WORKFLOW.with_name(name).read_text()
