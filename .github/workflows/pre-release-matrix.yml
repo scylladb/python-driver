@@ -1,0 +1,83 @@
+name: Resolve pre-release Scylla matrix
+
+on:
+  workflow_call:
+    outputs:
+      matrix:
+        description: Eleven Python/reactor pairs spread across released Scylla targets
+        value: ${{ jobs.resolve.outputs.matrix }}
+      latest-version:
+        description: Resolved LATEST release for upstream Python/CQL suites
+        value: ${{ jobs.resolve.outputs.latest-version }}
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+      latest-version: ${{ steps.matrix.outputs.latest-version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Keep selectors in sync with release-matrix.yml; LTS is LTS-LATEST there.
+      - name: Resolve LTS
+        id: lts
+        uses: scylladb-actions/get-version@a1dc4fedfb5684242148020b24e4150b1fe7ad08 # v0.4.5
+        with:
+          source: dockerhub-imagetag
+          repo: scylladb/scylla
+          filters: '^[0-9]{4}$.^[0-9]+$.^[0-9]+$ and LAST.1.LAST'
+          github-token: ${{ github.token }}
+
+      - name: Resolve LTS-PRIOR
+        id: lts-prior
+        uses: scylladb-actions/get-version@a1dc4fedfb5684242148020b24e4150b1fe7ad08 # v0.4.5
+        with:
+          source: dockerhub-imagetag
+          repo: scylladb/scylla
+          filters: '^[0-9]{4}$.^[0-9]+$.^[0-9]+$ and LAST-1.1.LAST'
+          github-token: ${{ github.token }}
+
+      - name: Resolve LTS-PRIOR from the legacy repository when necessary
+        id: lts-prior-fallback
+        if: steps.lts-prior.outputs.versions == '' || steps.lts-prior.outputs.versions == '[]'
+        uses: scylladb-actions/get-version@a1dc4fedfb5684242148020b24e4150b1fe7ad08 # v0.4.5
+        with:
+          source: dockerhub-imagetag
+          repo: scylladb/scylla-enterprise
+          filters: '^[0-9]{4}$.^[0-9]+$.^[0-9]+$ and LAST-1.1.LAST'
+          github-token: ${{ github.token }}
+
+      - name: Resolve PRIOR
+        id: prior
+        uses: scylladb-actions/get-version@a1dc4fedfb5684242148020b24e4150b1fe7ad08 # v0.4.5
+        with:
+          source: dockerhub-imagetag
+          repo: scylladb/scylla
+          filters: '^[0-9]{4}$.^[0-9]+$.^[0-9]+$ and LAST-1'
+          github-token: ${{ github.token }}
+
+      - name: Resolve LATEST
+        id: latest
+        uses: scylladb-actions/get-version@a1dc4fedfb5684242148020b24e4150b1fe7ad08 # v0.4.5
+        with:
+          source: dockerhub-imagetag
+          repo: scylladb/scylla
+          filters: '^[0-9]{4}$.^[0-9]+$.^[0-9]+$ and LAST.LAST.LAST'
+          github-token: ${{ github.token }}
+
+      - name: Distribute interpreter/reactor combinations across releases
+        id: matrix
+        env:
+          LTS: ${{ steps.lts.outputs.versions }}
+          LTS_PRIOR: ${{ steps.lts-prior.outputs.versions }}
+          LTS_PRIOR_FALLBACK: ${{ steps.lts-prior-fallback.outputs.versions }}
+          PRIOR: ${{ steps.prior.outputs.versions }}
+          LATEST: ${{ steps.latest.outputs.versions }}
+        run: python3 scripts/ci/scylla_matrix.py

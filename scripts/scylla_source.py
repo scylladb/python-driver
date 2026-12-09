@@ -1,4 +1,4 @@
-"""Pin Scylla master and partition its Python/CQL suites for pre-release CI."""
+"""Pin a Scylla release and partition its Python/CQL suites for pre-release CI."""
 
 import argparse
 import json
@@ -17,18 +17,24 @@ EXCLUDED_DIRECTORIES = {
 SUITE_SHARDS = {'cluster': 8, 'cqlpy': 4, 'alternator': 2, 'rest_api': 2}
 
 
-def master_source(refs):
-    """Pin the advertised Scylla master commit before checking out tests."""
-    commits = []
+def release_source(refs, version):
+    """Pin a published release tag, peeling annotated tags to their commit."""
+    if not re.fullmatch(r'[0-9]{4}\.[0-9]+\.[0-9]+', version):
+        raise ValueError('Expected a released Scylla version')
+    tag = f'refs/tags/scylla-{version}'
+    matches = {}
     for line in refs.splitlines():
         sha, ref = line.split()
-        if ref == 'refs/heads/master':
+        if ref in (tag, tag + '^{}'):
             if not re.fullmatch(r'[0-9a-f]{40}', sha):
-                raise ValueError('Invalid Scylla master commit')
-            commits.append(sha)
-    if len(commits) != 1:
-        raise ValueError('Expected exactly one Scylla master ref')
-    return {'ref': 'master', 'revision': commits[0]}
+                raise ValueError('Invalid Scylla release commit')
+            if ref in matches:
+                raise ValueError('Duplicate Scylla release ref')
+            matches[ref] = sha
+    if tag not in matches:
+        raise ValueError(f'Missing Scylla release tag {tag}')
+    return {'ref': f'scylla-{version}',
+            'revision': matches.get(tag + '^{}', matches[tag])}
 
 
 def test_plan(source):
@@ -75,6 +81,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
     resolve = commands.add_parser('resolve')
+    resolve.add_argument('--version', required=True)
     resolve.add_argument('--output', type=Path, required=True)
     plan = commands.add_parser('plan')
     plan.add_argument('source', type=Path)
@@ -82,16 +89,18 @@ def main():
     args = parser.parse_args()
     if args.command == 'resolve':
         refs = subprocess.check_output(
-            ['git', 'ls-remote', SCYLLA_REPOSITORY, 'refs/heads/master'],
+            ['git', 'ls-remote', SCYLLA_REPOSITORY,
+             f'refs/tags/scylla-{args.version}',
+             f'refs/tags/scylla-{args.version}^{{}}'],
             text=True,
         )
-        source = master_source(refs)
+        source = release_source(refs, args.version)
         args.output.write_text(json.dumps(source, indent=2) + '\n')
         write_outputs(source)
         print(json.dumps(source))
         if summary := os.environ.get('GITHUB_STEP_SUMMARY'):
             with open(summary, 'a') as stream:
-                stream.write('Scylla source: **master**\n\n')
+                stream.write(f'Scylla source: **{source["ref"]}**\n\n')
                 stream.write(f'Source commit: `{source["revision"]}`\n\n')
     elif args.command == 'plan':
         jobs = test_plan(args.source.resolve())

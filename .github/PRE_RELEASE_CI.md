@@ -9,11 +9,30 @@ Manual runs are also available. The driver integration matrix runs even when
 the PR has the `disable-integration-tests` label. This workflow does not publish
 packages.
 
-## Scylla master source and image
+## Released Scylla versions and source image
 
-Preparation resolves `scylladb/scylladb` master once to a full commit SHA. That
-commit supplies the test plan, source build, submodules, and frozen toolchain
-selection for the entire run. The toolchain image tag is resolved to its registry
+Preparation resolves `LTS`, `LTS-PRIOR`, `PRIOR`, and `LATEST` once per run,
+using the same version selectors as the release integration matrix (`LTS` is
+called `LTS-LATEST` there). No job resolves or tests Scylla master. Driver
+integration distributes the existing 11 Python/reactor pairs across these four
+release targets, rather than multiplying them into 44 jobs:
+
+| Python | libev | asyncio | asyncore |
+| --- | --- | --- | --- |
+| 3.11 | LTS | LTS-PRIOR | PRIOR |
+| 3.12 | LTS-PRIOR | PRIOR | — |
+| 3.13 | PRIOR | LATEST | — |
+| 3.14 | LATEST | LTS | — |
+| 3.15 | LTS | LTS-PRIOR | — |
+
+Each target gets both libev and asyncio coverage. Jobs show the target in their
+name and use the resolved `release:VERSION` CCM selector. Integration jobs do
+not wait for the source image build.
+
+Upstream Python/CQL suites use the exact `scylla-VERSION` tag matching `LATEST`,
+pinned to its full commit SHA. Missing release versions or tags fail the run;
+there is no fallback to master. That commit supplies the test plan, source
+build, submodules, and frozen toolchain selection for the entire run. The toolchain image tag is resolved to its registry
 digest before building or restoring an image.
 
 A separate job builds an image containing that source checkout, an unstripped
@@ -29,18 +48,13 @@ Linux x86_64 architecture, toolchain digest, and build recipe/helper hash. A
 matching cache entry is loaded and its source, toolchain, and recipe labels are
 checked. A cache miss builds from a recursive checkout, saves the image, and attempts to cache
 it. Cache reuse depends on Actions storage limits, eviction, branch access, and
-whether master or the build inputs changed; a hit is not guaranteed. A new
-driver commit can reuse an image when those inputs match.
+whether the release source or build inputs changed; a hit is not guaranteed.
+A new driver commit can reuse an image when those inputs match.
 
 The image job uploads one `scylla-test-image` artifact. All Scylla test.py shards
-and all driver integration jobs load that exact archive. Scylla source is inside
-the image; test jobs mount the candidate driver and logs without hiding it.
-The pre-release driver integration matrix preserves all 11 Python/reactor
-combinations and uses `SCYLLA_VERSION=/opt/scylla` and
-`CASSANDRA_DIR=/opt/scylla`. Each job
-checks that its installed CCM can populate a node from that source binary before
-running the integration suite. Its regular standalone workflow continues to
-use the configured CCM release selector.
+load that exact archive. Scylla source is inside the image; test jobs mount the
+candidate driver and logs without hiding it. Driver integration jobs download
+their resolved released Scylla binaries separately through CCM.
 
 Image creation runs independently of wheel builds. Scylla test.py jobs wait for
 the image, plan, and Linux wheels; other platform wheel builds run independently.
@@ -89,8 +103,8 @@ lookup is disabled so its queries exercise the candidate wheel.
 Upstream auxiliary services run in nested Podman containers using its `vfs`
 storage driver to avoid the default driver's overlay-on-overlay startup error.
 
-Scope is the Python/CQL trial against a server built from master. C++ test
-executables are not built. Harness/fixture directories and upstream's
+Scope is the Python/CQL trial against a server built from the pinned LATEST
+release. C++ test executables are not built. Harness/fixture directories and upstream's
 manual/performance test directories are excluded. This does not reproduce
 Jenkins' dev/debug or ARM build matrices.
 
@@ -105,7 +119,7 @@ Server data directories are not uploaded.
 Prepare the same inputs locally:
 
 ```sh
-python3 scripts/scylla_source.py resolve --output source.json
+python3 scripts/scylla_source.py resolve --version 2026.4.0 --output source.json
 # Recursively check out scylladb/scylladb at source.json's revision into
 # /path/to/scylla, then generate the plan from that checkout.
 python3 scripts/scylla_source.py plan /path/to/scylla --output jobs.json
@@ -131,7 +145,7 @@ privileges, network mode, and mounts, setting:
 | Ordinary PR, full plan | Linux x86_64 wheel smoke tests and source distribution | Full driver integration suites once on Python 3.13/libev against Scylla 2026.1.13 using the compiled driver; NumPy import checks and applicable docs builds |
 | Ordinary PR, narrow plan | Wheel builds skipped | Selected unit/helper and integration modules, plus selected NumPy checks; documentation/support-only changes run no driver tests |
 | Merge queue | Linux x86_64 and ARM64 wheels with configured unit tests, plus source distribution | Full unit, reactor, and driver integration coverage against Scylla 2026.1.13 using the pure-Python driver paths on the combined commit |
-| Pre-release | All five platforms with configured unit tests, plus source distribution | Full coverage against stable Scylla, driver integration matrix against pinned Scylla master, and upstream Python/CQL suites |
+| Pre-release | All five platforms with configured unit tests, plus source distribution | Full coverage against stable Scylla, driver integration pairs distributed across LTS, LTS-PRIOR, PRIOR and LATEST, and upstream Python/CQL suites against LATEST release source |
 | Release/tag build | All five platforms | Existing release validation and publication behavior |
 
 Only ordinary PR jobs use the test plan from `scripts/ci/select_tests.py`.
@@ -165,27 +179,33 @@ in Actions. Platform labels explicitly opt in even with `disable-test-build`.
 They also work for PRs that only change documentation or scripts.
 
 Full coverage tests the combined merge-group commit in the merge queue. The
-coverage workflow reports a skipped check on ordinary full-plan PRs so the same
-check can be required for queue entry; narrow plans run their selected tests.
+coverage workflow reports a skipped check on ordinary full-plan PRs; narrow
+plans run their selected tests. The required `Release queue validation` gate
+calls the wheel and coverage workflows and fails if either fails, is cancelled,
+or is unexpectedly skipped. Release entries use their five-platform package
+validation in place of the ordinary two-platform wheel run.
 Pre-release calls it explicitly to run full coverage
 on a labeled PR. Manual coverage runs remain available. Full-plan PR integration
 runs both `tests/integration/standard/` and `tests/integration/cqlengine/` in full.
 Narrow plans run only the selected integration modules. Pre-release explicitly
 enables the full
 integration matrix: Python 3.11 through 3.15 with libev and asyncio, plus Python
-3.11 with asyncore. Manual integration runs also use that full matrix.
+3.11 with asyncore, distributed across the four released Scylla targets above.
+Manual standalone integration runs keep those 11 pairs against their configured
+single released Scylla version.
 
 Pushes to `master` and `branch-**` retain full coverage runs to update Codecov's
 branch baselines, including commits that bypass the merge queue. Documentation
 and other existing coverage path exclusions still apply. Branch pushes do not
 repeat wheel tests, integration, NumPy checks, or PR documentation builds.
-Existing tag builds, documentation publication, and explicit release
-workflows remain available; there is no new post-merge artifact promotion or
-publication stage.
+Release entries additionally build and validate release artifacts in the native
+merge queue. Successful validation followed by the exact tested tree landing
+triggers release publication. See `scripts/release/README.md`.
 
 The existing `build-pre-release.yml` checks prerelease Python versions and serves
 a different purpose.
 
-To enforce the queue check, repository rules must enable the merge queue and
-require `Measure code coverage`. The workflow trigger alone does not configure
-those repository settings.
+Repository rules must enable the merge queue and require
+`Release queue validation`. This existing required check enforces wheel tests and full coverage
+for every queue entry, including documentation-only entries. Workflow definitions
+do not configure repository rules.
