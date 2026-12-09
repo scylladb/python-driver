@@ -51,6 +51,27 @@ Installation through pip is recommended::
 For more complete installation instructions, see the
 `installation guide <http://python-driver.docs.scylladb.com/stable/installation.html>`_.
 
+Static type checking
+--------------------
+
+Community-maintained PEP 561 type stubs for the ScyllaDB Python driver
+are available through `scylla-driver-stubs
+<https://pypi.org/project/scylla-driver-stubs/>`_.
+
+Install them with::
+
+    $ pip install scylla-driver-stubs
+
+The package provides type declarations for mypy, Pyright, and other
+compatible tools. It currently targets ``scylla-driver==3.29.13``.
+
+The stubs are independently maintained by Cytanix Ltd. and are not
+officially supported by ScyllaDB.
+
+The source code is available on
+`GitHub <https://github.com/Cytanix/scylla-driver-stubs/>`_.
+
+
 Documentation
 -------------
 The documentation can be found online `here <http://python-driver.docs.scylladb.com/stable/index.html>`_.
