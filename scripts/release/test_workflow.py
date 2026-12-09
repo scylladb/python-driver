@@ -1,6 +1,8 @@
 """Evaluate the release job gates for skips, recovery, failure and dry runs."""
 
 from pathlib import Path
+import os
+import subprocess
 import re
 import unittest
 from unittest.mock import patch
@@ -106,6 +108,102 @@ class StagedWorkflowTests(unittest.TestCase):
             for forbidden in ("workflow_dispatch:", "merge-validated-release",
                               "create-publication-ref", "git push"):
                 self.assertNotIn(forbidden, source)
+
+    def test_required_queue_gate_rejects_failed_skipped_or_cancelled_ci(self):
+        workflow = WORKFLOW.with_name("release-queue.yml")
+        with patch.object(sys.modules[__name__], "WORKFLOW", workflow):
+            source = job_source("gate")
+        command = source.split("        run: |\n", 1)[1]
+        command = "\n".join(line.removeprefix("          ")
+                            for line in command.splitlines())
+
+        def run(**values):
+            environment = {**os.environ, "CANDIDATE": "success", "RELEASE": "false",
+                           "WHEELS": "success", "COVERAGE": "success",
+                           "VALIDATION": "skipped", **values}
+            return subprocess.run(["bash", "-e", "-c", command],
+                                  env=environment, capture_output=True).returncode
+
+        self.assertEqual(run(), 0)
+        for dependency in ("CANDIDATE", "WHEELS", "COVERAGE"):
+            for result in ("failure", "cancelled", "skipped"):
+                with self.subTest(dependency=dependency, result=result):
+                    self.assertNotEqual(run(**{dependency: result}), 0)
+        self.assertNotEqual(run(RELEASE=""), 0)
+        self.assertEqual(run(RELEASE="true", VALIDATION="success", WHEELS="skipped"), 0)
+        for result in ("failure", "cancelled", "skipped"):
+            with self.subTest(release_validation=result):
+                self.assertNotEqual(run(RELEASE="true", VALIDATION=result), 0)
+                self.assertNotEqual(run(RELEASE="true", VALIDATION="success", COVERAGE=result), 0)
+        self.assertNotEqual(run(CANDIDATE="skipped",
+                                WHEELS="skipped", COVERAGE="skipped"), 0)
+        self.assertIn("needs: [candidate, wheels, coverage, validation]", source)
+        # Queue CI runs once under the required workflow, not independently.
+        for name in ("build-test.yml", "coverage.yml"):
+            standalone = WORKFLOW.with_name(name).read_text()
+            self.assertNotIn("\n  merge_group:", standalone)
+            self.assertIn("\n  workflow_call:", standalone)
+        self.assertIn("uses: ./.github/workflows/build-test.yml", workflow.read_text())
+        self.assertIn("uses: ./.github/workflows/coverage.yml", workflow.read_text())
+
+    def test_queue_jobs_are_separate_from_the_pr_entry_check(self):
+        queue = WORKFLOW.with_name("release-queue.yml").read_text()
+        entry = WORKFLOW.with_name("pr-checks.yml").read_text()
+        queue_header = queue.split("\njobs:", 1)[0]
+        entry_header, entry_jobs = entry.split("\njobs:", 1)
+        self.assertIn("\n  merge_group:", queue_header)
+        self.assertNotIn("\n  pull_request:", queue_header)
+        self.assertIn("\n  pull_request:", entry_header)
+        self.assertNotIn("\n  merge_group:", entry_header)
+        self.assertNotIn("\n  workflow_call:", entry_header)
+        for source in (queue, entry):
+            self.assertIn("name: Release queue validation", source)
+        self.assertEqual(re.findall(r"^  [a-z-]+:", entry_jobs, re.M),
+                         ["  queue-entry:"])
+        self.assertNotIn("uses:", entry_jobs)
+        self.assertNotIn("secrets.", entry)
+        self.assertNotIn('if [ "$EVENT" = pull_request ]', queue)
+
+    def test_queue_wheels_use_unit_tests_and_preserve_existing_pr_platforms(self):
+        with patch.object(sys.modules[__name__], "WORKFLOW",
+                          WORKFLOW.with_name("build-test.yml")):
+            source = job_source("test-wheels-build")
+        target = re.search(r"      target: (.+)", source).group(1)
+        smoke = re.search(r"      smoke_tests: (.+)", source).group(1)
+        for event, platforms, smoke_tests in (
+            ("merge_group", "linux,linux-aarch64", False),
+            ("pull_request",
+             "linux,macos-x86,macos-arm,windows,linux-aarch64", True),
+        ):
+            with self.subTest(event=event):
+                values = {"github.event_name": event}
+                self.assertEqual(expression(target, values), platforms)
+                self.assertEqual(expression(smoke, values), smoke_tests)
+
+    def test_queue_workflows_have_distinct_concurrency_and_ignore_pr_opt_outs(self):
+        groups = []
+        for name, job, label in (
+            ("build-test.yml", "test-wheels-build", "disable-test-build"),
+            ("coverage.yml", "coverage", "disable-coverage-tests"),
+        ):
+            workflow = WORKFLOW.with_name(name)
+            source = workflow.read_text()
+            groups.append(re.search(r"  group: (.+)", source).group(1))
+            with patch.object(sys.modules[__name__], "WORKFLOW", workflow):
+                job_text = job_source(job)
+            condition = re.search(
+                r"\n    if: (.+?)(?=\n    [a-z-]+:)", job_text, re.S,
+            ).group(1)
+            # Simulate an opt-out label, including when considering queue jobs.
+            condition = condition.replace(
+                "contains(github.event.pull_request.labels.*.name, '" + label + "')",
+                "('present' == 'present')",
+            )
+            self.assertTrue(expression(condition, {"github.event_name": "merge_group"}))
+            self.assertFalse(expression(condition, {"github.event_name": "pull_request"}))
+        groups.append(re.search(r"  group: (.+)",
+                                WORKFLOW.with_name("release-queue.yml").read_text()).group(1))
+        self.assertEqual(len(groups), len(set(groups)))
 
     def test_publication_reuses_signed_artifact_without_rebuilding(self):
         workflow = WORKFLOW.with_name("release-publish.yml")

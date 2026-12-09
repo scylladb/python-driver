@@ -29,15 +29,21 @@ on:
       - .github/pull_request_template.md
       - .github/workflows/docs-*
   workflow_dispatch:
+  workflow_call:
+    secrets:
+      CODECOV_TOKEN:
+        required: false
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: coverage-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
 
 jobs:
   coverage:
     name: Measure code coverage
-    if: "!contains(github.event.pull_request.labels.*.name, 'disable-coverage-tests')"
+    if: >-
+      github.event_name != 'pull_request' ||
+      !contains(github.event.pull_request.labels.*.name, 'disable-coverage-tests')
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:

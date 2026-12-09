@@ -1,0 +1,18 @@
+name: PR checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions: {}
+
+jobs:
+  queue-entry:
+    # The same required status must exist before the PR can enter the queue.
+    # Full validation is reported by release-queue.yml on the merge group.
+    name: Release queue validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Leave full validation to the merge queue
+        run: echo "Wheel tests, coverage and release validation run on the merge-group commit."
