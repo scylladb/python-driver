@@ -1,13 +1,16 @@
 name: Classify release notes
 
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, edited, closed]
+  workflow_call:
+    inputs:
+      pr_number:
+        required: false
+        type: string
   workflow_dispatch:
     inputs:
       pr_number:
-        description: Pull request number to classify, including merged PRs
-        required: true
+        description: PR numbers (comma or space separated); leave empty to recheck merges from the last 30 days
+        required: false
         type: string
 
 permissions:
@@ -16,17 +19,159 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: release-notes-${{ github.event.pull_request.number || inputs.pr_number }}
+  group: release-notes-${{ github.event.merge_group.head_ref || inputs.pr_number || 'recovery' }}
   cancel-in-progress: false
 
 jobs:
   classify:
+    if: github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      check-run-id: ${{ steps.identity.outputs.id }}
     steps:
+      - name: Record classifier check identity
+        id: identity
+        env:
+          CHECK_RUN_ID: ${{ job.check_run_id }}
+        run: echo "id=$CHECK_RUN_ID" >> "$GITHUB_OUTPUT"
+      - name: Select pull requests and recover missed merges
+        id: prs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBERS: ${{ inputs.pr_number }}
+        run: |
+          python3 - <<'PY'
+          from datetime import datetime, timedelta, timezone
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import subprocess
+
+          requested = os.environ.get("PR_NUMBERS", "").strip()
+          event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+          numbers = set()
+          if requested:
+              if not re.fullmatch(r"[1-9]\d*(?:[\s,]+[1-9]\d*)*", requested):
+                  raise ValueError("Use positive PR numbers separated by commas or spaces.")
+              numbers.update(map(int, re.split(r"[\s,]+", requested)))
+          else:
+              group = event.get("merge_group")
+              if group:
+                  prefix = "refs/heads/gh-readonly-queue/" + group["base_ref"][11:]
+                  match = re.fullmatch(
+                      re.escape(prefix) + r"/pr-([1-9][0-9]*)(?:-[0-9a-f]+)?",
+                      group["head_ref"],
+                  )
+                  if event.get("action") != "checks_requested" or not match:
+                      raise ValueError("Cannot identify the single queued PR.")
+                  numbers.add(int(match[1]))
+              cutoff = (datetime.now(timezone.utc) - timedelta(days=30)).strftime(
+                  "%Y-%m-%dT%H:%M:%SZ"
+              )
+              page = 1
+              while True:
+                  endpoint = (
+                      f"repos/{os.environ['GITHUB_REPOSITORY']}/pulls"
+                      f"?state=closed&sort=updated&direction=desc&per_page=100&page={page}"
+                  )
+                  pulls = json.loads(subprocess.check_output(
+                      ["gh", "api", endpoint], text=True,
+                  ))
+                  for merged in pulls:
+                      if merged.get("merged_at") and merged["merged_at"] >= cutoff:
+                          numbers.add(merged["number"])
+                  if len(pulls) < 100 or pulls[-1]["updated_at"] < cutoff:
+                      break
+                  page += 1
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write("numbers<<PRS\n")
+              output.write("\n".join(map(str, sorted(numbers))))
+              output.write("\nPRS\n")
+          print(f"Classifying {len(numbers)} pull requests: {sorted(numbers)}")
+          PY
+      - name: Load trusted labeler configuration
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONFIG_REF: ${{ github.event.merge_group.base_sha || github.sha }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import re
+          import subprocess
+
+          ref = os.environ["CONFIG_REF"]
+          if not re.fullmatch(r"[0-9a-f]{40}", ref):
+              raise ValueError("Expected an immutable labeler configuration commit.")
+          configuration = subprocess.check_output([
+              "gh", "api", "-H", "Accept: application/vnd.github.raw+json",
+              f"repos/{os.environ['GITHUB_REPOSITORY']}/contents/.github/labeler.yml?ref={ref}",
+          ], text=True)
+          (Path(os.environ["RUNNER_TEMP"]) / "release-notes-labeler.yml").write_text(configuration)
+          PY
       - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
+        if: steps.prs.outputs.numbers != ''
         with:
-          configuration-path: .github/labeler.yml
+          configuration-path: ${{ runner.temp }}/release-notes-labeler.yml
           sync-labels: true
           dot: true
-          pr-number: ${{ github.event.pull_request.number || inputs.pr_number }}
+          pr-number: ${{ steps.prs.outputs.numbers }}
+
+  verify:
+    name: Verify classification completed
+    needs: classify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+    steps:
+      - name: Reject incomplete classification
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECK_RUN_ID: ${{ needs.classify.outputs.check-run-id }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+
+          def api(endpoint):
+              return json.loads(subprocess.check_output(["gh", "api", endpoint], text=True))
+
+          check_id = int(os.environ["CHECK_RUN_ID"])
+          if check_id <= 0:
+              raise ValueError("Missing classifier check identity.")
+          endpoint = f"repos/{os.environ['GITHUB_REPOSITORY']}/check-runs/{check_id}"
+          check = api(endpoint)
+          details = (
+              f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/"
+              f"{os.environ['GITHUB_RUN_ID']}/job/"
+          )
+          if not (
+              check["id"] == check_id
+              and check["head_sha"] == os.environ["GITHUB_SHA"]
+              and check["app"]["slug"] == "github-actions"
+              and check["details_url"].startswith(details)
+              and check["status"] == "completed"
+              and check["conclusion"] == "success"
+          ):
+              raise ValueError("Classifier check identity or completion differs.")
+          annotations = []
+          page = 1
+          while True:
+              batch = api(f"{endpoint}/annotations?per_page=100&page={page}")
+              annotations.extend(batch)
+              if len(batch) < 100:
+                  break
+              page += 1
+          if len(annotations) != check["output"]["annotations_count"]:
+              raise ValueError("Classifier annotation inventory is incomplete.")
+          # The pinned labeler warns and returns success when a PR fetch fails
+          # or a selected PR has no changed files. Neither counts as classified.
+          if any(item["annotation_level"] in ("warning", "failure") for item in annotations):
+              raise ValueError("Classifier reported skipped work or another warning/error.")
+          print("Classifier completed without skipped-work warnings or errors.")
+          PY

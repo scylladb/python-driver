@@ -2,6 +2,8 @@
 
 from copy import deepcopy
 import argparse
+import json
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -61,6 +63,8 @@ class SettingsTests(unittest.TestCase):
                         "parameters": {
                             "allowed_events": [
                                 "pull_request_target",
+                                "merge_group",
+                                "workflow_call",
                                 "workflow_dispatch",
                             ]
                         },
@@ -204,10 +208,24 @@ class SettingsTests(unittest.TestCase):
         self.assertIn("Protect branch-3.29.x", errors)
 
     def test_labeler_needs_manual_dispatch_permission(self):
-        self.values["actions/policies/4"]["rules"][0]["parameters"]["allowed_events"] = ["pull_request_target"]
+        self.values["actions/policies/4"]["rules"][0]["parameters"]["allowed_events"] = ["pull_request_target", "merge_group", "workflow_call"]
         errors = "\n".join(self.audit())
         self.assertIn("blocks required events", errors)
         self.assertIn("label-release-notes.yml", errors)
+
+    def test_labeler_requires_queue_and_reusable_workflow_events(self):
+        events = self.values["actions/policies/4"]["rules"][0]["parameters"]["allowed_events"]
+        for event in ("merge_group", "workflow_call"):
+            with self.subTest(event=event):
+                events.remove(event)
+                self.assertIn("blocks required events", "\n".join(self.audit()))
+                events.append(event)
+
+    def test_bookkeeping_policy_template_allows_required_events(self):
+        self.values["actions/policies/4"] = json.loads(
+            Path(__file__).with_name("bookkeeping-policy.json").read_text()
+        )
+        self.assertEqual(self.audit(), [])
 
     def test_applicable_inherited_policy_cannot_be_ignored(self):
         self.lists["actions/policies"].append({
@@ -334,7 +352,7 @@ class SettingsTests(unittest.TestCase):
                 self.assertEqual(len(errors), count)
                 self.assertTrue(
                     all(
-                        "Allow pull_request_target" in error
+                        "Allow required events" in error
                         for error in errors
                     )
                 )
