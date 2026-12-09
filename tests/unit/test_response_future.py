@@ -101,7 +101,8 @@ class ResponseFutureTests(unittest.TestCase):
             return 128
 
         connection.send_msg.side_effect = send_msg
-        pool = Mock(host=host, endpoint=host.endpoint, is_shutdown=False)
+        pool = Mock(host=host, endpoint=host.endpoint, is_shutdown=False,
+                    open_count=1)
         pool.borrow_connection.side_effect = borrow_connection
         pool.return_connection.side_effect = return_connection
         return pool, connection
@@ -711,6 +712,7 @@ class ResponseFutureTests(unittest.TestCase):
         host = self.host1 if host is None else host
         pool = Mock(host=host, endpoint=host.endpoint)
         pool.is_shutdown = False
+        pool.open_count = 1
         pool.borrow_connection.return_value = [Mock(), Mock()]
         return pool
 
@@ -3145,11 +3147,14 @@ class ResponseFutureTests(unittest.TestCase):
             expected_query_id=None)
 
     def test_control_connection_fallback_not_used_when_pool_can_serve(self):
+        # The pool has a live connection, it is only busy: the request fails
+        # on the node pools rather than moving to the control connection.
         session = self.make_basic_session()
         session.cluster.allow_control_connection_query_fallback = ControlConnectionQueryFallback.Fallback
         policy = session.cluster._default_load_balancing_policy
         policy.make_query_plan.return_value = [self.host1]
         pool = self.make_pool()
+        pool.open_count = 1
         pool.borrow_connection.side_effect = NoConnectionsAvailable()
         session._pools = {self.host1: pool}
         connection = self.make_control_connection()
@@ -3161,6 +3166,31 @@ class ResponseFutureTests(unittest.TestCase):
         connection.send_msg.assert_not_called()
         with pytest.raises(NoHostAvailable):
             rf.result()
+
+    def test_control_connection_fallback_used_when_pools_have_no_live_connection(self):
+        # A pool that is not shut down but has lost every connection cannot
+        # serve the request, so once the query plan is exhausted the request
+        # falls back to the control connection instead of NoHostAvailable.
+        session = self.make_basic_session()
+        session.cluster.allow_control_connection_query_fallback = ControlConnectionQueryFallback.Fallback
+        policy = session.cluster._default_load_balancing_policy
+        policy.make_query_plan.return_value = [self.host1]
+        pool = self.make_pool()
+        pool.open_count = 0
+        pool.borrow_connection.side_effect = NoConnectionsAvailable()
+        session._pools = {self.host1: pool}
+        connection = self.make_control_connection()
+        session.cluster.control_connection._connection = connection
+        control_host = self.make_host(connection.endpoint)
+        session.cluster.get_control_connection_host.return_value = control_host
+
+        rf = self.make_response_future(session)
+        assert rf.send_request()
+
+        connection.send_msg.assert_called_once_with(
+            rf.message, 7, cb=ANY, encoder=ProtocolHandler.encode_message,
+            decoder=ProtocolHandler.decode_message, result_metadata=[])
+        assert rf.attempted_hosts == [control_host]
 
     def test_control_connection_fallback_orphans_stream_on_timeout(self):
         session = self.make_basic_session()
