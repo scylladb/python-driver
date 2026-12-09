@@ -321,6 +321,11 @@ Titles, authors and broad ``chore``/``dependencies`` labels do not determine
 omission.
 
 Labeling runs when a PR opens, changes, reopens, is edited or closes.
+After a merge, the workflow also rechecks PRs merged in the last 30 days on
+any branch. This recovers labels missed when earlier runs could not start
+or failed. A successful run after the failure is required for recovery;
+the workflow cannot repair repository Actions policies that prevent it
+from starting.
 ``sync-labels: true`` removes the omission label when filenames stop matching.
 The action reads the labeler configuration from the trusted workflow revision;
 it does not check out or execute code from the PR.
@@ -330,6 +335,11 @@ its previous release. Run ``Classify release notes`` manually on ``master`` with
 ``pr_number`` for each PR needing classification or backfilling. For example::
 
     gh workflow run label-release-notes.yml --ref master -f pr_number=123
+
+To recheck all PRs merged in the last 30 days, omit ``pr_number``. To backfill
+specific older PRs, pass comma- or space-separated numbers, for example
+``-f pr_number='123,124'``. Classification uses the same filename rules for
+individual events and recovery; production and mixed changes remain visible.
 
 Wait for the labeling run to succeed, then review the changed files and actual
 labels. The labeler matches changed filenames; check rename origins manually
