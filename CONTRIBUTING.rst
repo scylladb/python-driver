@@ -329,8 +329,10 @@ PR opens, edits, updates and closes do not dispatch separate classifier runs.
 A successful queue or manual run is required for recovery; the workflow cannot
 repair repository Actions policies that prevent it from starting.
 ``sync-labels: true`` removes the omission label when filenames stop matching.
-The action reads the labeler configuration from the trusted workflow revision;
-it does not check out or execute code from the PR.
+Queue runs read the labeler configuration from the immutable queue base commit;
+manual runs use the workflow commit. The classifier does not check out or
+execute PR code. A dependent job verifies its completed check and rejects
+warnings, including PRs skipped after a failed fetch.
 
 Before adding a release PR to the merge queue, identify the merged PRs included since
 its previous release. Run ``Classify release notes`` manually on ``master`` with
@@ -354,8 +356,9 @@ when reviewing moves out of production paths::
 
 Confirm that production and mixed changes have no omission label. Rerun failed
 classification or correct incorrect labels before releasing. The release
-configuration excludes this label from generated notes, but publication does
-not wait for classification automatically. Existing published notes are
+configuration excludes this label from generated notes. Required queue
+validation waits for classification and its completion check before a release
+can publish. Existing published notes are
 preserved on reruns.
 
 ``omit-from-release-notes`` controls GitHub release-note presentation. The local

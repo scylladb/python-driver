@@ -124,6 +124,10 @@ gh api --method POST repos/scylladb/python-driver/actions/policies \
 confined to that job. Its required validation gate waits for classification,
 including recovery of labels for PRs merged in the last 30 days. Manual dispatch
 of `label-release-notes.yml` remains available for recovery and older backfills.
+Queue runs load `.github/labeler.yml` from the immutable queue base commit;
+manual runs use the workflow commit. A dependent job checks the completed
+classifier's identity and all its annotations. Warnings, including a skipped
+PR after a failed fetch, prevent queue validation from succeeding.
 The same workflow changes must be backported to each maintained release branch.
 
 The optional credential preflight is dispatchable in `release-publish.yml` with
