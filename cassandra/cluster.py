@@ -83,7 +83,7 @@ from cassandra.policies import (TokenAwarePolicy, DCAwareRoundRobinPolicy, Simpl
                                 ExponentialReconnectionPolicy, HostDistance,
                                 RetryPolicy, IdentityTranslator, NoSpeculativeExecutionPlan,
                                 NoSpeculativeExecutionPolicy)
-from cassandra.pool import (Host, _ReconnectionHandler, _HostReconnectionHandler,
+from cassandra.pool import (_TABLET_NOT_LOOKED_UP, Host, _ReconnectionHandler, _HostReconnectionHandler,
                             HostConnection,
                             NoConnectionsAvailable)
 from cassandra.query import (SimpleStatement, PreparedStatement, BoundStatement,
@@ -3913,6 +3913,8 @@ class Session(object):
         # balancing policy drops token awareness in that case. Without the check
         # this path would raise on every prepared-statement execution instead.
         routing_token = None
+        # Set by _compute_tablet_version_block's lookup, if it does one, and shared with the pool.
+        routing_tablet = _TABLET_NOT_LOOKED_UP
         routing_key = query.routing_key
         if routing_key is not None:
             metadata = self.cluster.metadata
@@ -3945,11 +3947,12 @@ class Session(object):
             # decode page 2+ against.
             result_metadata, result_metadata_id = prepared_statement.result_metadata_and_id
             bound_result_metadata = result_metadata
-
             # The tablet_version_block value is connection-independent, so compute
             # it once here instead of copying the message per send attempt. The
             # serializer emits it only when the serving connection negotiated
             # TABLETS_ROUTING_V2 (see ExecuteMessage.send_body).
+            tablet_version_block, routing_tablet = self._compute_tablet_version_block(
+                query, routing_key, routing_token)
             message = ExecuteMessage(
                 prepared_statement.query_id, query.values, cl,
                 serial_cl, fetch_size, paging_state, timestamp,
@@ -3957,7 +3960,7 @@ class Session(object):
                           and continuous_paging_options is None,
                 continuous_paging_options=continuous_paging_options,
                 result_metadata_id=result_metadata_id,
-                tablet_version_block=self._compute_tablet_version_block(query, routing_key, routing_token))
+                tablet_version_block=tablet_version_block)
         elif isinstance(query, BatchStatement):
             if self._protocol_version < 2:
                 raise UnsupportedOperation(
@@ -3977,7 +3980,7 @@ class Session(object):
                 tablet_version_block = 0
             else:
                 routing_statement_index = routing_statement.index
-                tablet_version_block = self._compute_tablet_version_block(
+                tablet_version_block, routing_tablet = self._compute_tablet_version_block(
                     query, routing_key, routing_token)
             message = BatchMessage(
                 query.batch_type, query._statements_and_parameters, cl,
@@ -3996,15 +3999,17 @@ class Session(object):
             prepared_statement=prepared_statement, retry_policy=retry_policy, row_factory=row_factory,
             load_balancer=load_balancing_policy, start_time=start_time, speculative_execution_plan=spec_exec_plan,
             continuous_paging_state=None, host=host, bound_result_metadata=bound_result_metadata,
-            routing_token=routing_token)
+            routing_token=routing_token, routing_tablet=routing_tablet)
 
     def _compute_tablet_version_block(self, query, routing_key: Optional[bytes],
-                                      routing_token: Optional[Token]) -> int:
+                                      routing_token: Optional[Token]):
         """
         Compute the tablet_version_block byte for a BoundStatement, or for the
         routing statement of a BatchStatement.
 
-        Always returns an int in [0, 255]. A non-token-aware query (no routing
+        Returns ``(block, tablet)``: the tablet is this request's single lookup,
+        shared with the pool, or ``_TABLET_NOT_LOOKED_UP`` when none was done.
+        The block is always an int in [0, 255]. A non-token-aware query (no routing
         key) can never resolve to a tablet, so the server never version-checks
         it; we send 0 and skip the work. Otherwise, when no cached tablet is
         known for the routing key (unknown keyspace/table, vnode table, cold
@@ -4029,20 +4034,20 @@ class Session(object):
         if routing_key is None:
             # Non-token-aware query: the server won't version-check it, so skip
             # generating random bits and just send 0.
-            return 0
+            return 0, _TABLET_NOT_LOOKED_UP
 
         keyspace = query.keyspace or self.keyspace
         table = query.table
         if not keyspace or not table:
             # We don't even know which table we're targeting. Don't waste
             # CPU cycles on generating a random byte.
-            return 0
+            return 0, _TABLET_NOT_LOOKED_UP
 
         if routing_token is None:
             # We're targeting a specific partition of some table,
             # so the returned routing information can still be
             # useful. Make it possible to obtain it.
-            return random_tablet_version_block()
+            return random_tablet_version_block(), _TABLET_NOT_LOOKED_UP
 
         # A single lookup: get_tablet_for_key already reports a table with no
         # cached tablets (a vnode table, or a tablet table on cold start) as
@@ -4051,9 +4056,9 @@ class Session(object):
         tablet = self.cluster.metadata._tablets.get_tablet_for_key(keyspace, table, routing_token)
         if tablet is None or tablet.tablet_version is None:
             # A version miss on the server, which replies with fresh routing info.
-            return random_tablet_version_block()
+            return random_tablet_version_block(), tablet
 
-        return choose_tablet_version_block(tablet.tablet_version)
+        return choose_tablet_version_block(tablet.tablet_version), tablet
 
     def get_execution_profile(self, name):
         """
@@ -7387,7 +7392,8 @@ class ResponseFuture(object):
     def __init__(self, session, message, query, timeout, metrics=None, prepared_statement=None,
                  retry_policy=RetryPolicy(), row_factory=None, load_balancer=None, start_time=None,
                  speculative_execution_plan=None, continuous_paging_state=None, host=None,
-                 bound_result_metadata=_NOT_SET, routing_token=None):
+                 bound_result_metadata=_NOT_SET, routing_token=None,
+                 routing_tablet=_TABLET_NOT_LOOKED_UP):
         self.session = session
         # TODO: normalize handling of retry policy and row factory
         self.row_factory = row_factory or session.row_factory
@@ -7414,6 +7420,7 @@ class ResponseFuture(object):
         self._start_time = start_time or time.time()
         self._host = host
         self._routing_token = routing_token
+        self._routing_tablet = routing_tablet
         self._control_connection_query_attempted = False
         self._page_generation = 0
         self._retry_aborted = False
@@ -8168,10 +8175,13 @@ class ResponseFuture(object):
             if self.query:
                 # Pass the ring token computed once for this request so the pool
                 # can select the shard without re-hashing the routing key.
+                # The construction-time tablet seeds only the first send; pages and
+                # retries look it up again to see routing info learned since.
+                routing_tablet, self._routing_tablet = self._routing_tablet, _TABLET_NOT_LOOKED_UP
                 connection, request_id = pool.borrow_connection(
                     timeout=2.0, routing_key=self.query.routing_key,
                     keyspace=self.query.keyspace, table=self.query.table,
-                    routing_token=self._routing_token, **borrow_options)
+                    routing_token=self._routing_token, routing_tablet=routing_tablet, **borrow_options)
             else:
                 connection, request_id = pool.borrow_connection(
                     timeout=2.0, **borrow_options)
