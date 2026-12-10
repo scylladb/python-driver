@@ -148,6 +148,16 @@ frame_header_v3 = struct.Struct('>BhBi')
 class EndPoint(object):
     """
     Represents the information to connect to a cassandra node.
+
+    Built-in endpoints of any kind can be compared and sorted together.
+    :class:`UnixSocketEndPoint` instances sort first, then ``DefaultEndPoint``,
+    :class:`SniEndPoint` and ``ClientRoutesEndPoint`` instances; an instance
+    of a subclass sorts with the kind it derives from. Endpoints of one kind
+    sort by the values that make them equal, so two endpoints are equal
+    exactly when neither sorts before the other. Built-in endpoints do not
+    order themselves against any other object, including instances of a
+    class derived directly from :class:`EndPoint`: Python then uses that
+    object's comparison methods, or raises :exc:`TypeError` if it has none.
     """
 
     @property
@@ -264,7 +274,10 @@ class DefaultEndPoint(EndPoint):
         return hash((self.address, self.port))
 
     def __lt__(self, other):
-        return (self.address, self.port) < (other.address, other.port)
+        return _endpoint_lt(self, other)
+
+    def _ordering_key(self):
+        return self.address, self.port
 
     def __str__(self):
         return str("%s:%d" % (self.address, self.port))
@@ -355,8 +368,10 @@ class SniEndPoint(EndPoint):
         return hash((self.address, self.port, self._server_name))
 
     def __lt__(self, other):
-        return ((self.address, self.port, self._server_name) <
-                (other.address, other.port, other._server_name))
+        return _endpoint_lt(self, other)
+
+    def _ordering_key(self):
+        return self.address, self.port, self._server_name
 
     def __str__(self):
         return str("%s:%d:%s" % (self.address, self.port, self._server_name))
@@ -467,7 +482,10 @@ class UnixSocketEndPoint(EndPoint):
         return hash(self._unix_socket_path)
 
     def __lt__(self, other):
-        return self._unix_socket_path < other._unix_socket_path
+        return _endpoint_lt(self, other)
+
+    def _ordering_key(self):
+        return (self._unix_socket_path,)
 
     def __str__(self):
         return str("%s" % (self._unix_socket_path,))
@@ -540,7 +558,7 @@ class ClientRoutesEndPoint(EndPoint):
         return hash(self._identity_key())
 
     def __lt__(self, other):
-        return self._ordering_key() < other._ordering_key()
+        return _endpoint_lt(self, other)
 
     def _identity_key(self):
         """Return the endpoint key used by equality and hashing."""
@@ -561,6 +579,36 @@ class ClientRoutesEndPoint(EndPoint):
     def __repr__(self):
         return "<%s: host_id=%s, original_addr=%s>" % (
             self.__class__.__name__, self._host_id, self._original_address)
+
+
+# The built-in endpoint kinds, in the order in which they sort relative to
+# each other (see EndPoint). Kinds are matched with isinstance(), as their
+# __eq__ methods match them, so a subclass sorts with its base kind.
+_ENDPOINT_KINDS_IN_SORT_ORDER = (UnixSocketEndPoint, DefaultEndPoint,
+                                 SniEndPoint, ClientRoutesEndPoint)
+
+
+def _endpoint_kind_rank(endpoint):
+    for rank, kind in enumerate(_ENDPOINT_KINDS_IN_SORT_ORDER):
+        if isinstance(endpoint, kind):
+            return rank
+    return None
+
+
+def _endpoint_lt(endpoint, other):
+    """
+    ``__lt__`` of the built-in endpoints: endpoints of different kinds sort
+    by kind, and endpoints of one kind by their ``_ordering_key()``, which
+    holds the values their ``__eq__`` compares. Any other object is left to
+    its own comparison methods.
+    """
+    other_rank = _endpoint_kind_rank(other)
+    if other_rank is None:
+        return NotImplemented
+    rank = _endpoint_kind_rank(endpoint)
+    if rank != other_rank:
+        return rank < other_rank
+    return endpoint._ordering_key() < other._ordering_key()
 
 
 class _Frame(object):
