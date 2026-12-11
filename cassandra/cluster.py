@@ -8205,7 +8205,11 @@ class ResponseFuture(object):
         except (AttributeError, TypeError):
             return False
 
-        return any(pool and not pool.is_shutdown for pool in pools)
+        # A pool that is not shut down can still hold no live connection, e.g.
+        # while it reconnects after every connection to its host died. It
+        # cannot serve a request, so it must not keep the fallback disabled.
+        return any(pool and not pool.is_shutdown and pool.open_count > 0
+                   for pool in pools)
 
     def _fallback_to_control_connection(self):
         fallback_mode = self.session.cluster.allow_control_connection_query_fallback
