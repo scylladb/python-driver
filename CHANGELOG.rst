@@ -109,9 +109,32 @@ Bug Fixes
   it already did for ``keyspace`` and ``routing_key``. A batch on a tablet table
   can now be sent to the replicas and the shard of its tablet, when the driver
   knows them, instead of being routed by the token ring.
+* With list results (the default, ``results_generator=False``),
+  ``execute_concurrent()`` and ``execute_concurrent_with_args()`` count each
+  statement once when its future reports more than once (e.g. a speculative
+  response after a client timeout). Previously they could return early with a
+  duplicate result and a missing one, or fail a successful batch with
+  ``raise_on_first_error=True``. In that mode an exception raised by the
+  caller's statement iterable is now raised from ``execute_concurrent()``
+  instead of being recorded as a result or lost.
+* ``execute_concurrent(..., results_generator=True)`` counts each statement
+  once when its future reports more than once (e.g. a speculative response
+  after a client timeout). Previously the generator could hang and submit more
+  than ``concurrency`` statements.
+* With ``results_generator=True``, an exception raised by the caller's
+  statement iterable is now raised from the generator after the earlier
+  results, instead of being lost and leaving the generator hanging.
 
 Behavior Changes
 ----------------
+* ``execute_concurrent(..., results_generator=True)`` no longer runs ahead of a
+  slow consumer: submitted statements are bounded by ``concurrency`` plus the
+  results already yielded, plus one while the consumer waits for the next
+  result, so completed results can no longer pile up and pull the whole input
+  into memory. New statements are submitted as results are
+  consumed, so a slow statement at the head holds back submissions, and a
+  generator that is dropped or abandoned stops submitting after about
+  ``concurrency`` statements.
 * ``TABLETS_ROUTING_V2`` is now negotiated under the wire name
   ``TABLETS_ROUTING_V2_EXPERIMENTAL_V2``, matching the revision of the
   experimental extension in ScyllaDB that adds a routing hint to ``BATCH``
