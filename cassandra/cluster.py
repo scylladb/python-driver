@@ -21,7 +21,7 @@ import atexit
 import datetime
 from enum import Enum
 from binascii import hexlify
-from collections import defaultdict
+from collections import defaultdict, namedtuple
 from collections.abc import Mapping
 from concurrent.futures import (Future, InvalidStateError, ThreadPoolExecutor,
                                 FIRST_COMPLETED, wait as wait_futures)
@@ -6293,12 +6293,13 @@ class ControlConnection(object):
                 return
             waiters = self._application_keyspace_waiters
             self._application_keyspace_waiters = []
-        for future, host in waiters:
+        for future, host, retry_context in waiters:
             if future._is_final():
                 continue
             try:
                 submitted = future.session.submit(
-                    future._retry_task, False, host)
+                    future._retry_task, False, host,
+                    retry_context=retry_context)
             except Exception as exc:
                 future._set_final_exception(exc)
             else:
@@ -7819,6 +7820,12 @@ def refresh_schema_and_set_result(control_conn, response_future, connection, **k
         response_future._set_final_result(None)
 
 
+# State retained by one policy retry, including its internal USE/PREPARE work.
+_RetryContext = namedtuple(
+    '_RetryContext', 'reuse_connection host error page_generation message',
+    defaults=(None,))
+
+
 class ResponseFuture(object):
     """
     An asynchronous response delivery mechanism that is returned from calls
@@ -7878,6 +7885,7 @@ class ResponseFuture(object):
     _current_host = None
     _connection = None
     _request_pool = None
+    _request_callback = None
     _query_retries = 0
     _start_time = None
     _metrics = None
@@ -7893,6 +7901,7 @@ class ResponseFuture(object):
     _continuous_paging_session = None
     _host = None
     _control_connection_query_attempted = False
+    _control_connection_query_socket = None
     _TABLET_ROUTING_CTYPE = None
     _TABLET_ROUTING_V2_CTYPE = None
     _bound_result_metadata = None
@@ -7921,10 +7930,10 @@ class ResponseFuture(object):
         self._bound_result_metadata = [] if bound_result_metadata is _NOT_SET else bound_result_metadata
         self._callback_lock = Lock()
         # Makes the timeout's "no connection yet" decision and send admission
-        # (flag check + _connection assignment) atomic. Taken in three places:
-        # _on_timeout() takes it alone, _query() inside connection.lock, and
-        # _send_control_connection_message() inside the control connection's
-        # _application_query_lock. Nothing is acquired while it is held.
+        # (flag check + _connection assignment) atomic. Page publication also
+        # takes it under _callback_lock so admission cannot read mixed pages.
+        # The timeout takes it alone, and send admission takes it while
+        # holding its connection or control-connection lock.
         self._send_admission_lock = Lock()
         self._start_time = start_time or time.time()
         self._host = host
@@ -7933,7 +7942,7 @@ class ResponseFuture(object):
         self._page_generation = 0
         self._retry_aborted = False
         self._spec_execution_plan = speculative_execution_plan or self._spec_execution_plan
-        self._make_query_plan()
+        self.query_plan = self._make_query_plan()
         self._event = Event()
         self._errors = {}
         self._callbacks = []
@@ -7956,21 +7965,33 @@ class ResponseFuture(object):
             return None
         return (self._start_time + self.timeout) - time.time()
 
-    def _start_timer(self):
-        if self._timer is None:
+    def _start_timer(self, page_generation=None):
+        if page_generation is None:
+            page_generation = self._page_generation
+        with self._send_admission_lock:
+            if (page_generation != self._page_generation or self._is_final() or
+                    self._timer is not None):
+                return
             spec_delay = self._spec_execution_plan.next_execution(self._current_host)
             if spec_delay >= 0:
                 if self._time_remaining is None or self._time_remaining > spec_delay:
-                    self._timer = self.session.cluster.connection_class.create_timer(spec_delay, self._on_speculative_execute)
+                    self._create_timer(spec_delay, self._on_speculative_execute,
+                                       page_generation)
                     return
             if self._time_remaining is not None:
-                self._timer = self.session.cluster.connection_class.create_timer(self._time_remaining, self._on_timeout)
+                self._create_timer(self._time_remaining, self._on_timeout,
+                                   page_generation)
+
+    def _create_timer(self, delay, callback, page_generation):
+        # Caller holds admission. Retain the page that admitted this work.
+        self._timer = self.session.cluster.connection_class.create_timer(
+            delay, partial(callback, page_generation=page_generation))
 
     def _cancel_timer(self):
         if self._timer:
             self._timer.cancel()
 
-    def _on_timeout(self, _attempts=0):
+    def _on_timeout(self, _attempts=0, page_generation=None):
         """
         Called when the request associated with this ResponseFuture times out.
 
@@ -7987,27 +8008,27 @@ class ResponseFuture(object):
         # call is only a backstop that times the request out if nothing else
         # has; it no longer waits for a connection to orphan. If admission
         # won the lock first, _connection is set and this branch is skipped.
+        if page_generation is None:
+            page_generation = self._page_generation
         with self._send_admission_lock:
+            if page_generation != self._page_generation or self._is_final():
+                return
+            connection = self._connection
             defer = self._connection is None and _attempts < 3 and \
                 not self._timeout_before_send
             if defer:
                 self._timeout_before_send = True
-        if defer:
-            self._timer = self.session.cluster.connection_class.create_timer(
-                0.01,
-                partial(self._on_timeout, _attempts=_attempts + 1)
-            )
-            return
+                self._create_timer(
+                    0.01, partial(self._on_timeout, _attempts=_attempts + 1),
+                    page_generation)
+                return
 
         conn_in_flight = None
-        connection = self._connection
         if connection is not None:
-            control_connection_request = \
-                connection.is_control_connection and \
-                self._control_connection_query_attempted
+            control_connection_request = connection.is_control_connection
             if control_connection_request:
                 self._orphan_control_connection_request(
-                    connection, self._req_id)
+                    connection, None, page_generation=page_generation)
             pool = None
             try:
                 # A completed fallback stream may already have been reused by
@@ -8017,20 +8038,31 @@ class ResponseFuture(object):
                 if not control_connection_request:
                     retry_timeout = False
                     with connection.lock:
-                        if self._connection is not connection:
-                            retry_timeout = True
-                        else:
-                            request_id = self._req_id
-                            pool = self._request_pool
-                            connection._requests.pop(request_id)
-                            if (pool and not pool.is_shutdown) or \
-                                    connection.is_control_connection:
-                                connection.orphaned_request_ids.add(request_id)
-                                if len(connection.orphaned_request_ids) >= \
-                                        connection.orphaned_threshold:
-                                    connection.orphaned_threshold_reached = True
+                        with self._send_admission_lock:
+                            if page_generation != self._page_generation or self._is_final():
+                                return
+                            if self._connection is not connection:
+                                retry_timeout = True
+                            else:
+                                request_id = self._req_id
+                                request = connection._requests[request_id]
+                                callback = request[0] if isinstance(request, tuple) else request
+                                # A completed attempt's stream may already belong
+                                # to another future while this one waits to retry.
+                                owns_request = (self._request_callback is None or
+                                                callback is self._request_callback())
+                                if owns_request:
+                                    pool = self._request_pool
+                                    connection._requests.pop(request_id)
+                                    if (pool and not pool.is_shutdown) or \
+                                            connection.is_control_connection:
+                                        connection.orphaned_request_ids.add(request_id)
+                                        if len(connection.orphaned_request_ids) >= \
+                                                connection.orphaned_threshold:
+                                            connection.orphaned_threshold_reached = True
                     if retry_timeout:
-                        return self._on_timeout(_attempts)
+                        self._on_timeout(_attempts, page_generation=page_generation)
+                        return
             # PYTHON-1044
             # This request might have been removed from the connection after the latter was defunct by heartbeat.
             # We should still raise OperationTimedOut to reject the future so that the main event thread will not
@@ -8046,7 +8078,8 @@ class ResponseFuture(object):
                     errors = {key: "Client request timeout. See Session.execute[_async](timeout)"}
                 self._set_final_exception(OperationTimedOut(errors, self._current_host,
                                                             timeout=self.timeout,
-                                                            in_flight=connection.in_flight))
+                                                            in_flight=connection.in_flight),
+                                          page_generation=page_generation)
                 return
 
             # Capture connection stats before pool.return_connection() can alter state
@@ -8082,15 +8115,21 @@ class ResponseFuture(object):
 
         self._set_final_exception(OperationTimedOut(errors, self._current_host,
                                                     timeout=self.timeout,
-                                                    in_flight=conn_in_flight))
+                                                    in_flight=conn_in_flight),
+                                  page_generation=page_generation)
 
     def _schema_agreement_timeout_errors(self):
         connection = self.session.cluster.control_connection._connection
         host = str(connection.endpoint) if connection else 'unknown'
         return {host: "Request timed out while waiting for schema agreement. See Session.execute[_async](timeout) and Cluster.max_schema_agreement_wait."}
 
-    def _on_speculative_execute(self):
-        self._timer = None
+    def _on_speculative_execute(self, page_generation=None):
+        if page_generation is None:
+            page_generation = self._page_generation
+        with self._send_admission_lock:
+            if page_generation != self._page_generation or self._is_final():
+                return
+            self._timer = None
         if not self._event.is_set():
 
             # Check the deadline before the PYTHON-836 guard below. That guard
@@ -8102,7 +8141,7 @@ class ResponseFuture(object):
             # retrying, the 0.01s reschedule below would spin forever instead of
             # ever timing the request out.
             if self._time_remaining is not None and self._time_remaining <= 0:
-                self._on_timeout()
+                self._on_timeout(page_generation=page_generation)
                 return
 
             # PYTHON-836, the speculative queries must be after
@@ -8113,33 +8152,55 @@ class ResponseFuture(object):
             # We reschedule this call until the main thread has succeeded
             # making a query
             if not self.attempted_hosts:
-                self._timer = self.session.cluster.connection_class.create_timer(0.01, self._on_speculative_execute)
+                with self._send_admission_lock:
+                    if page_generation == self._page_generation and not self._is_final():
+                        self._create_timer(0.01, self._on_speculative_execute,
+                                           page_generation)
                 return
 
-            self.send_request(error_no_hosts=False, is_speculative=True)
-            self._start_timer()
+            self.send_request(error_no_hosts=False, is_speculative=True,
+                              page_generation=page_generation)
+            self._start_timer(page_generation=page_generation)
 
     def _make_query_plan(self):
         # set the query_plan according to the load balancing policy,
         # or to the explicit host target if set
         if self._host:
             # returning a single value effectively disables retries
-            self.query_plan = iter([self._host])
+            return iter([self._host])
         else:
             # convert the list/generator/etc to an iterator so that subsequent
             # calls to send_request (which retries may do) will resume where
             # they last left off
-            self.query_plan = iter(self._load_balancer.make_query_plan(self.session.keyspace, self.query))
+            return iter(self._load_balancer.make_query_plan(self.session.keyspace, self.query))
 
-    def send_request(self, error_no_hosts=True, is_speculative=False):
+    def send_request(self, error_no_hosts=True, is_speculative=False,
+                     retry_context=None,
+                     page_generation=None, message=None):
         """ Internal """
+        if page_generation is None:
+            page_generation = self._page_generation
+        # Internal PREPARE/keyspace callbacks may return here before the
+        # application resend. Keep its policy destination across that work.
+        with self._callback_lock:
+            if (page_generation != self._page_generation or
+                    not self._retry_context_is_current(retry_context)):
+                return True
+            query_plan = self.query_plan
+        excluded_host = retry_error = None
+        if not is_speculative and retry_context is not None:
+            if retry_context.reuse_connection:
+                return self._retry_same_host(retry_context)
+            excluded_host, retry_error = retry_context.host, retry_context.error
         # query_plan is an iterator, so this will resume where we last left
         # off if send_request() is called multiple times
-        for host in self.query_plan:
+        for host in query_plan:
             if not isinstance(host, Host):
                 self._set_final_exception(TypeError(
                     "Query plan entries must be Host instances"))
                 return True
+            if excluded_host is not None and self._same_retry_host(host, excluded_host):
+                continue
             # Public targets and extension query plans may retain a Host from
             # an older Cluster or endpoint generation. Resolve only new
             # selections; internal attempt callbacks keep their original owner.
@@ -8161,26 +8222,34 @@ class ResponseFuture(object):
                           host.host_id)
                 req_id = None
             else:
-                req_id = self._query(host, is_speculative=is_speculative)
+                req_id = self._query(host, message=message, is_speculative=is_speculative,
+                                     retry_context=retry_context,
+                                     page_generation=page_generation)
+            if (page_generation != self._page_generation or
+                    not self._retry_context_is_current(retry_context)):
+                return True
             if req_id is _NOT_SET:
                 # The failed send has a retry decision or final result.
                 return True
             if req_id is not None:
-                self._req_id = req_id
                 return True
             if self._timeout_before_send or (
-                    self.timeout is not None and
-                    time.time() - self._start_time > self.timeout):
-                self._on_timeout()
+                    self._time_remaining is not None and self._time_remaining <= 0):
+                self._on_timeout(page_generation=page_generation)
                 return True
+        if (page_generation != self._page_generation or
+                not self._retry_context_is_current(retry_context)):
+            return True
         if self._timeout_before_send:
             # The timeout fired before anything was sent: report it rather
             # than NoHostAvailable, and don't fall back after the deadline.
-            self._on_timeout()
+            self._on_timeout(page_generation=page_generation)
             return True
         if error_no_hosts:
             if self._fallback_to_control_connection():
-                req_id = self._query_control_connection()
+                req_id = self._query_control_connection(
+                    message=message, retry_context=retry_context,
+                    page_generation=page_generation)
                 if req_id is _NOT_SET:
                     return True
                 if req_id is not None:
@@ -8189,14 +8258,18 @@ class ResponseFuture(object):
                     # would clobber it with the USE id on the keyspace path.
                     return True
 
-            if self._timeout_before_send:
-                # The timeout fired after the check above: before the fallback
-                # was admitted, or while deciding not to fall back. Nothing
-                # was sent, so report the timeout, not NoHostAvailable.
-                self._on_timeout()
+            if (page_generation != self._page_generation or
+                    not self._retry_context_is_current(retry_context)):
                 return True
-            self._set_final_exception(NoHostAvailable(
-                "Unable to complete the operation against any hosts", self._errors))
+            if self._timeout_before_send or (self._time_remaining is not None and
+                                             self._time_remaining <= 0):
+                # The timeout fired or the deadline expired during fallback
+                # selection. Nothing was sent, so the timeout takes precedence.
+                self._on_timeout(page_generation=page_generation)
+                return True
+            self._set_final_exception(retry_error if retry_error is not None else NoHostAvailable(
+                "Unable to complete the operation against any hosts", self._errors),
+                retry_context=retry_context)
         return False
 
     def _has_usable_node_pool(self):
@@ -8211,8 +8284,14 @@ class ResponseFuture(object):
         fallback_mode = self.session.cluster.allow_control_connection_query_fallback
         if fallback_mode is ControlConnectionQueryFallback.Disabled:
             return False
-        if self._host or self._control_connection_query_attempted:
+        if self._host:
             return False
+        if self._control_connection_query_attempted:
+            control = self.session.cluster.control_connection
+            socket = control._connection if control is not None else None
+            if (self._control_connection_query_socket is None or
+                    socket is self._control_connection_query_socket):
+                return False
         if fallback_mode is ControlConnectionQueryFallback.SkipPoolCreation:
             return True
         return not self._has_usable_node_pool()
@@ -8273,7 +8352,8 @@ class ResponseFuture(object):
                         request_key, None) is not None:
                     control_connection._application_requests_in_flight -= 1
 
-    def _orphan_control_connection_request(self, connection, request_id):
+    def _orphan_control_connection_request(self, connection, request_id,
+                                           page_generation=None):
         """Detach a timed-out fallback request while retaining a safe barrier.
 
         The normal response callback owns the application in-flight count. A
@@ -8285,27 +8365,33 @@ class ResponseFuture(object):
         control_connection = self.session.cluster.control_connection
         with control_connection._application_query_lock:
             with connection.lock:
-                orphan_key = (connection, request_id)
-                expected_callback = self._control_connection_requests.get(
-                    orphan_key)
-                if expected_callback is None:
-                    return False
-                try:
-                    callback, decoder, result_metadata = \
-                        connection._requests[request_id]
-                except KeyError:
-                    return False
+                with self._send_admission_lock:
+                    if page_generation is not None:
+                        if (page_generation != self._page_generation or self._is_final() or
+                                connection is not self._connection):
+                            return False
+                        request_id = self._req_id
+                    orphan_key = (connection, request_id)
+                    expected_callback = self._control_connection_requests.get(
+                        orphan_key)
+                    if expected_callback is None:
+                        return False
+                    try:
+                        callback, decoder, result_metadata = \
+                            connection._requests[request_id]
+                    except KeyError:
+                        return False
 
-                if callback is not expected_callback:
-                    return False
-                callback = partial(
-                    control_connection._handle_orphaned_application_response,
-                    connection, request_id)
-                connection._requests[request_id] = \
-                    (callback, decoder, result_metadata)
-                connection.orphaned_request_ids.add(request_id)
-                if len(connection.orphaned_request_ids) >= connection.orphaned_threshold:
-                    connection.orphaned_threshold_reached = True
+                    if callback is not expected_callback:
+                        return False
+                    callback = partial(
+                        control_connection._handle_orphaned_application_response,
+                        connection, request_id)
+                    connection._requests[request_id] = \
+                        (callback, decoder, result_metadata)
+                    connection.orphaned_request_ids.add(request_id)
+                    if len(connection.orphaned_request_ids) >= connection.orphaned_threshold:
+                        connection.orphaned_threshold_reached = True
 
             self._control_connection_requests.pop(orphan_key, None)
             control_connection._application_requests_in_flight -= 1
@@ -8338,75 +8424,114 @@ class ResponseFuture(object):
             re.match(r'^(?:\s|(?:--|//)[^\r\n]*(?:\r\n?|\n|$)|/\*(?:[^*]|\*(?!/))*\*/)*USE\b',
                      query, re.IGNORECASE) is not None
 
-    def _control_connection_failed(self):
-        self._set_final_exception(NoHostAvailable(
-            "Unable to complete the operation against any hosts", self._errors))
-
     def _set_control_connection_keyspace(self, connection, host, keyspace,
                                          message=None, cb=None, request_id=_NOT_SET,
-                                         provisional_session=None, keyspace_change=None):
+                                         provisional_session=None, retry_context=None,
+                                         keyspace_change=None, page_generation=None):
         use_message = QueryMessage(
             query='USE %s' % protect_name(keyspace),
             consistency_level=ConsistencyLevel.ONE)
         control_connection = self.session.cluster.control_connection
+        if page_generation is None:
+            page_generation = self._page_generation
 
-        def keyspace_set(response):
-            if isinstance(response, ResultMessage) and response.kind == RESULT_KIND_SET_KEYSPACE:
-                connection.keyspace = response.new_keyspace
-                control_connection._finish_internal_keyspace_change(
-                    connection, request_id, keyspace_change)
-                if self._send_control_connection_message(
-                        message=message, cb=cb, connection=connection, host=host) is None:
-                    self._control_connection_failed()
-            elif isinstance(response, ErrorMessage):
-                control_connection._finish_internal_keyspace_change(
-                    connection, request_id, keyspace_change)
-                self._set_final_exception(response.to_exception())
-            elif isinstance(response, ConnectionException):
-                control_connection._finish_internal_keyspace_change(
-                    connection, request_id, keyspace_change)
-                self._errors[host] = response
-                # Known limitation: this retry goes around the RetryPolicy and
-                # _query_retries, because both are keyed to the user's statement
-                # and this is the driver's own USE. It also has no backoff, so a
-                # flapping control connection re-sends USE until the client-side
-                # timeout fires instead of failing fast. Routing it through the
-                # retry machinery shared with the pooled path would be the fix.
-                self.session.submit(self._retry_task, False, host)
-            elif isinstance(response, Exception):
-                control_connection._finish_internal_keyspace_change(
-                    connection, request_id, keyspace_change)
-                self._set_final_exception(response)
-            else:
-                control_connection._finish_internal_keyspace_change(
-                    connection, request_id, keyspace_change)
-                self._set_final_exception(ConnectionException(
-                    "Unexpected response while setting the control-connection keyspace: %r" %
-                    (response,), connection.endpoint))
+        keyspace_set = partial(
+            self._control_connection_keyspace_set, connection, host, message, cb,
+            request_id, retry_context, keyspace_change, page_generation)
 
-        # Returns None on failure; send_request() turns that into the final
-        # NoHostAvailable. Setting it here too would fire every errback twice.
+        # Returns None on failure; the caller reports the retained retry error
+        # or NoHostAvailable. Keep finalization in that caller.
         sent = self._send_control_connection_message(
             message=use_message, cb=keyspace_set, connection=connection,
             host=host, record_attempt=False, record_size=False,
             request_id=request_id,
-            provisional_session=provisional_session)
+            provisional_session=provisional_session, retry_context=retry_context,
+            page_generation=page_generation)
         if sent is None:
             control_connection._finish_internal_keyspace_change(
                 connection, request_id, keyspace_change)
-            if not self._timeout_before_send and \
+            if page_generation == self._page_generation and \
+                    not self._timeout_before_send and not self._is_final() and \
+                    self._retry_context_is_current(retry_context) and \
                     not isinstance(self._errors.get(host),
                                    (ConnectionBusy, NoConnectionsAvailable)):
                 connection.defunct(ConnectionException(
                     "Failed sending control-connection keyspace setup", connection.endpoint))
         return sent
 
+    def _control_connection_keyspace_set(self, connection, host, message, cb,
+                                         request_id, retry_context,
+                                         keyspace_change, page_generation,
+                                         response):
+        # Keep callback state in ordinary frame locals, rather than closure
+        # cells that survive frame.clear() on a completed failed send.
+        control_connection = self.session.cluster.control_connection
+        if isinstance(response, ResultMessage) and response.kind == RESULT_KIND_SET_KEYSPACE:
+            connection.keyspace = response.new_keyspace
+        if (page_generation != self._page_generation or self._is_final() or
+                not self._retry_context_is_current(retry_context)):
+            control_connection._finish_internal_keyspace_change(
+                connection, request_id, keyspace_change)
+            return
+        control_connection._finish_internal_keyspace_change(
+            connection, request_id, keyspace_change)
+        if isinstance(response, ResultMessage) and response.kind == RESULT_KIND_SET_KEYSPACE:
+            if self._send_control_connection_message(
+                    message=message, cb=cb, connection=connection, host=host,
+                    retry_context=retry_context,
+                    page_generation=page_generation) is None:
+                if isinstance(message, PrepareMessage):
+                    if cb is not None:
+                        # The PREPARE continuation owns the application message
+                        # and retry destination, including after nested USE.
+                        cb(self._errors.get(host) or ConnectionException(
+                            "Failed sending internal PREPARE", connection.endpoint))
+                    else:
+                        self._retry_after_prepare_failure(
+                            False, retry_context, page_generation, message)
+                else:
+                    self.send_request(retry_context=retry_context,
+                                      page_generation=page_generation,
+                                      message=message)
+        elif (isinstance(message, PrepareMessage) and cb is not None and
+              (retry_context is not None or isinstance(response, ConnectionException))):
+            cb(response)
+        elif isinstance(response, ErrorMessage):
+            if retry_context is not None:
+                self._errors[host] = response.to_exception()
+                self._retry_after_prepare_failure(
+                    False, retry_context, page_generation, message)
+            else:
+                self._set_final_exception(response.to_exception())
+        elif isinstance(response, ConnectionException):
+            self._errors[host] = response
+            # Internal USE does not consult application policy. Retain any
+            # existing policy destination; without one, legacy recovery can
+            # retry a flapping control connection until the client deadline.
+            self.session.submit(self._retry_task, False, host, page_generation,
+                                retry_context=retry_context)
+        elif isinstance(response, Exception):
+            if retry_context is not None:
+                self._retry_after_prepare_failure(
+                    False, retry_context, page_generation, message)
+            else:
+                self._set_final_exception(response)
+        else:
+            if retry_context is not None:
+                self._retry_after_prepare_failure(
+                    False, retry_context, page_generation, message)
+            else:
+                self._set_final_exception(ConnectionException(
+                    "Unexpected response while setting the control-connection keyspace: %r" %
+                    (response,), connection.endpoint))
+
     def _send_control_connection_message(self, message=None, cb=None, connection=None,
                                          host=None, record_attempt=True, record_size=True,
                                          request_id=_NOT_SET,
-                                         provisional_session=None):
+                                         provisional_session=None, retry_context=None,
+                                         page_generation=None):
         if message is None:
-            message = self.message
+            message = self._retry_message(retry_context)
 
         if connection is None:
             control_connection = self.session.cluster.control_connection
@@ -8422,6 +8547,14 @@ class ResponseFuture(object):
         if request_id is _NOT_SET:
             request_id = None
         request_sent = False
+        deadline_expired = False
+        send_error = None
+        if page_generation is None:
+            page_generation = self._page_generation
+        use_retry_policy = (record_attempt and
+                            not isinstance(message, PrepareMessage))
+        previous_connection = self._connection
+        previous_pool = self._request_pool
         previous_req_id = self._req_id
         try:
             if request_id is None:
@@ -8429,18 +8562,25 @@ class ResponseFuture(object):
             result_meta = self._bound_result_metadata
             if cb is None:
                 cb = partial(self._set_result, host, connection, None,
-                             page_generation=self._page_generation)
+                             page_generation=page_generation,
+                             retry_context=retry_context, message=message)
             cb = partial(self._handle_control_connection_response, connection,
                          request_id, cb)
 
             control_connection = self.session.cluster.control_connection
             with control_connection._application_query_lock:
                 self._control_connection_requests[(connection, request_id)] = cb
-                # Same admission rule as _query(): once the timeout has fired
-                # without a connection, nothing may be sent. The finally block
-                # below finds the registered request and returns its stream.
+                # A timeout or page transition can block admission after
+                # borrowing. The finally block returns the unused stream.
                 with self._send_admission_lock:
-                    if self._timeout_before_send:
+                    if (page_generation == self._page_generation and
+                            self._retry_context_is_current(retry_context) and
+                            self._time_remaining is not None and self._time_remaining <= 0):
+                        deadline_expired = self._timeout_before_send = True
+                    if (self._timeout_before_send or
+                            page_generation != self._page_generation or
+                            not self._retry_context_is_current(retry_context) or
+                            self._is_final()):
                         return None
                     self._connection = connection
                     self._request_pool = None
@@ -8474,6 +8614,7 @@ class ResponseFuture(object):
         except ConnectionSendError as exc:
             log.debug("Error pushing request to control connection", exc_info=True)
             self._errors[host] = exc
+            send_error = exc
             if self._metrics is not None:
                 self._metrics.on_connection_error()
             with connection.lock:
@@ -8491,21 +8632,48 @@ class ResponseFuture(object):
             if request_id is not None and not request_sent:
                 # Only roll back if nothing else claimed _req_id in the meantime,
                 # so a nested send that did go out keeps its id.
-                if self._req_id == request_id:
+                if self._connection is connection and self._req_id == request_id:
+                    self._connection = previous_connection
+                    self._request_pool = previous_pool
                     self._req_id = previous_req_id
                 self._release_control_connection_request(
                     connection, request_id, provisional_session)
 
+            if (deadline_expired and page_generation == self._page_generation and
+                    self._retry_context_is_current(retry_context)):
+                self._on_timeout(page_generation=page_generation)
+
+        if send_error is not None and use_retry_policy:
+            # The push may have queued application bytes. Release the stream,
+            # provisional session and keyspace marker before policy can resend.
+            control_connection._finish_application_keyspace_change(
+                connection, request_id)
+            try:
+                if not self._is_final() and self._retry_context_is_current(retry_context):
+                    self._handle_request_error(send_error, host, page_generation,
+                                               retry_context=retry_context, message=message)
+            except Exception as exc:
+                self._set_final_exception(
+                    exc, page_generation=page_generation)
+            return _NOT_SET
+
         return None
 
-    def _query_control_connection(self, message=None, cb=None, connection=None, host=None):
-        self._control_connection_query_attempted = True
+    def _query_control_connection(self, message=None, cb=None, connection=None, host=None,
+                                  retry_context=None, page_generation=None):
+        if page_generation is None:
+            page_generation = self._page_generation
+        if (page_generation != self._page_generation or
+                not self._retry_context_is_current(retry_context)):
+            return _NOT_SET
         control_connection = self.session.cluster.control_connection
         if control_connection is None:
             self._errors['control connection'] = ConnectionException(
                 "Control connection is not connected")
             return None
 
+        if message is None:
+            message = self._retry_message(retry_context)
         changing_keyspace = self._is_keyspace_change_query(message)
 
         # Hold this from binding through borrowing a stream. The send itself is
@@ -8513,13 +8681,30 @@ class ResponseFuture(object):
         with control_connection._application_query_lock:
             if connection is None:
                 connection = control_connection._connection
+                if (self._control_connection_query_attempted and
+                        connection is self._control_connection_query_socket):
+                    return None
             if connection is None:
                 self._errors['control connection'] = ConnectionException(
                     "Control connection is not connected")
                 return None
 
+            self._control_connection_query_attempted = True
+            self._control_connection_query_socket = connection
+
+            # Reconnection can replace control._connection independently of
+            # this lock. Retain the physical connection's bound node identity
+            # even when metadata has replaced that Host after an endpoint move.
+            host = (vars(connection).get('_control_connection_host')
+                    or control_connection._get_host_for_connection(connection)
+                    or connection.endpoint)
+            if not self._retry_host_allowed(host, retry_context):
+                return None
+
             keyspace = self.session.keyspace or None
             if changing_keyspace and control_connection._application_keyspace_change is not None:
+                if retry_context is not None:
+                    return None
                 self._set_final_exception(InvalidRequest(
                     "A control-connection keyspace change is already in progress"))
                 return _NOT_SET
@@ -8528,18 +8713,22 @@ class ResponseFuture(object):
                 control_connection._prune_application_sessions()
                 if any(other is not self.session for other in
                        control_connection._application_sessions):
+                    if retry_context is not None:
+                        return None
                     self._set_final_exception(InvalidRequest(
                         "Cannot change keyspace while another Session uses "
                         "control-connection fallback"))
                 else:
                     control_connection._application_keyspace_waiters.append(
-                        (self, host))
+                        (self, host, retry_context))
                 return _NOT_SET
             new_application_session = \
                 self.session not in control_connection._application_sessions
             conflict = control_connection._attach_application_session(
                 keyspace, self.session, changing_keyspace=changing_keyspace)
             if conflict is not None:
+                if retry_context is not None:
+                    return None
                 self._set_final_exception(InvalidRequest(conflict))
                 return _NOT_SET
             provisional_session = \
@@ -8607,7 +8796,8 @@ class ResponseFuture(object):
                         connection, request_id)
                 try:
                     self._set_result(host, connection, None, response,
-                                     page_generation=self._page_generation)
+                                     page_generation=page_generation,
+                                     retry_context=retry_context, message=message)
                 finally:
                     if self._is_final():
                         # A timeout may have finalized this future while the
@@ -8617,11 +8807,14 @@ class ResponseFuture(object):
             sent = self._send_control_connection_message(
                 message=message, cb=keyspace_changed, connection=connection,
                 host=host, request_id=request_id,
-                provisional_session=provisional_session)
+                provisional_session=provisional_session, retry_context=retry_context,
+                page_generation=page_generation)
             if sent is None:
                 control_connection._finish_application_keyspace_change(
                     connection, request_id)
-                if not self._timeout_before_send and \
+                if page_generation == self._page_generation and \
+                        self._retry_context_is_current(retry_context) and \
+                        not self._is_final() and not self._timeout_before_send and \
                         not isinstance(self._errors.get(host),
                                        (ConnectionBusy, NoConnectionsAvailable)):
                     connection.defunct(ConnectionException(
@@ -8633,27 +8826,38 @@ class ResponseFuture(object):
             return self._send_control_connection_message(
                 message=message, cb=cb, connection=connection, host=host,
                 request_id=request_id,
-                provisional_session=provisional_session)
+                provisional_session=provisional_session, retry_context=retry_context,
+                page_generation=page_generation)
 
         if needs_internal_use:
             return self._set_control_connection_keyspace(
                 connection, host, keyspace, message=message, cb=cb,
                 request_id=request_id,
-                provisional_session=provisional_session, keyspace_change=keyspace_change)
+                provisional_session=provisional_session, retry_context=retry_context,
+                keyspace_change=keyspace_change, page_generation=page_generation)
 
         return self._send_control_connection_message(
             message=message, cb=cb, connection=connection, host=host,
             request_id=request_id,
-            provisional_session=provisional_session)
+            provisional_session=provisional_session, retry_context=retry_context,
+                page_generation=page_generation)
 
-    def _query(self, host, message=None, cb=None, is_speculative=False):
+    def _query(self, host, message=None, cb=None, is_speculative=False, retry_context=None,
+               page_generation=None, cb_with_owner=False):
+        if page_generation is None:
+            page_generation = self._page_generation
+        if (page_generation != self._page_generation or
+                not self._retry_context_is_current(retry_context)):
+            return _NOT_SET
         if message is None:
-            message = self.message
+            message = self._retry_message(retry_context)
 
         use_retry_policy = (not is_speculative and
-                            message is self.message and cb is None and
+                            cb is None and
                             not isinstance(message, PrepareMessage))
 
+        if not self._retry_host_allowed(host, retry_context):
+            return None
         self._control_connection_query_attempted = False
 
         pool = self.session._pools.get(host)
@@ -8672,8 +8876,10 @@ class ResponseFuture(object):
         connection = None
         previous_req_id = self._req_id
         previous_pool = self._request_pool
+        previous_callback = self._request_callback
         request_id = None
         request_sent = False
+        deadline_expired = False
         replace_failed_connection = False
         send_error = None
         try:
@@ -8713,7 +8919,13 @@ class ResponseFuture(object):
 
                 if cb is None:
                     cb = partial(self._set_result, host, connection, pool,
-                                 page_generation=self._page_generation)
+                                 page_generation=page_generation,
+                                 is_speculative=is_speculative,
+                                 retry_context=retry_context, message=message)
+                elif cb_with_owner:
+                    # Recovery must return the owners borrowed for this send,
+                    # even if the preceding attempt used another pool/socket.
+                    cb = partial(cb, connection=connection, pool=pool)
 
                 # Timeout reads the connection, pool, and stream under this
                 # lock. Keep it until send_msg installs the callback, so it
@@ -8721,15 +8933,22 @@ class ResponseFuture(object):
                 connection.lock.acquire()
                 try:
                     with self._send_admission_lock:
-                        if self._timeout_before_send:
-                            # The timeout already fired; the finally below
-                            # gives the stream back and send_request() times
-                            # out.
+                        if (page_generation == self._page_generation and
+                                self._retry_context_is_current(retry_context) and
+                                self._time_remaining is not None and self._time_remaining <= 0):
+                            deadline_expired = self._timeout_before_send = True
+                        if (self._timeout_before_send or
+                                page_generation != self._page_generation or
+                                not self._retry_context_is_current(retry_context) or
+                                self._is_final()):
+                            # Release the borrowed stream in finally when a
+                            # timeout or page transition blocks admission.
                             return None
                         self._current_host = host
                         self._connection = connection
                     self._request_pool = pool
                     self._req_id = request_id
+                    self._request_callback = weakref.ref(cb)
                     self.request_encoded_size = connection.send_msg(
                         message, request_id, cb=cb,
                         encoder=self._protocol_handler.encode_message,
@@ -8741,10 +8960,10 @@ class ResponseFuture(object):
             self.attempted_hosts.append(host)
             return request_id
         except NoConnectionsAvailable as exc:
-            log.debug("All connections for host %s are at capacity, moving to the next host", host)
+            log.debug("All connections for host %s are at capacity", host)
             self._errors[host] = exc
         except ConnectionBusy as exc:
-            log.debug("Connection for host %s is busy, moving to the next host", host)
+            log.debug("Connection for host %s is busy", host)
             self._errors[host] = exc
         except ConnectionSendError as exc:
             log.debug("Error pushing request to host %s", host, exc_info=True)
@@ -8761,6 +8980,7 @@ class ResponseFuture(object):
                         self._current_host = previous_host
                         self._req_id = previous_req_id
                         self._request_pool = previous_pool
+                        self._request_callback = previous_callback
                 # Claim the local failure before defunct() invokes other
                 # requests' callbacks. If another reactor already retired the
                 # connection, preserve its host failure reporting.
@@ -8781,6 +9001,7 @@ class ResponseFuture(object):
                         self._current_host = previous_host
                         self._req_id = previous_req_id
                         self._request_pool = previous_pool
+                        self._request_callback = previous_callback
                     connection._requests.pop(request_id, None)
                     connection.orphaned_request_ids.discard(request_id)
                     if not connection.is_defunct:
@@ -8790,14 +9011,20 @@ class ResponseFuture(object):
                 else:
                     pool.return_connection(connection)
 
+            if (deadline_expired and page_generation == self._page_generation and
+                    self._retry_context_is_current(retry_context)):
+                self._on_timeout(page_generation=page_generation)
+
         if send_error is not None and use_retry_policy:
             # A failed push may have queued bytes. Finish cleanup before
             # consulting application policy or scheduling a retry.
             try:
-                if not self._is_final():
-                    self._handle_request_error(send_error, host)
+                if not self._is_final() and self._retry_context_is_current(retry_context):
+                    self._handle_request_error(send_error, host, page_generation,
+                                               retry_context=retry_context, message=message)
             except Exception as exc:
-                self._set_final_exception(exc)
+                self._set_final_exception(
+                    exc, page_generation=page_generation)
             return _NOT_SET
 
         return None
@@ -8866,32 +9093,117 @@ class ResponseFuture(object):
             if self._retry_aborted:
                 raise self._final_exception
 
-        self._make_query_plan()
+        query_plan = self._make_query_plan()
 
         with self._callback_lock:
             if self._retry_aborted:
                 raise self._final_exception
-            self._page_generation += 1
-            self.message.paging_state = self._paging_state
-            self._event.clear()
-            self._final_result = _NOT_SET
-            self._final_exception = None
-            self._control_connection_query_attempted = False
-            self._timeout_before_send = False
+            with self._send_admission_lock:
+                self._page_generation += 1
+                self.query_plan = query_plan
+                self.message = copy(self.message)
+                self.message.paging_state = self._paging_state
+                self._event.clear()
+                self._final_result = _NOT_SET
+                self._final_exception = None
+                self._control_connection_query_attempted = False
+                self._timeout_before_send = False
+                self._connection = None
+                self._request_pool = None
+                self._req_id = None
+                self._request_callback = None
         self._start_timer()
         self.send_request()
 
-    def _reprepare(self, prepare_message, host, connection, pool, query_id=None):
-        cb = partial(self.session.submit, self._execute_after_prepare, host, connection, pool,
-                     expected_query_id=query_id)
+    def _reprepare(self, prepare_message, host, connection, pool, query_id=None,
+                   is_speculative=False, retry_context=None, page_generation=None,
+                   message=None):
+        if message is None:
+            message = self._retry_message(retry_context)
+        if page_generation is None:
+            page_generation = self._page_generation
+        if (page_generation != self._page_generation or
+                not self._retry_context_is_current(retry_context)):
+            return
+        def cb(response, connection=connection, pool=pool):
+            execute = partial(self._execute_after_prepare, host, connection, pool,
+                              expected_query_id=query_id, is_speculative=is_speculative,
+                              retry_context=retry_context, page_generation=page_generation,
+                              message=message)
+            ownership_lock = Lock()
+            claimed = False
+
+            def run():
+                nonlocal claimed
+                with ownership_lock:
+                    if claimed:
+                        return
+                    claimed = True
+                execute(response)
+
+            try:
+                submitted = self.session.submit(run)
+            except Exception as exc:
+                error = exc
+            else:
+                if submitted is not None or not self.session.is_shutdown:
+                    return
+                error = ConnectionShutdown("Session shut down before PREPARE continuation")
+            # Submission can raise after queueing. Only the task or this
+            # rejection path may own cleanup and completion.
+            with ownership_lock:
+                if claimed:
+                    return
+                claimed = True
+            if pool:
+                pool.return_connection(connection)
+            if (page_generation != self._page_generation or self._is_final() or
+                    not self._retry_context_is_current(retry_context)):
+                return
+            if isinstance(response, ErrorMessage):
+                error = self._errors[host] = response.to_exception()
+            elif isinstance(response, Exception):
+                self._errors[host] = response
+            if self._time_remaining is not None and self._time_remaining <= 0:
+                self._on_timeout(page_generation=page_generation)
+            else:
+                self._set_final_exception(
+                    retry_context.error if retry_context is not None else error,
+                    retry_context=retry_context, page_generation=page_generation)
+
         if pool is None and connection is not None and connection.is_control_connection:
-            request_id = self._query_control_connection(prepare_message, cb=cb,
-                                                        connection=connection, host=host)
+            request_id = self._query_control_connection(
+                prepare_message, cb=cb, connection=connection, host=host,
+                retry_context=retry_context, page_generation=page_generation)
         else:
-            request_id = self._query(host, prepare_message, cb=cb)
+            request_id = self._query(
+                host, prepare_message, cb=cb, retry_context=retry_context,
+                page_generation=page_generation, cb_with_owner=True)
         if request_id is None:
-            # try to submit the original prepared statement on some other host
-            self.send_request()
+            self._retry_after_prepare_failure(
+                is_speculative, retry_context, page_generation, message)
+
+    def _retry_after_prepare_failure(self, is_speculative, retry_context,
+                                     page_generation=None, message=None):
+        if page_generation is None:
+            page_generation = (retry_context.page_generation if retry_context is not None
+                               else self._page_generation)
+        if (page_generation != self._page_generation or
+                not self._retry_context_is_current(retry_context)):
+            return
+        if not is_speculative and retry_context is not None and retry_context.reuse_connection:
+            # Re-executing without PREPARE on the same host can loop forever on
+            # UNPREPARED, especially with no client timeout. No other host is
+            # permitted by this policy decision.
+            if self._time_remaining is not None and self._time_remaining <= 0:
+                self._on_timeout(page_generation=page_generation)
+            else:
+                self._set_final_exception(retry_context.error, retry_context=retry_context)
+            return
+        self.send_request(is_speculative=is_speculative,
+                          error_no_hosts=not is_speculative,
+                          retry_context=retry_context, page_generation=page_generation,
+                          message=message)
 
     def _cache_tablet_from_payload(self, payload_key, ctype):
         """
@@ -8914,10 +9226,15 @@ class ResponseFuture(object):
         if tablet and keyspace and table:
             self.session.cluster.metadata._tablets.add_tablet(keyspace, table, tablet)
 
-    def _set_result(self, host, connection, pool, response, page_generation=None):
+    def _set_result(self, host, connection, pool, response, page_generation=None,
+                    is_speculative=False, retry_context=None, message=None):
+        if page_generation is None:
+            page_generation = self._page_generation
+        if message is None:
+            message = self._retry_message(retry_context)
         try:
-            if self._is_final() or (page_generation is not None and
-                                    page_generation != self._page_generation):
+            if (self._is_final() or not self._retry_context_is_current(retry_context) or
+                    page_generation != self._page_generation):
                 # Late (e.g. speculative) or previous-page response: only give the connection back.
                 if pool and not pool.is_shutdown:
                     pool.return_connection(connection)
@@ -9044,7 +9361,7 @@ class ResponseFuture(object):
                     if isinstance(response, TruncateError):
                         self._set_final_exception(response.to_exception())
                         return
-                    cl = getattr(self.message, 'consistency_level', None)
+                    cl = getattr(message, 'consistency_level', None)
                     retry = retry_policy.on_request_error(
                         self.query, cl, error=response,
                         retry_num=self._query_retries)
@@ -9089,7 +9406,9 @@ class ResponseFuture(object):
                     # since this might block, run on the executor to avoid hanging
                     # the event loop thread
                     self.session.submit(self._reprepare, prepare_message, host, connection, pool,
-                                        query_id=query_id)
+                                        query_id=query_id, is_speculative=is_speculative,
+                                        retry_context=retry_context, message=message,
+                                        page_generation=page_generation)
                     return
                 else:
                     if hasattr(response, 'to_exception'):
@@ -9098,13 +9417,14 @@ class ResponseFuture(object):
                         self._set_final_exception(response)
                     return
 
-                self._handle_retry_decision(retry, response, host)
+                self._handle_retry_decision(retry, response, host, page_generation,
+                                            message)
             elif isinstance(response, ConnectionException):
                 if self._metrics is not None:
                     self._metrics.on_connection_error()
                 if not isinstance(response, ConnectionShutdown):
                     self._connection.defunct(response)
-                self._handle_request_error(response, host)
+                self._handle_request_error(response, host, page_generation, retry_context, message)
             elif isinstance(response, Exception):
                 if hasattr(response, 'to_exception'):
                     self._set_final_exception(response.to_exception())
@@ -9120,7 +9440,8 @@ class ResponseFuture(object):
         except Exception as exc:
             # almost certainly caused by a bug, but we need to set something here
             log.exception("Unexpected exception while handling result in ResponseFuture:")
-            self._set_final_exception(exc)
+            self._set_final_exception(
+                exc, page_generation=page_generation)
 
     def _handle_continuous_paging_first_response(self, connection, response):
         self._continuous_paging_session = connection.new_continuous_paging_session(response.stream_id,
@@ -9137,15 +9458,23 @@ class ResponseFuture(object):
             self._set_final_exception(ConnectionException(
                 "Failed to set keyspace on all hosts: %s" % (errors,)))
 
-    def _execute_after_prepare(self, host, connection, pool, response, expected_query_id=None):
+    def _execute_after_prepare(self, host, connection, pool, response, expected_query_id=None,
+                               is_speculative=False, retry_context=None, page_generation=None,
+                               message=None):
         """
         Handle the response to our attempt to prepare a statement.
         If it succeeded, run the original query again against the same host.
         """
+        if message is None:
+            message = self._retry_message(retry_context)
         if pool:
             pool.return_connection(connection)
 
-        if self._final_exception:
+        if (self._final_exception is not None or
+                (self._is_final() and not (isinstance(response, ResultMessage) and
+                                          response.kind == RESULT_KIND_PREPARED)) or
+                not self._retry_context_is_current(retry_context) or
+                (page_generation is not None and page_generation != self._page_generation)):
             return
 
         if isinstance(response, ResultMessage):
@@ -9153,6 +9482,11 @@ class ResponseFuture(object):
                 if self.prepared_statement:
                     expected_query_id = self.prepared_statement.query_id
                 if expected_query_id is not None and expected_query_id != response.query_id:
+                    if (not is_speculative and retry_context is not None and
+                            retry_context.reuse_connection):
+                        self._retry_after_prepare_failure(
+                            False, retry_context, page_generation, message)
+                        return
                     self._set_final_exception(DriverException(
                         "ID mismatch while trying to reprepare (expected {expected}, got {got}). "
                         "This prepared statement won't work anymore. "
@@ -9185,30 +9519,48 @@ class ResponseFuture(object):
                     if prepared_statement is not None:
                         prepared_statement.column_metadata = response.bind_metadata
 
-                # use self._query to re-use the same host and
-                # at the same time properly borrow the connection
+                # A concurrent successful attempt still benefits from refreshed
+                # prepared metadata, but must not send another EXECUTE.
+                if self._is_final():
+                    return
+                # Borrow again from the same host after successful PREPARE.
                 if pool is None and connection is not None and connection.is_control_connection:
-                    request_id = self._query_control_connection(connection=connection, host=host)
+                    request_id = self._query_control_connection(
+                        message=message, connection=connection, host=host,
+                        retry_context=retry_context, page_generation=page_generation)
                 else:
-                    request_id = self._query(host)
+                    request_id = self._query(
+                        host, message=message, is_speculative=is_speculative,
+                        retry_context=retry_context, page_generation=page_generation)
                 if request_id is None:
-                    # this host errored out, move on to the next
-                    self.send_request()
+                    # Continue only within the retained policy destination.
+                    self.send_request(is_speculative=is_speculative,
+                                      error_no_hosts=not is_speculative,
+                                      retry_context=retry_context, page_generation=page_generation,
+                                      message=message)
             else:
                 self._set_final_exception(ConnectionException(
                     "Got unexpected response when preparing statement "
                     "on host %s: %s" % (host, response)))
         elif isinstance(response, ErrorMessage):
-            if hasattr(response, 'to_exception'):
+            if not is_speculative and retry_context is not None:
+                self._errors[host] = response.to_exception()
+                self._retry_after_prepare_failure(
+                    is_speculative, retry_context, page_generation, message)
+            elif hasattr(response, 'to_exception'):
                 self._set_final_exception(response.to_exception())
             else:
                 self._set_final_exception(response)
-        elif isinstance(response, ConnectionException):
+        elif isinstance(response, (ConnectionException, ConnectionBusy, NoConnectionsAvailable)):
             log.debug("Connection error when preparing statement on host %s: %s",
                       host, response)
-            # try again on a different host, preparing again if necessary
             self._errors[host] = response
-            self.send_request()
+            self._retry_after_prepare_failure(
+                is_speculative, retry_context, page_generation, message)
+        elif isinstance(response, Exception) and retry_context is not None:
+            self._errors[host] = response
+            self._retry_after_prepare_failure(
+                is_speculative, retry_context, page_generation, message)
         else:
             self._set_final_exception(ConnectionException(
                 "Got unexpected response type when preparing "
@@ -9218,21 +9570,41 @@ class ResponseFuture(object):
         # A late response (e.g. speculative, or after client timeout) must not re-fire callbacks.
         return self._final_result is not _NOT_SET or self._final_exception is not None
 
-    def _finish_control_connection_keyspace_change(self):
-        change = self._control_connection_keyspace_change
-        if change is not None:
-            self._control_connection_keyspace_change = None
-            control_connection, connection, request_id = change
+    def _finish_control_connection_keyspace_change(self, page_generation=None):
+        with self._callback_lock:
+            if page_generation is not None and (
+                    page_generation != self._page_generation or self._is_final()):
+                return
+            change = self._control_connection_keyspace_change
+        if change is None:
+            return
+        control_connection, connection, request_id = change
+        # Query paths take the control lock before _callback_lock. Keep that
+        # order, and finish the marker before another USE can reuse its stream.
+        with control_connection._application_query_lock:
+            with self._callback_lock:
+                if (self._control_connection_keyspace_change is not change or
+                        (page_generation is not None and (
+                            page_generation != self._page_generation or self._is_final()))):
+                    return
+                self._control_connection_keyspace_change = None
             control_connection._finish_application_keyspace_change(
                 connection, request_id)
 
-    def _set_final_result(self, response):
-        self._finish_control_connection_keyspace_change()
-        self._cancel_timer()
+    def _set_final_result(self, response, page_generation=None):
+        if page_generation is None:
+            page_generation = self._page_generation
+        self._finish_control_connection_keyspace_change(page_generation)
         with self._callback_lock:
-            if self._retry_aborted or self._is_final():
+            if (self._retry_aborted or self._is_final() or
+                    page_generation != self._page_generation):
                 return
-            self._final_result = response
+            # Capture this page's timer before making completion visible. A
+            # callback may immediately start another page.
+            with self._send_admission_lock:
+                timer = self._timer
+                self._final_result = response
+                self._event.set()
             # save off current callbacks inside lock for execution outside it
             # -- prevents case where _final_result is set, then a callback is
             # added and executed on the spot, then executed again as a
@@ -9242,33 +9614,44 @@ class ResponseFuture(object):
                 for (fn, args, kwargs) in self._callbacks
             )
 
+        if timer:
+            timer.cancel()
         if self._metrics is not None:
             self._metrics.request_timer.addValue(time.time() - self._start_time)
-        self._event.set()
 
         # apply each callback
         for callback_partial in to_call:
             callback_partial()
 
     def _set_final_exception(self, response,
-                             retry_abort_generation=_NOT_SET):
-        self._finish_control_connection_keyspace_change()
+                             retry_abort_generation=_NOT_SET, retry_context=None,
+                             page_generation=None):
+        if page_generation is None:
+            page_generation = (retry_context.page_generation if retry_context is not None
+                               else self._page_generation)
         abort_retry = retry_abort_generation is not _NOT_SET
-        if not abort_retry:
-            self._cancel_timer()
+        if (page_generation != self._page_generation or
+                (abort_retry and retry_abort_generation != page_generation)):
+            return
+        self._finish_control_connection_keyspace_change(page_generation)
 
         with self._callback_lock:
-            if self._retry_aborted:
+            if (self._retry_aborted or page_generation != self._page_generation or
+                    not self._retry_context_is_current(retry_context)):
                 return
             if abort_retry:
                 if retry_abort_generation != self._page_generation or \
                         self._final_result is not _NOT_SET or \
                         self._final_exception is not None:
                     return
-                self._retry_aborted = True
             elif self._is_final():
                 return
-            self._final_exception = response
+            with self._send_admission_lock:
+                if abort_retry:
+                    self._retry_aborted = True
+                timer = self._timer
+                self._final_exception = response
+                self._event.set()
             # save off current errbacks inside lock for execution outside it --
             # prevents case where _final_exception is set, then an errback is
             # added and executed on the spot, then executed again as a
@@ -9278,23 +9661,28 @@ class ResponseFuture(object):
                 for (fn, args, kwargs) in self._errbacks
             )
 
-        if abort_retry:
-            self._cancel_timer()
+        if timer:
+            timer.cancel()
         if self._metrics is not None:
             self._metrics.request_timer.addValue(time.time() - self._start_time)
-        self._event.set()
 
         # apply each callback
         for callback_partial in to_call:
             callback_partial()
 
-    def _handle_request_error(self, response, host):
-        cl = getattr(self.message, 'consistency_level', None)
+    def _handle_request_error(self, response, host, page_generation=None, retry_context=None,
+                              message=None):
+        if page_generation is None:
+            page_generation = self._page_generation
+        if message is None:
+            message = self._retry_message(retry_context)
+        cl = getattr(message, 'consistency_level', None)
         retry = self._retry_policy.on_request_error(
             self.query, cl, error=response, retry_num=self._query_retries)
-        self._handle_retry_decision(retry, response, host)
+        self._handle_retry_decision(retry, response, host, page_generation, message)
 
-    def _handle_retry_decision(self, retry_decision, response, host):
+    def _handle_retry_decision(self, retry_decision, response, host, page_generation=None,
+                               message=None):
 
         def exception_from_response(response):
             if hasattr(response, 'to_exception'):
@@ -9307,69 +9695,195 @@ class ResponseFuture(object):
         elif len(retry_decision) == 3:
             retry_type, consistency, delay = retry_decision
 
+        if page_generation is not None and page_generation != self._page_generation:
+            return
+        error = exception_from_response(response)
+        self._errors[host] = error
         if retry_type in (RetryPolicy.RETRY, RetryPolicy.RETRY_NEXT_HOST):
-            self._query_retries += 1
             reuse = retry_type == RetryPolicy.RETRY
-            self._retry(reuse, consistency, host, delay)
+            self._retry(reuse, consistency, host, delay, retry_error=error,
+                        page_generation=page_generation, message=message, increment_retry=True)
         elif retry_type is RetryPolicy.RETHROW:
-            self._set_final_exception(exception_from_response(response))
+            self._set_final_exception(error, page_generation=page_generation)
         else:  # IGNORE
             if self._metrics is not None:
                 self._metrics.on_ignore()
-            self._set_final_result(None)
+            self._set_final_result(None, page_generation=page_generation)
 
-        self._errors[host] = exception_from_response(response)
-
-    def _retry(self, reuse_connection, consistency_level, host, delay):
+    def _retry(self, reuse_connection, consistency_level, host, delay,
+               retry_error=None, page_generation=None, message=None, increment_retry=False):
         with self._callback_lock:
-            if self._final_exception:
-                # the connection probably broke while we were waiting
-                # to retry the operation
+            if self._is_final() or (page_generation is not None and
+                                    page_generation != self._page_generation):
                 return
             page_generation = self._page_generation
+            if increment_retry:
+                self._query_retries += 1
+            # Each delayed attempt keeps the effective consistency selected for
+            # its own failure, including through internal USE/PREPARE recovery.
+            retry_message = copy(self.message if message is None else message)
+            original_cl = getattr(retry_message, 'consistency_level', None)
+            if consistency_level is not None:
+                if (ConsistencyLevel.is_serial(original_cl) and
+                        not ConsistencyLevel.is_serial(consistency_level)):
+                    log.debug("Retry policy attempted to downgrade serial consistency %s to %s; "
+                              "keeping original consistency level.",
+                              ConsistencyLevel.value_to_name.get(original_cl, original_cl),
+                              ConsistencyLevel.value_to_name.get(consistency_level, consistency_level))
+                else:
+                    retry_message.consistency_level = consistency_level
+                    # Only an explicit override changes future attempts/pages.
+                    # A None override retains this failed attempt's snapshot.
+                    self.message = copy(self.message)
+                    self.message.consistency_level = consistency_level
 
         if self._metrics is not None:
             self._metrics.on_retry()
-        if consistency_level is not None:
-            # Never downgrade from serial to non-serial consistency, as that
-            # would break serial read (Paxos) guarantees.
-            original_cl = self.message.consistency_level
-            if ConsistencyLevel.is_serial(original_cl) and not ConsistencyLevel.is_serial(consistency_level):
-                log.debug(
-                    "Retry policy attempted to downgrade serial consistency %s to %s; "
-                    "keeping original consistency level.",
-                    ConsistencyLevel.value_to_name.get(original_cl, original_cl),
-                    ConsistencyLevel.value_to_name.get(consistency_level, consistency_level))
-            else:
-                self.message.consistency_level = consistency_level
-
         # don't retry on the event loop thread
         self.session.cluster.scheduler.schedule_with_shutdown(
             delay, partial(self._abort_retry, page_generation),
-            self._retry_task, reuse_connection, host, page_generation)
+            self._retry_task, reuse_connection, host, page_generation,
+            retry_error=retry_error, retry_message=retry_message)
 
     def _abort_retry(self, page_generation):
         self._set_final_exception(ConnectionShutdown(
             "Cluster scheduler was shut down before the retry could run"),
             retry_abort_generation=page_generation)
 
-    def _retry_task(self, reuse_connection, host, page_generation=None):
+    @staticmethod
+    def _same_retry_host(first, second):
+        if (isinstance(first, Host) and isinstance(second, Host) and
+                first.host_id is not None and second.host_id is not None):
+            return first.host_id == second.host_id
+        return getattr(first, 'endpoint', first) == getattr(second, 'endpoint', second)
+
+    def _retry_task(self, reuse_connection, host, page_generation=None,
+                    retry_error=None, retry_context=None, retry_message=None):
         if self._is_final() or (page_generation is not None and
-                                page_generation != self._page_generation):
-            # the connection probably broke while we were waiting
-            # to retry the operation
+                                page_generation != self._page_generation) or \
+                not self._retry_context_is_current(retry_context):
             return
 
-        if self._control_connection_query_attempted:
-            self._control_connection_query_attempted = False
-            self.send_request()
+        if page_generation is None:
+            with self._callback_lock:
+                page_generation = (retry_context.page_generation if retry_context is not None
+                                   else self._page_generation)
+
+        # Internal work can recover without consulting application policy,
+        # while retaining a prior policy destination for the eventual resend.
+        if retry_error is None and retry_context is not None:
+            reuse_connection = retry_context.reuse_connection
+            host, retry_error = retry_context.host, retry_context.error
+        if retry_error is None:
+            if self._control_connection_query_attempted:
+                self._control_connection_query_attempted = False
+                self.send_request(page_generation=page_generation)
+                return
+            if reuse_connection and self._query(host, page_generation=page_generation) is not None:
+                return
+            self.send_request(page_generation=page_generation)
             return
 
-        if reuse_connection and self._query(host) is not None:
+        if self._time_remaining is not None and self._time_remaining <= 0:
+            self._on_timeout(page_generation=page_generation)
             return
 
-        # otherwise, move onto another host
-        self.send_request()
+        self._clear_failed_send_frames(retry_error)
+
+        # Capture this per attempt. An independent speculative retry must not
+        # replace the destination of an earlier PREPARE or keyspace continuation.
+        if retry_message is None:
+            retry_message = self._retry_message(retry_context)
+        retry_context = _RetryContext(
+            reuse_connection, host, retry_error, page_generation, retry_message)
+        self._control_connection_query_attempted = False
+        if not reuse_connection:
+            self.send_request(retry_context=retry_context, page_generation=page_generation)
+            return
+
+        self._retry_same_host(retry_context)
+
+    @staticmethod
+    def _clear_failed_send_frames(retry_error):
+        # Our completed send frames can retain preceding retry contexts. Errors
+        # and causes may be shared with other futures and application code: only
+        # clear driver-owned send frames, preserving all application frames.
+        # Only failed sends retain encoded payloads. Shared shutdown errors
+        # can contain growing application tracebacks and need no frame cleanup.
+        errors = ([retry_error] if issubclass(type(retry_error), ConnectionSendError)
+                  else [])
+        seen = set()
+        seen_frames = set()
+        while errors:
+            error = errors.pop()
+            if not issubclass(type(error), BaseException) or id(error) in seen:
+                continue
+            seen.add(id(error))
+            tb = error.__traceback__
+            while tb is not None:
+                frame = tb.tb_frame
+                while frame is not None and id(frame) not in seen_frames:
+                    seen_frames.add(id(frame))
+                    module = frame.f_globals.get('__name__')
+                    name = frame.f_code.co_name.rsplit('.', 1)[-1]
+                    if ((module == __name__ and name in
+                         ('_query', '_query_control_connection',
+                          '_set_control_connection_keyspace',
+                          '_control_connection_keyspace_set',
+                          '_handle_control_connection_response',
+                          '_send_control_connection_message', 'send_request',
+                          '_retry_same_host', '_retry_task')) or
+                            (module == 'cassandra.connection' and name == 'send_msg')):
+                        try:
+                            frame.clear()
+                        except RuntimeError:
+                            # Immediate retries may still be in the send stack.
+                            pass
+                    frame = frame.f_back
+                tb = tb.tb_next
+            errors.extend(cause for cause in (error.__cause__, error.__context__)
+                          if cause is not None)
+
+    def _retry_message(self, retry_context):
+        if retry_context is not None and retry_context.message is not None:
+            return retry_context.message
+        return self.message
+
+    def _retry_context_is_current(self, retry_context):
+        return retry_context is None or retry_context.page_generation == self._page_generation
+
+    def _retry_host_allowed(self, host, retry_context):
+        if retry_context is None:
+            return True
+        return (self._same_retry_host(host, retry_context.host) ==
+                retry_context.reuse_connection)
+
+    def _retry_same_host(self, retry_context):
+        host = retry_context.host
+        page_generation = retry_context.page_generation
+        if self._is_final() or not self._retry_context_is_current(retry_context):
+            return True
+        if self._time_remaining is not None and self._time_remaining <= 0:
+            self._on_timeout(page_generation=page_generation)
+            return True
+        query_host = host
+        if isinstance(host, Host) and host.host_id is not None:
+            query_host = self.session.cluster.metadata.get_host_by_host_id(host.host_id)
+        if query_host is not None and self._query(query_host, retry_context=retry_context) is not None:
+            return True
+        if not self._retry_context_is_current(retry_context):
+            return True
+        if self._fallback_to_control_connection():
+            if self._query_control_connection(retry_context=retry_context) is not None:
+                return True
+        if not self._retry_context_is_current(retry_context):
+            return True
+        if self._timeout_before_send or (self._time_remaining is not None and
+                                         self._time_remaining <= 0):
+            self._on_timeout(page_generation=page_generation)
+        else:
+            self._set_final_exception(retry_context.error, retry_context=retry_context)
+        return False
 
     def result(self):
         """
