@@ -36,7 +36,8 @@ from cassandra.cluster import (Cluster, ControlConnection, _Scheduler,
                                NoHostAvailable, _ControlReconnectionHandler)
 from cassandra.pool import Host, _ReconnectionHandler
 from cassandra.metadata import Metadata
-from cassandra.connection import (Connection, ConnectionException, EndPoint,
+from cassandra.connection import (Connection, ConnectionException,
+                                  ConnectionShutdown, EndPoint,
                                   DefaultEndPoint,
                                   DefaultEndPointFactory, UnixSocketEndPoint,
                                   SniEndPointFactory,
@@ -3757,6 +3758,89 @@ class ControlConnectionTest(unittest.TestCase):
         assert self.cluster.added_hosts[0].broadcast_port == None
         assert self.cluster.added_hosts[0].datacenter == "dc1"
         assert self.cluster.added_hosts[0].rack == "rack1"
+
+    def test_wait_for_schema_agreement_recovers_from_closed_control_connection(self):
+        """
+        Reproduces https://github.com/scylladb/python-driver/issues/604
+
+        When wait_for_schema_agreement() is called without an explicit connection
+        and the control connection is closed mid-wait (e.g. the node was stopped),
+        the function should transparently pick up the new control connection and
+        succeed rather than propagating ConnectionShutdown to the caller.
+        """
+        # Build a second (replacement) connection whose schema queries succeed.
+        new_connection = MockConnection()
+        new_connection.endpoint = DefaultEndPoint("192.168.1.1")
+
+        # The initial connection raises ConnectionShutdown on the first query,
+        # simulating the node being stopped while we wait.
+        def first_call_raises(*args, **kwargs):
+            # Swap the control connection to the replacement before raising,
+            # just as the driver's reconnect logic would do.
+            self.control_connection._connection = new_connection
+            raise ConnectionShutdown("Connection is already closed")
+
+        self.connection.wait_for_responses = Mock(side_effect=first_call_raises)
+
+        # Before the fix this raised ConnectionShutdown; after the fix it should
+        # recover and return True.
+        result = self.control_connection._wait_for_schema_agreement()
+        assert result is True
+
+        # The replacement connection must have been queried exactly once.
+        assert new_connection.wait_for_responses.call_count == 1
+
+    def test_wait_for_schema_agreement_explicit_connection_raises_on_shutdown(self):
+        """
+        When an explicit connection is passed (DDL path, coordinator must be queried),
+        ConnectionShutdown should still propagate — there is no safe fallback.
+        """
+        self.connection.wait_for_responses = Mock(
+            side_effect=ConnectionShutdown("Connection is already closed"))
+
+        with self.assertRaises(ConnectionShutdown):
+            self.control_connection._wait_for_schema_agreement(connection=self.connection)
+
+    def test_wait_for_schema_agreement_reports_closed_control_connection(self):
+        """
+        When the control connection stays closed until the wait times out,
+        wait_for_schema_agreement() returns False after the wait budget, and
+        its warning reports the connection error - not a schema disagreement,
+        since no node reported a schema version.
+        """
+        self.connection.wait_for_responses = Mock(
+            side_effect=ConnectionShutdown("Connection is already closed"))
+
+        with self.assertLogs('cassandra.cluster', level='WARNING') as logs:
+            assert self.control_connection._wait_for_schema_agreement(wait_time=1) is False
+        assert self.time.clock == 1
+        assert len(logs.output) == 1
+        assert 'Could not check schema agreement' in logs.output[0]
+        assert 'Connection is already closed' in logs.output[0]
+
+    def test_wait_for_schema_agreement_reports_node_of_failed_check(self):
+        """
+        When the last check fails on one control connection, and the wait
+        ends before the replacement control connection is queried, the
+        warning names the node of the failed check, not the replacement's.
+        """
+        new_connection = MockConnection()
+        new_connection.endpoint = DefaultEndPoint("192.168.1.5")
+
+        def first_call_raises(*args, **kwargs):
+            self.control_connection._connection = new_connection
+            raise ConnectionShutdown("Connection is already closed")
+
+        self.connection.wait_for_responses = Mock(side_effect=first_call_raises)
+
+        with self.assertLogs('cassandra.cluster', level='WARNING') as logs:
+            assert self.control_connection._wait_for_schema_agreement(wait_time=0.1) is False
+        # Check that the wait ended before the replacement was queried.
+        assert new_connection.wait_for_responses.call_count == 0
+        # Check that the warning names the node of the failed check.
+        assert len(logs.output) == 1
+        assert 'Could not check schema agreement on node 192.168.1.0' in logs.output[0]
+        assert '192.168.1.5' not in logs.output[0]
 
 
 class EventTimingTest(unittest.TestCase):

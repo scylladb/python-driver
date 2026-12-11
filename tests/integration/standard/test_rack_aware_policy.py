@@ -63,6 +63,8 @@ class RackAwareRoundRobinPolicyTests(unittest.TestCase):
             """
             SELECT pk, ck, v FROM test1.table1 WHERE pk = ?
             """)
+        # Allow this read to retry if stopping a node closes its connection.
+        prepared.is_idempotent = True
         # Keep testing coordinator failover after stopping two local nodes,
         # which may leave a partition without a local quorum.
         prepared.consistency_level = ConsistencyLevel.LOCAL_ONE

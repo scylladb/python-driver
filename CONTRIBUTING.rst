@@ -70,14 +70,34 @@ The test suite will emit a warning if it detects this situation.
 Building the Docs
 =================
 
-To build and preview the documentation for the ScyllaDB Python driver locally, you must first manually install `python-driver`.
-This is necessary for autogenerating the reference documentation of the driver.
-You can find detailed instructions on how to install the driver in the `Installation guide <https://python-driver.docs.scylladb.com/stable/installation.html#manual-installation>`_.
+Use ``uv`` to install the locked documentation dependencies and the Python
+version specified by ``requires-python`` in ``docs/pyproject.toml``.
+The reference documentation imports the driver directly from its source tree.
+Run the same strict, build-only check as **Docs / Build PR**::
 
-After installing the driver, you can build the documentation:
-- Make sure you have Python version compatible with docs. You can see supported version in ``docs/pyproject.toml`` - look for ``python`` in ``tool.poetry.dependencies`` section.
-- Install poetry: ``pip install poetry``
-- To preview docs in your browser: ``make -C docs preview``
+    make -C docs test
+
+To build the complete versioned site, including the release catalog and
+redirects, without deploying anything::
+
+    git fetch origin master --tags
+    make -C docs dry-run
+
+This updates the generated ``TAGS`` assignment in ``docs/conf.py``, derives
+the latest stable version from that catalog, and writes the site to
+``docs/_build/dirhtml/``. Versioned
+pages come from committed Git refs; use ``make -C docs test`` to check edits
+in your working tree. Preview local edits with ``make -C docs preview``.
+
+For a CI dry run, dispatch **Docs / Publish** on the branch containing the
+tooling to test, with ``dry-run`` enabled::
+
+    gh workflow run docs-pages.yml --ref <branch> -F dry-run=true
+
+The dry run uploads a ``docs-site`` artifact and skips the deployment job.
+Normal publication uses master. Release validation pins the build tooling,
+Sphinx configuration and templates from master, then builds each release's
+pages and API reference against the driver source from that release's Git ref.
 
 Tests
 =====
@@ -150,9 +170,10 @@ this reason. Modules that are Cython-only with no pure-Python fallback
 at all in that mode, so they are not measured by this script.
 
 CI runs the same script, integration suite included, for all merge-queue
-entries and manual runs through ``.github/workflows/coverage.yml``. Ordinary
-full-plan PR runs report a skipped coverage check without running the suite,
-allowing the same check to be required for queue entry. Narrow plans run the
+entries through the required ``Release queue validation`` workflow and manual
+runs through ``.github/workflows/coverage.yml``. The queue gate requires both
+wheel tests and coverage to succeed. Ordinary full-plan PR runs report a skipped
+coverage check without running the suite. Narrow plans run the
 selected tests described below. The opt-in ``pre-release-ci`` workflow also
 runs full coverage.
 Merge-queue runs test the combined merge-group commit and are not disabled by
@@ -166,6 +187,10 @@ Narrow plans run only the selected integration modules, or no integration tests.
 Merge-queue coverage adds the pure-Python driver paths on the combined commit,
 alongside Linux x86_64 and ARM64 wheel/unit tests. The full integration
 interpreter/reactor matrix is reserved for pre-release and manual runs.
+Pre-release distributes its 11 pairs across released Scylla ``LTS``,
+``LTS-PRIOR``, ``PRIOR`` and ``LATEST`` targets. Its upstream Python/CQL tests
+use source pinned to the ``LATEST`` release tag; no pre-release job tests Scylla
+master.
 Branch pushes do not automatically repeat these test workflows. See
 ``.github/PRE_RELEASE_CI.md`` for the stages and optional platform labels.
 
@@ -195,18 +220,22 @@ when the working tree has changes; use ``--worktree`` to plan those changes.
 Selection follows these rules:
 
 * Documentation/support-only changes select no driver tests. This includes
-  ``docs/``, Markdown files, ``CONTRIBUTING.rst``, ``CHANGELOG.rst``, ``LICENSE``,
-  ``.gitignore``, ``.gitattributes``, ``.github/dependabot.yml``, and the two
-  documentation workflows. Applicable docs builds and release-note
-  classification continue.
+  ordinary ``docs/`` pages, Markdown files, ``CONTRIBUTING.rst``, ``CHANGELOG.rst``, ``LICENSE``,
+  ``.gitignore``, ``.gitattributes``, and ``.github/dependabot.yml``.
+  Applicable docs builds and release-note classification continue.
 * A changed standalone Python test under ``tests/unit/`` or the standard and
   cqlengine integration suites selects that file. Modules imported by other
   tests, shared fixtures, deleted tests, Cython test modules, and the excluded
   column-encryption suite keep full validation. Asyncio and asyncore unit modules
   run with their own reactor.
 * Known helper changes select their mapped tests: the selector, Scylla source
-  planner, release/signing helpers, and NumPy import checker. Release helper
-  changes run ``tests/unit/test_release_helpers.py`` and ``scripts/release/``.
+  planner, release/signing helpers, docs helpers and NumPy import checker.
+  The two documentation workflows select ``scripts/release/test_workflow.py``.
+  Release, signing and staged-release helpers
+  run ``tests/unit/test_release_helpers.py`` and ``scripts/release/``.
+  The release docs catalog runs ``test_docs_catalog.py`` and ``scripts/release/``;
+  ``docs/_utils/catalog.py`` runs ``test_docs_catalog.py``, and
+  ``docs/_utils/deploy.sh`` runs ``test_docs_deployment.py``.
   A NumPy checker or contract-test change runs the NumPy check and contract tests.
 * Source, packaging/build files (including ``README.rst``), dependencies,
   unmapped scripts/workflows, and unknown paths keep full driver validation.
@@ -260,13 +289,14 @@ There are a few options.  Use ``--help`` to see them all::
 GitHub releases and release notes
 =================================
 
-Use the signed manual release workflow in ``.github/workflows/release.yml``.
-See ``scripts/release/README.md`` for validation, approval, publication and
-recovery instructions. This is the release pipeline; release-note filtering
-adds no separate publication path and does not change its test-skip inputs,
-signing, retained-state recovery or PyPI hash checks.
+Prepare a release PR and add it to GitHub's native merge queue. The
+``release-queue.yml`` workflow validates its exact source tree, and
+``release-publish.yml`` automatically publishes only after that tree lands.
+See ``scripts/release/README.md`` for configuration, credential access and
+retained-state recovery. The permanent publisher has no manual publication
+entry point.
 
-After PyPI verification and signed history publication, the pipeline creates a
+After PyPI verification and signed tag publication, the pipeline creates a
 GitHub draft with generated notes and the asset-verification instructions. It
 uploads and verifies the signed assets before publishing the immutable release.
 Reruns resume an existing draft, including one absent from the tag lookup, and
@@ -290,19 +320,35 @@ documentation changes also remain in the notes.
 Titles, authors and broad ``chore``/``dependencies`` labels do not determine
 omission.
 
-Labeling runs when a PR opens, changes, reopens, is edited or closes.
+The native merge queue calls ``Classify release notes`` before its required
+validation check can pass. It classifies the queued PR and rechecks PRs merged
+in the last 30 days on any branch. This recovers labels missed when earlier
+runs could not start or failed. Classification uses the repository's existing
+single-entry queue configuration. An unrecognized queue ref fails validation.
+PR opens, edits, updates and closes do not dispatch separate classifier runs.
+A successful queue or manual run is required for recovery; the workflow cannot
+repair repository Actions policies that prevent it from starting.
 ``sync-labels: true`` removes the omission label when filenames stop matching.
-The action reads the labeler configuration from the trusted workflow revision;
-it does not check out or execute code from the PR.
+Queue runs read the labeler configuration from the immutable queue base commit;
+manual runs use the workflow commit. The classifier does not check out or
+execute PR code. A dependent job verifies its completed check and rejects
+warnings, including PRs skipped after a failed fetch.
 
-Before manually dispatching a release, identify the merged PRs included since
+Before adding a release PR to the merge queue, identify the merged PRs included since
 its previous release. Run ``Classify release notes`` manually on ``master`` with
 ``pr_number`` for each PR needing classification or backfilling. For example::
 
     gh workflow run label-release-notes.yml --ref master -f pr_number=123
 
+To recheck all PRs merged in the last 30 days, omit ``pr_number``. To backfill
+specific older PRs, pass comma- or space-separated numbers, for example
+``-f pr_number='123,124'``. Classification uses the same filename rules for
+individual events and recovery; production and mixed changes remain visible.
+
 Wait for the labeling run to succeed, then review the changed files and actual
-labels. The labeler matches changed filenames; check rename origins manually
+labels. Before enabling queue classification, update the existing scoped
+Actions policy as described in ``scripts/release/README.md``. The labeler
+matches changed filenames; check rename origins manually
 when reviewing moves out of production paths::
 
     gh api --paginate repos/scylladb/python-driver/pulls/123/files --jq '.[] | {filename, status, previous_filename}'
@@ -310,8 +356,9 @@ when reviewing moves out of production paths::
 
 Confirm that production and mixed changes have no omission label. Rerun failed
 classification or correct incorrect labels before releasing. The release
-configuration excludes this label from generated notes, but publication does
-not wait for classification automatically. Existing published notes are
+configuration excludes this label from generated notes. Required queue
+validation waits for classification and its completion check before a release
+can publish. Existing published notes are
 preserved on reruns.
 
 ``omit-from-release-notes`` controls GitHub release-note presentation. The local

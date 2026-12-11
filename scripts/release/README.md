@@ -1,198 +1,201 @@
-# Python driver releases
+# Releases through GitHub's merge queue
 
-Dispatch **Release ScyllaDB Python Driver** (`release.yml`) on `master` with a new
-canonical stable `X.Y.Z` version. The package remains `scylla-driver`; the signed
-annotated tag is `X.Y.Z-scylla`. The package stays at the released version after
-publication. Maintenance branches, prereleases and historical republishing are
-outside this workflow.
+Prepare a `release/` pull request against `master` or `branch-MAJOR.MINOR.x`,
+then add it to GitHub's merge queue. The queue validates its exact prospective
+source tree; publication starts automatically after GitHub lands that tree.
+There is no manual publication dispatch in the permanent release pipeline.
 
-## Validation and approval
+1. Land driver changes, release notes and tooling through ordinary reviewed PRs.
+   Prepare the version, dated changelog, documentation version list and
+   installation example together with `release.prepare_metadata()`. Release PRs
+   may change only regular files `cassandra/__init__.py`, `CHANGELOG.rst`,
+   `docs/conf.py` and `docs/installation.rst`. Python changes must be literal
+   version metadata, and document changes must match the preparation tool.
+   For example, after landing the release notes, prepare the next patch with:
 
-The launch SHA and preparation date are recorded once in `release-candidate`.
-Preparation updates the package version, promotes changelog entries to a dated
-release section, keeps an empty `Unreleased` heading, adds the documentation tag,
-updates its latest version, and updates the installation output example. A Git
-bundle exports the candidate commit and tree to every builder.
+   ```sh
+   uv run python - 3.29.15 2026-12-09 <<'PY'
+   from pathlib import Path
+   import sys
+   sys.path.insert(0, 'scripts/release')
+   import release
+   release.prepare_metadata(Path.cwd(), sys.argv[1], sys.argv[2])
+   PY
+   ```
+2. **Release PR** checks metadata, all wheel platforms, the external integration
+   matrix, docs and publisher credential preflight before queue entry.
+3. **Release queue** handles only `merge_group: checks_requested`. The separate
+   **PR checks** workflow reports the single required **Release queue validation**
+   status before queue entry, without displaying the queue jobs in PR runs.
+   A package version change identifies a release candidate. It validates the metadata-only diff
+   against the merge group's base and requires successful **Release PR
+   validation** on its exact source PR head. The source PR must produce the
+   same merge tree as the single queue entry. It exports GitHub's actual head,
+   and builds the five wheel platforms, source distribution, four Scylla targets
+   with protocols 3 and 4, documentation and release helper tests. Validation
+   runs without release credentials. Its `release-validated` artifact retains
+   the source, distributions, docs and complete hash inventory for 90 days.
+   **Release queue validation** is the required gate. Ordinary PRs and merge
+   groups without a version change pass this release-specific gate without
+   publishing. The same required gate also requires full coverage for every queue
+   entry and Linux x86_64/ARM64 wheel tests for ordinary entries. Release entries
+   satisfy wheel testing through their five-platform package validation.
+4. **Release publication** starts from the successful queue workflow's
+   `workflow_run` event. Trusted default-branch helpers verify the exact upstream
+   producer run, event, workflow path, source SHA, artifact inventory and bundle.
+   They wait for the target branch's first-parent history to contain the exact
+   tested tree after the recorded base. The handoff job has a 30-minute timeout,
+   including artifact verification, Git operations and retry delays. This supports GitHub's
+   rebase merge changing the commit SHA. Removed or unlanded queue entries do
+   not publish. Publication never moves a source branch or writes queue refs.
+   If the tree has not landed before polling ends, the handoff fails visibly.
+   Rerun its failed jobs in the original run if the tree lands later.
+5. After landing, the publisher creates a signed release commit with the same
+   tested tree and the landed commit as its only parent. This additional commit
+   is reachable through the signed `VERSION-scylla` tag; it does not move the
+   target branch. The publisher signs the tag, distributions, checksum manifest
+   and release manifest, then retains the immutable `release-signed` checkpoint
+   before publication. The manifest binds the queue run and SHA, actual landed
+   commit, publisher run, exact source tree and every payload hash.
+6. Separate jobs publish the retained tag, upload missing PyPI files with OIDC
+   and attestations, verify all PyPI hashes, publish an immutable GitHub release,
+   and deploy the retained version documentation. These jobs do not build or
+   sign again. Documentation deployment changes only the version directory and
+   shares the `docs-pages` lock. A final master docs run refreshes shared aliases,
+   menus and redirects.
 
-The existing five-platform wheel builder retains its interpreter coverage and
-runs its full configured wheel tests. Every platform artifact and the source
-distribution must be present; all distribution names and archive metadata must
-match the requested version. Twine checks package metadata. The integration
-matrix checks out `python-driver-matrix` explicitly at
-`dcb16da4c0c7f87e64fcc7751e3214343f6fc3b2`, loads the candidate bundle locally,
-and runs protocols 3 and 4 against `LATEST`, `PRIOR`, `LTS-LATEST` and `LTS-PRIOR`.
-A local candidate tag selects the runner's version-specific patches; it is never
-pushed. The copied alias-resolution steps must be updated with the runner pin.
+Queue validation cancels older runs on the same ref. Publication and docs use
+non-cancelling locks because cancelling during an upload can leave a partial
+release. The publication lock serializes releases across maintained branches.
 
-`skip-tests` skips project wheel tests. Release helper tests always run, and the
-external matrix has its own `skip-integration-matrix` input. Open issues carrying
-`release-blocker` are checked across every page before validation and immediately
-before publication. Releases are serialized without cancelling an active run.
+## Configuration
 
-For a real release, only the `publish` job references the approval-protected
-`release` environment. Preparation, builds, project and matrix tests, metadata
-checks and downstream docs have no approval gate or release secrets. After
-approval, that one job signs and publishes: helpers from the launch SHA sign the
-exact tested tree as `ScyllaDB Publisher <publish.code@scylladb.com>`, with:
+For each maintained branch, enable GitHub's native merge queue with one build
+entry and one merge entry at a time, rebase merges, and require the GitHub Actions
+check **Release queue validation** (app ID `15368`). Set the check response
+timeout to 360 minutes; the audit requires at least 240 minutes to cover the
+candidate job, 180-minute integration matrix and final validation. Deploy the
+workflows before requiring the
+check. Keep the existing pull-request protection and all repository admins'
+Always bypass. Administrators can bypass merging rules; publication still needs
+successful native queue validation and an exact landed-tree match.
 
-- Primary certificate: `786703A4F7AC1E986C7CFB2318ED6CC7EBE7C5F9`
-- Signing subkey: `7C0A5E8366A579484D1D352C2EC9B987C56EF1CA`
+Configure the PyPI trusted publisher for project **scylla-driver**:
 
-The private export must contain only the protected signing subkey. The primary
-secret, other fingerprints, an unprotected export and an incorrect passphrase
-are rejected. Dedicated temporary keyrings and agents are cleaned on failure
-and handled cancellation. Only the signing step receives signing credentials;
-builds receive none. Credential jobs parse archives and Git objects without
-importing the driver or running candidate build code.
+| Field | Value |
+| --- | --- |
+| Owner | `scylladb` |
+| Repository | `python-driver` |
+| Workflow filename | `release-publish.yml` |
+| Environment | `release` |
 
-Public-only verification checks the commit, annotated tag, distributions and
-checksum signatures. `release-state` retains the exact packages, signatures,
-public certificate, signed Git bundle, candidate baseline and publication
-identity **before any upload**. Its signed manifest covers all retained payloads.
-Artifacts are retained for 90 days; archive a copy before expiry when recovery
-may be needed.
+The `release` environment must allow the default branch, where `workflow_run`
+runs, and trusted maintenance branches for preflight. Do not allow queue refs
+access to that environment. Keep `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE` and
+`PUBLISHER_TOKEN` there, with no required reviewers or wait timer. Enable
+immutable GitHub releases.
 
-## Publication
-
-The top-level `release.yml` job uses PyPI OIDC with attestations enabled. Before
-upload, it verifies the dedicated publisher team bypass, repository immutability,
-release blockers, the remote baseline/tag and existing PyPI file hashes. It stages
-only missing packages for upload, then checks that PyPI exposes exactly the
-expected filenames and SHA-256 hashes. It pushes the retained signed commit and
-tag atomically using the protected publisher credential, without force.
-
-Before dispatch, classify and verify merged PR labels as described in
-[CONTRIBUTING.rst](../../CONTRIBUTING.rst#github-releases-and-release-notes).
-Generated notes exclude `omit-from-release-notes`; publication does not wait for
-classification automatically.
-
-GitHub publication creates a draft with generated notes and asset-verification
-instructions, attaches all packages, signatures, checksums,
-state, signed bundle and public certificate, verifies asset digests, then
-publishes. Docs run explicitly at the signed commit only after the release's
-immutable flag and remote tag identity are verified. Automatic docs deployment
-is suppressed for pushes made by `scylladb-publisher`.
-
-`dry-run` needs no environment approval. Its signing job uses `release-dry-run`,
-which is restricted to `master`, has no required reviewers and contains only
-`GPG_PRIVATE_KEY` and `GPG_PASSPHRASE`. It uses the existing Python signing
-certificate and has no publisher credential or OIDC permission. Real signing and
-publication run together in the single approval-protected `publish` job.
-
-`dry-run` performs preparation, builds, tests, signing and public verification,
-and retains the signed checkpoint. It stops before PyPI upload, Git pushes,
-GitHub release creation and docs deployment. Run a full dry run after
-this workflow reaches `master`, before the first real release. PyPI OIDC itself
-is exercised by the first real upload.
-
-## Cutover
-
-Configured during this implementation:
-
-- `release` environment: approval by `scylladb/drivers`, self-review permitted,
-  administrator bypass disabled, deployments restricted to branch `master`.
-- `release-dry-run` environment: no required reviewers, deployments restricted
-  to `master`, with only the two signing secrets and no publisher credential.
-- Environment secrets `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE`, and `PUBLISHER_TOKEN`.
-  The existing `~/.repos-gpg/scylladb/python-driver/signing-private.asc` and
-  passphrase were supplied through stdin; only `publisher.asc` is committed.
-  The publisher credential belongs to the existing `scylladb-publisher` account.
-- Python public certificate registered on `scylladb-publisher`.
-- Repository release immutability enabled for future releases.
-
-Required before the first real release:
-
-1. An organization administrator must create the closed
-   `scylladb/python-driver-publisher` team containing only `scylladb-publisher`,
-   grant that team write access to this repository, and add it as an **Always**
-   bypass actor on the `master` pull request ruleset (currently ruleset
-   `3470144`). Retain the pull request rule and other existing rules and actors.
-   The available token cannot create this team because it lacks `admin:org`.
-   Publication checks team membership and every effective pull request ruleset
-   before uploading to PyPI; a missing bypass blocks publication.
-2. A PyPI project owner must register a GitHub trusted publisher for project
-   **scylla-driver**, owner **scylladb**, repository **python-driver**, workflow
-   **release.yml**, environment **release**. See
-   [PyPI registration](https://docs.pypi.org/trusted-publishers/adding-a-publisher/).
-   No authenticated PyPI management connection was available during implementation.
-3. Merge this PR and retire the previous PyPI publisher registrations for
-   `build-push.yml` and any old manual upload workflows. Their workflows retain
-   builds; the PyPI upload job is removed in this PR. Verify the actual registered
-   list in PyPI rather than deleting unrelated publishers.
-4. Dispatch a `dry-run` on `master` with both test skips disabled.
-   Inspect the build, matrix and signing results before dispatching a real release.
-
-For key rotation, update the public certificate and fingerprints together,
-register the certificate on the publisher account, replace environment secrets,
-and repeat the full dry run. Do not export or upload the primary secret.
-
-## Reruns and manual recovery
-
-Use **Re-run failed jobs** or **Re-run all jobs** on the original workflow run.
-Do not dispatch a new run for the same published version. Preparation restores
-that run's candidate and original date. If `release-state` already exists,
-builds and signing are skipped and the retained bytes and signed history are
-verified. The credential job rechecks this run's checkpoint even when only the
-failed publication job is rerun and preparation still has its original outputs.
-It downloads the same signed state and never re-signs it. An expected checkpoint
-that disappears or cannot be read blocks the run instead of enabling signing.
-Existing PyPI files must match the original hashes; only missing files are
-uploaded. GitHub draft uploads resume at missing assets without regenerating
-notes, including drafts not returned by the tag lookup. Already published
-releases must be immutable and complete. Existing signatures are never replaced,
-and existing tags are never moved.
-
-A failure before the signed checkpoint is retained has no external publication;
-rerunning may rebuild and sign. A checkpoint upload failure prevents publication.
-Once the checkpoint exists, any mismatch, expiration or ambiguous state requires
-manual investigation. Never delete the recovery artifact to force regeneration.
-
-Download a checkpoint with:
+`PUBLISHER_TOKEN` needs Contents write for signed tags and GitHub releases. PyPI
+uses GitHub OIDC (`id-token: write`), not that token. GitHub's normal token reads
+workflow artifacts and blockers and updates docs. Runtime publication does not
+query repository Administration settings or require an organization team.
+An administrator can separately audit configuration without changing settings:
 
 ```sh
-gh run download RUN_ID --repo scylladb/python-driver \
-  --name release-state --dir /safe/location/release-state
+python3 scripts/release/check_settings.py --branch master --branch branch-3.29.x
 ```
 
-The signed `release.json` records the baseline SHA, run ID, candidate tree, signed
-commit, tag object and package hashes. For local verification, check out the
-**recorded baseline** in a fresh clone, use the helpers from that checkout, and
-set `GITHUB_REPOSITORY=scylladb/python-driver`, `GITHUB_REF=refs/heads/master`,
-`GITHUB_SHA` to the recorded baseline and `GITHUB_RUN_ID` to the original run ID.
-Then run `python3 scripts/release/release.py verify --state /safe/location/release-state`.
-No signing credentials are needed. Verification imports only the public key and
-loads signed Git objects from the retained bundle.
-
-If `master` advances beyond both the original baseline and the retained signed
-commit, the workflow refuses further publication. Pause release activity and
-inspect the retained state, current Git history, PyPI filenames/hashes and GitHub
-assets. Do not rebase, cherry-pick, amend or re-sign the retained release commit;
-do not replace signatures, overwrite PyPI files, or move an existing tag. A
-maintainer must decide an explicit history-recovery procedure or abandon that
-version and release a new higher version. Any PyPI files already published remain
-immutable evidence even if the release is abandoned. The workflow never repairs
-branch history automatically.
-
-If pushing fails after PyPI succeeds, fix the credential/ruleset or network issue
-and rerun the original run while its baseline is still valid. If GitHub asset
-upload fails, resume its draft. If immutability verification fails after GitHub
-publication, investigate repository settings and release state before rerunning;
-docs remain gated. Keep the original artifacts throughout recovery.
-
-## Local checks
+Keep the scoped **Trusted pull request bookkeeping** Actions policy from
+`scripts/release/bookkeeping-policy.json`. It allows only the release-note
+labeler and Jira sync workflows to use their required events. The classifier
+is called by the native merge queue and requires `merge_group`, `workflow_call`
+and `workflow_dispatch`; Jira sync still requires `pull_request_target`.
+Update the existing policy before enabling queue classification, or its failure
+will block the required queue check. Create the policy once,
+or update the existing matching policy ID; do not create duplicate policies:
 
 ```sh
-uv run pytest tests/unit/test_release_helpers.py
-python3 -m unittest discover -s scripts/release -p 'test_*.py' -v
-actionlint .github/workflows/release.yml .github/workflows/release-matrix.yml
+gh api --method POST repos/scylladb/python-driver/actions/policies \
+  --input scripts/release/bookkeeping-policy.json
+# For an existing policy, use --method PUT and append /POLICY_ID instead.
 ```
 
-The primary unit suite covers portable metadata and publication guards on the
-supported wheel platforms. Release preparation also runs the complete dedicated
-helper suite, including its disposable-key and cancellation checks.
+`release-queue.yml` calls **Classify release notes** with label-write permissions
+confined to that job. Its required validation gate waits for classification,
+including recovery of labels for PRs merged in the last 30 days. Manual dispatch
+of `label-release-notes.yml` remains available for recovery and older backfills.
+Queue runs load `.github/labeler.yml` from the immutable queue base commit;
+manual runs use the workflow commit. A dependent job checks the completed
+classifier's identity and all its annotations. Warnings, including a skipped
+PR after a failed fetch, prevent queue validation from succeeding.
+The same workflow changes must be backported to each maintained release branch.
 
-Tests use disposable protected GPG keys and mocked remote services. They cover
-metadata/version checks, blocker pagination, candidate identities, branch
-movement, artifact completeness, signature verification and cleanup, partial
-uploads, conflicting hashes, publication order and immutable release recovery.
-Platform wheel builds and live Scylla integration run in GitHub Actions.
+The optional credential preflight is dispatchable in `release-publish.yml` with
+`preflight-only: true`, `rehearsal: false` and the prepared `version`; it cannot
+enter publication. PR validation dispatches
+trusted base code and retains its request ID. Preflight checks signing, an
+authenticated Git push dry run and PyPI's OIDC exchange, then discards the PyPI
+credential without uploading files.
+
+Temporary `release-publish-*` dispatch tags are no longer created. Existing
+legacy dispatch tags must retain their update/deletion protections.
+
+## Recovery
+
+Use **Re-run failed jobs** on the original publication run. Existing PyPI
+filenames must have exactly the retained hashes; only missing files are uploaded.
+A matching tag is reused, GitHub draft assets resume, and docs remain gated on
+verified PyPI and immutable GitHub publication.
+
+The signing job runs retryable landing, blocker and version checks in a
+separate step before the signing boundary. A failed prerequisite can be retried
+after its cause is fixed; a started signing step without a checkpoint still
+requires inspection.
+
+The signed checkpoint is never overwritten. Retrying the signing path restores
+that checkpoint and verifies its signatures, producer, publisher and landed
+history instead of signing again. If signing started but its immutable checkpoint
+was not retained, or the checkpoint expired, stop and inspect the original
+signing attempt and remote publication state. Do not regenerate signatures,
+overwrite PyPI files, move a tag, or force push a release branch.
+
+Use a separate clean clone for each checkpoint verification. Verification
+fetches its signed history into a local `release-signed` ref; different releases
+need not descend from that ref.
+
+```sh
+gh run download PUBLISHER_RUN_ID --repo scylladb/python-driver \
+  --name release-signed --dir /safe/location/release-signed
+GITHUB_REPOSITORY=scylladb/python-driver python3 scripts/release/stages.py \
+  verify-checkpoint --input /safe/location/release-signed
+```
+
+Verification needs only the repository's public certificate and retained bundle.
+The manifest records the exact queue source and the landed commit; the target
+branch may have advanced normally since publication.
+
+## Legacy 3.29.14 recovery
+
+The manual `release.yml` and `publish-manually.yml` workflows are removed after
+3.29.14 publication. Remove the temporary PyPI trusted publisher for `release.yml`;
+keep the permanent `release-publish.yml` registration.
+
+Legacy manual checkpoints use artifact `release-state` and
+`release.py verify --state DIRECTORY`, with
+`GITHUB_REPOSITORY=scylladb/python-driver`, `GITHUB_SHA` and `GITHUB_RUN_ID` set
+to the baseline and run ID recorded in that checkpoint. Retry their original
+run with its retained artifacts; do not feed legacy checkpoints to the native
+queue publisher. Legacy publication may advance the source branch; inspect its recorded baseline
+and current history before retrying an old run.
+
+## Local validation
+
+```sh
+uv run pytest scripts/release tests/unit/test_release_helpers.py
+go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 \
+  -ignore 'unexpected key "queue" for "concurrency" section' \
+  .github/workflows/release-queue.yml .github/workflows/release-publish.yml
+```
+
+Local tests use disposable Git repositories and protected GPG keys. Hosted CI
+runs the complete platform and cluster matrices.

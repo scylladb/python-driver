@@ -172,7 +172,7 @@ jobs:
           echo "CIBW_TEST_REQUIRES_WINDOWS=numpy pytest" >> $GITHUB_ENV
 
       - name: Install uv
-        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
         with:
           python-version: ${{ inputs.python-version }}
           enable-cache: true
@@ -208,6 +208,28 @@ jobs:
         run: |
           conan profile detect --force
           conan install conanfile.py
+
+      - name: Configure OpenSSL for Windows test dependencies
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WHEEL_FULL_TESTS: ${{ !inputs.smoke_tests && !inputs.ignore_tests }}
+        run: |
+          # PyPy builds cryptography from source. Use the MSVC libraries
+          # installed with OpenSSL on the Windows runner image.
+          $openssl = "$env:ProgramFiles\OpenSSL"
+          $libraries = "$openssl\lib\VC\x64\MD"
+          foreach ($file in @("$openssl\include\openssl\ssl.h", "$libraries\libssl.lib", "$libraries\libcrypto.lib")) {
+            if (!(Test-Path $file)) { throw "Missing OpenSSL development file: $file" }
+          }
+          "OPENSSL_DIR=$openssl" >> $env:GITHUB_ENV
+          "OPENSSL_LIB_DIR=$libraries" >> $env:GITHUB_ENV
+          "OPENSSL_STATIC=0" >> $env:GITHUB_ENV
+          "$openssl\bin" >> $env:GITHUB_PATH
+          if ($env:WHEEL_FULL_TESTS -eq 'true') {
+            $hook = 'python "{project}/scripts/windows_openssl.py"'
+            "CIBW_BEFORE_TEST_WINDOWS=$hook" >> $env:GITHUB_ENV
+          }
 
       - name: Install libev and lz4 for MacOS
         if: runner.os == 'MacOs'
@@ -274,7 +296,7 @@ jobs:
           PYTHON
 
       - name: Install uv
-        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
         with:
           python-version: ${{ inputs.python-version }}
           enable-cache: true

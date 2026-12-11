@@ -1,0 +1,208 @@
+name: Release queue
+
+on:
+  merge_group:
+    types: [checks_requested]
+
+# Validation is disposable; publication has its own non-cancelling lock.
+concurrency:
+  group: release-queue-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  release-notes:
+    name: Classify release notes
+    uses: ./.github/workflows/label-release-notes.yml
+    permissions:
+      contents: read
+      checks: read
+      issues: write
+      pull-requests: write
+
+  wheels:
+    name: Queue wheel tests
+    needs: candidate
+    if: needs.candidate.outputs.release == 'false'
+    uses: ./.github/workflows/build-test.yml
+
+  coverage:
+    name: Queue coverage
+    if: github.event_name == 'merge_group'
+    uses: ./.github/workflows/coverage.yml
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  candidate:
+    name: Inspect native merge group
+    if: github.event_name == 'merge_group' && github.repository == 'scylladb/python-driver'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+    outputs:
+      release: ${{ steps.candidate.outputs.release }}
+      version: ${{ steps.candidate.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Export exact native queue candidate
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release/native_queue.py prepare --output "$RUNNER_TEMP/candidate"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: steps.candidate.outputs.release == 'true'
+        with:
+          name: release-candidate
+          path: ${{ runner.temp }}/candidate
+          if-no-files-found: error
+          retention-days: 90
+
+  packages:
+    if: needs.candidate.outputs.release == 'true'
+    needs: candidate
+    uses: ./.github/workflows/lib-build.yml
+    with:
+      source-bundle: release-candidate
+
+  integration:
+    if: needs.candidate.outputs.release == 'true'
+    needs: candidate
+    uses: ./.github/workflows/release-matrix.yml
+    with:
+      release-version: ${{ needs.candidate.outputs.version }}
+
+  docs:
+    if: needs.candidate.outputs.release == 'true'
+    needs: candidate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Preserve trusted documentation builder
+        run: |
+          mkdir "$RUNNER_TEMP/tools"
+          cp scripts/release/*.py scripts/release/publisher.asc "$RUNNER_TEMP/tools/"
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: release-candidate
+          path: ${{ runner.temp }}/candidate
+      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d
+        with:
+          python-version: '3.14'
+      - name: Build candidate docs with a local tag and pinned tooling
+        run: python3 "$RUNNER_TEMP/tools/stages.py" build-docs --candidate "$RUNNER_TEMP/candidate" --output "$RUNNER_TEMP/docs"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: release-docs
+          path: ${{ runner.temp }}/docs
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 90
+
+  helper-tests:
+    if: needs.candidate.outputs.release == 'true'
+    needs: candidate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: release-candidate
+          path: ${{ runner.temp }}/candidate
+      - name: Check out exact candidate
+        run: python3 scripts/release/stages.py checkout-candidate --input "$RUNNER_TEMP/candidate"
+      - name: Test release helpers from the actual merged candidate
+        run: python3 -m unittest discover -s scripts/release -p 'test_*.py' -v
+
+  validation:
+    name: Validate release artifacts
+    needs: [candidate, packages, integration, docs, helper-tests]
+    if: >-
+      !cancelled() && needs.candidate.outputs.release == 'true' &&
+      needs.candidate.result == 'success' && needs.packages.result == 'success' &&
+      needs.integration.result == 'success' && needs.docs.result == 'success' &&
+      needs.helper-tests.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Preserve trusted validation helpers
+        run: |
+          mkdir "$RUNNER_TEMP/tools"
+          cp scripts/release/*.py scripts/release/publisher.asc "$RUNNER_TEMP/tools/"
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: release-candidate
+          path: ${{ runner.temp }}/candidate
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          pattern: wheels-*
+          path: ${{ runner.temp }}/builds
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: source-dist
+          path: ${{ runner.temp }}/builds/source-dist
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: release-docs
+          path: ${{ runner.temp }}/docs
+      - name: Validate and collect artifacts before granting credentials
+        run: python3 "$RUNNER_TEMP/tools/stages.py" validate-artifacts --candidate "$RUNNER_TEMP/candidate" --builds "$RUNNER_TEMP/builds" --docs "$RUNNER_TEMP/docs" --output "$RUNNER_TEMP/validated"
+      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d
+        with:
+          python-version: '3.13'
+      - name: Check every distribution's rendering and metadata
+        run: uvx --from 'twine==6.2.0' twine check --strict "$RUNNER_TEMP"/validated/packages/*
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: release-validated
+          path: ${{ runner.temp }}/validated
+          if-no-files-found: error
+          retention-days: 90
+
+  gate:
+    name: Release queue validation
+    needs: [candidate, wheels, coverage, validation, release-notes]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require wheel tests, coverage, release validation and note classification
+        env:
+          CANDIDATE: ${{ needs.candidate.result }}
+          RELEASE: ${{ needs.candidate.outputs.release }}
+          VALIDATION: ${{ needs.validation.result }}
+          WHEELS: ${{ needs.wheels.result }}
+          COVERAGE: ${{ needs.coverage.result }}
+          RELEASE_NOTES: ${{ needs.release-notes.result }}
+        run: |
+          test "$CANDIDATE" = success
+          test "$COVERAGE" = success
+          test "$RELEASE_NOTES" = success
+          if [ "$RELEASE" = true ]; then
+            test "$VALIDATION" = success
+          else
+            test "$RELEASE" = false
+            test "$WHEELS" = success
+          fi

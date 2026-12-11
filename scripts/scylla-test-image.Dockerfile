@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.29
-# The caller pins this to the digest resolved from master tools/toolchain/image.
+# Pin the digest resolved from the release checkout's tools/toolchain/image.
 ARG SCYLLA_TOOLCHAIN_IMAGE
 FROM ${SCYLLA_TOOLCHAIN_IMAGE} AS toolchain
 USER root

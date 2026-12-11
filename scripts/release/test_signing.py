@@ -20,23 +20,60 @@ REPOSITORY_PRIMARY = signing.PRIMARY
 REPOSITORY_SIGNING = signing.SIGNING
 
 
+def read_pid(path):
+    try:
+        pid = int(path.read_text())
+        return pid if pid > 0 else None
+    except (OSError, ValueError):
+        return None
+
+
 def reap_signing_process(process, directory, agent=None):
     try:
-        for home in directory.glob("release-signing-*/keyring"):
-            subprocess.run(
-                ["gpgconf", "--homedir", str(home), "--kill", "gpg-agent"],
-                capture_output=True,
-                timeout=10,
-            )
-        if agent is not None:
-            try:
-                os.kill(agent, signal.SIGKILL)
-            except ProcessLookupError:
-                # Agent shutdown may finish between observing it and killing
-                # it.
-                pass
+        try:
+            for home in directory.glob("release-signing-*/keyring"):
+                subprocess.run(
+                    ["gpgconf", "--homedir", str(home), "--kill", "gpg-agent"],
+                    capture_output=True,
+                    timeout=10,
+                )
+        finally:
+            if agent is not None:
+                try:
+                    os.kill(agent, signal.SIGKILL)
+                except ProcessLookupError:
+                    # Agent shutdown may finish between observing it and killing
+                    # it.
+                    pass
     finally:
         process.communicate(timeout=5)
+
+
+class PIDMarkerTests(unittest.TestCase):
+    def test_agent_fallback_and_reap_run_when_gpgconf_times_out(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            (directory / "release-signing-test/keyring").mkdir(parents=True)
+            process = Mock()
+            with (
+                patch.object(subprocess, "run", side_effect=
+                             subprocess.TimeoutExpired("gpgconf", 10)),
+                patch.object(os, "kill") as kill,
+            ):
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    reap_signing_process(process, directory, agent=12345)
+            kill.assert_called_once_with(12345, signal.SIGKILL)
+            process.communicate.assert_called_once_with(timeout=5)
+
+    def test_missing_partial_and_invalid_markers_are_safe(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "pid"
+            self.assertIsNone(read_pid(path))
+            for content in ("", "partial", "0", "-1"):
+                path.write_text(content)
+                self.assertIsNone(read_pid(path))
+            path.write_text("12345")
+            self.assertEqual(read_pid(path), 12345)
 
 
 @unittest.skipUnless(
@@ -509,9 +546,11 @@ class SigningTests(SigningFixture):
                     f"from pathlib import Path\n"
                     f"for s in (signal.SIGTERM,signal.SIGHUP,"
                     f"signal.SIGINT): signal.signal(s,signal.SIG_IGN)\n"
-                    f"Path({str(descendant_ready)!r})"
+                    f"Path({str(descendant_ready) + '.tmp'!r})"
                     f".write_text(str(os.getpid("
                     f")))\n"
+                    f"os.replace({str(descendant_ready) + '.tmp'!r},"
+                    f"{str(descendant_ready)!r})\n"
                     f"time.sleep(60)\n"
                 )
                 script = (
@@ -519,8 +558,9 @@ class SigningTests(SigningFixture):
                     f"from pathlib import Path\n"
                     f"os.close(1)\n"
                     f"os.close(2)\n"
-                    f"Path({str(started)!r}).write_text("
+                    f"Path({str(started) + '.tmp'!r}).write_text("
                     f"str(os.getpid()))\n"
+                    f"os.replace({str(started) + '.tmp'!r},{str(started)!r})\n"
                     f"child=subprocess.Popen([sys.executable,"
                     f"'-c',{descendant!r}])\n"
                     f"home=Path(os.environ['GNUPGHOME'])\n"
@@ -693,41 +733,47 @@ class SigningTests(SigningFixture):
                     self.assertFalse(running(observation["agent"]))
                     self.assertFalse(list(directory.glob("release-signing-*")))
                 finally:
-                    if observation is None and ready.exists():
-                        observation = json.loads(ready.read_text())
-                    child_pid = (
-                        observation["pid"]
-                        if observation
-                        else int(started.read_text())
-                        if started.exists()
-                        else None
-                    )
-                    groups = [process.pid] + ([child_pid] if child_pid else [])
-                    for group in groups:
-                        try:
-                            os.killpg(group, signal.SIGKILL)
-                        except ProcessLookupError:
-                            # Concurrent teardown may already have stopped this
-                            # group.
-                            pass
-                    pids = ([child_pid] if child_pid else []) + (
-                        [int(descendant_ready.read_text())]
-                        if descendant_ready.exists()
-                        else []
-                    )
-                    for pid in pids:
-                        try:
-                            os.kill(pid, signal.SIGKILL)
-                        except ProcessLookupError:
-                            # The process may have exited or already been
-                            # killed.
-                            pass
-                    agent = (
-                        observation["agent"]
-                        if observation and running(observation["agent"])
-                        else None
-                    )
-                    reap_signing_process(process, directory, agent)
+                    agent = None
+                    try:
+                        if observation is None and ready.exists():
+                            try:
+                                observation = json.loads(ready.read_text())
+                            except (OSError, ValueError):
+                                # Teardown can race the observation writer;
+                                # use the PID markers below when it is absent.
+                                pass
+                        child_pid = (
+                            observation["pid"]
+                            if observation
+                            else read_pid(started)
+                        )
+                        groups = [process.pid] + (
+                            [child_pid] if child_pid else []
+                        )
+                        for group in groups:
+                            try:
+                                os.killpg(group, signal.SIGKILL)
+                            except ProcessLookupError:
+                                # Concurrent teardown may have stopped this group.
+                                pass
+                        descendant_pid = read_pid(descendant_ready)
+                        pids = ([child_pid] if child_pid else []) + (
+                            [descendant_pid] if descendant_pid else []
+                        )
+                        for pid in pids:
+                            try:
+                                os.kill(pid, signal.SIGKILL)
+                            except ProcessLookupError:
+                                # The process may have exited or already been
+                                # killed.
+                                pass
+                        agent = (
+                            observation["agent"]
+                            if observation and running(observation["agent"])
+                            else None
+                        )
+                    finally:
+                        reap_signing_process(process, directory, agent)
 
     def test_exec_cleans_up_after_command_failure(self):
         with self.repository() as directory:

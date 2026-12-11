@@ -1,4 +1,4 @@
-"""Contracts for pinning Scylla master and partitioning its upstream suites."""
+"""Contracts for pinning Scylla releases and partitioning its upstream suites."""
 
 import importlib.util
 from pathlib import Path
@@ -14,31 +14,38 @@ source_ci = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(source_ci)
 
 
-class MasterSelectionTest(unittest.TestCase):
-    def test_pins_master_even_when_other_refs_are_advertised(self):
+class ReleaseSelectionTest(unittest.TestCase):
+    def test_pins_the_exact_release_and_ignores_master_and_candidates(self):
         revision = 'a' * 40
-        refs = (f'{"b" * 40} refs/heads/branch-2026.3\n'
-                f'{revision} refs/heads/master\n')
-        self.assertEqual(source_ci.master_source(refs), {
-            'ref': 'master', 'revision': revision,
+        refs = (f'{"b" * 40} refs/heads/master\n'
+                f'{"c" * 40} refs/tags/scylla-2026.3.2-candidate-1\n'
+                f'{revision} refs/tags/scylla-2026.3.2\n')
+        self.assertEqual(source_ci.release_source(refs, '2026.3.2'), {
+            'ref': 'scylla-2026.3.2', 'revision': revision,
         })
 
-    def test_missing_or_duplicate_master_fails(self):
-        entry = f'{"a" * 40} refs/heads/master\n'
-        for refs in ('', f'{"b" * 40} refs/tags/master\n', entry * 2):
-            with (
-                self.subTest(refs=refs),
-                self.assertRaisesRegex(ValueError, 'exactly one'),
-            ):
-                source_ci.master_source(refs)
+    def test_annotated_release_tags_are_peeled_to_the_commit(self):
+        refs = (f'{"a" * 40} refs/tags/scylla-2026.3.2\n'
+                f'{"b" * 40} refs/tags/scylla-2026.3.2^{{}}\n')
+        self.assertEqual(source_ci.release_source(refs, '2026.3.2')['revision'],
+                         'b' * 40)
 
-    def test_non_commit_master_fails(self):
+    def test_missing_or_duplicate_release_never_falls_back_to_master(self):
+        entry = f'{"a" * 40} refs/tags/scylla-2026.3.2\n'
+        for refs in ('', f'{"b" * 40} refs/heads/master\n', entry * 2):
+            with self.subTest(refs=refs), self.assertRaises(ValueError):
+                source_ci.release_source(refs, '2026.3.2')
+
+    def test_non_release_versions_and_invalid_commits_fail(self):
+        for version in ('master', 'LATEST', '2026.3.2-rc1', '../master'):
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                source_ci.release_source('', version)
         for revision in ('master', 'a' * 39, 'z' * 40):
-            with (
-                self.subTest(revision=revision),
-                self.assertRaisesRegex(ValueError, 'Invalid'),
-            ):
-                source_ci.master_source(f'{revision} refs/heads/master')
+            with (self.subTest(revision=revision),
+                  self.assertRaisesRegex(ValueError, 'Invalid')):
+                source_ci.release_source(
+                    f'{revision} refs/tags/scylla-2026.3.2', '2026.3.2',
+                )
 
 
 class TestPlanTest(unittest.TestCase):

@@ -10,6 +10,9 @@ on:
     paths:
       - "docs/**"
       - ".github/workflows/docs-*.yml"
+      - "scripts/release/docs_catalog.py"
+      - "tests/unit/test_docs_*.py"
+      - "scripts/release/test_workflow.py"
       - "cassandra/**"
       - "pyproject.toml"
       - "setup.py"
@@ -32,7 +35,7 @@ jobs:
           fetch-depth: 0
 
       - name: Install uv
-        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
         with:
           working-directory: docs
           enable-cache: true
@@ -49,3 +52,8 @@ jobs:
         uses: scylladb/sphinx-scylladb-theme/.github/actions/docs-report@ee13c40833531a57be3f4926d1f58cab1927817e
         with:
           build-outcome: ${{ steps.docs-build.outcome }}
+
+      - name: Check documentation tooling
+        run: |
+          python3 -m unittest discover -s tests/unit -p 'test_docs_*.py' -v
+          python3 -m unittest discover -s scripts/release -p 'test_workflow.py' -v

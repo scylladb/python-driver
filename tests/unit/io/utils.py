@@ -115,6 +115,7 @@ def submit_and_wait_for_completion(unit_test, create_timer, start, end, incremen
     timeouts = [get_timeout(t, start, end, precision, split_range)
                 for t in range(start, end, increment)]
     deadline = time.monotonic() + max(timeouts, default=0) + 5
+    clock_resolution = time.get_clock_info('time').resolution
 
     def on_timeout(callback):
         callback.invoke()
@@ -145,7 +146,10 @@ def submit_and_wait_for_completion(unit_test, create_timer, start, end, incremen
             # callbacks, so the overall deadline guards liveness instead
             # of imposing a per-callback host scheduling latency limit
             # (#359).
-            assert callback.get_wait_time() >= callback.expected_wait - .01
+            # Timer deadlines use time.time(), whose resolution on older
+            # Windows Python can be coarser than the monotonic test clock.
+            assert callback.get_wait_time() >= (
+                callback.expected_wait - .01 - clock_resolution)
         assert completed.empty(), 'Timer callback invoked more than once'
     finally:
         for timer in timers:

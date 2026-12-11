@@ -195,7 +195,10 @@ manylinux-pypy_aarch64-image = "manylinux_2_28"
 enable = ["pypy"]
 [tool.cibuildwheel.linux]
 
-before-build = "rm -rf ~/.pyxbld && rpm --import https://repo.almalinux.org/almalinux/RPM-GPG-KEY-AlmaLinux && yum install -y libffi-devel libev libev-devel lz4-devel"
+# PyPy may build cryptography from source; current versions require OpenSSL 3.
+# AlmaLinux 8 keeps its parallel OpenSSL 3 headers and linker symlinks here.
+environment = { CASS_DRIVER_BUILD_EXTENSIONS_ARE_MUST = "yes", CFLAGS = "-g0 -O3", OPENSSL_INCLUDE_DIR = "/usr/include/openssl3", OPENSSL_LIB_DIR = "/usr/lib64/openssl3" }
+before-build = "rm -rf ~/.pyxbld && rpm --import https://repo.almalinux.org/almalinux/RPM-GPG-KEY-AlmaLinux && yum install -y libffi-devel libev libev-devel lz4-devel openssl3-devel"
 # Install the optional lz4 compression dependency so the lz4 segment tests run
 # (and fail loudly under CASS_DRIVER_NO_SKIP) instead of skipping silently.
 test-extras = ["compress-lz4"]
