@@ -381,6 +381,14 @@ paths that skipped host ownership and lifecycle checks. The same request
 failure applies to truthy values other than <code class="docutils literal notranslate"><span class="pre">Host</span></code> instances passed as
 <code class="docutils literal notranslate"><span class="pre">host=</span></code> to <code class="docutils literal notranslate"><span class="pre">Session.execute()</span></code> or <code class="docutils literal notranslate"><span class="pre">Session.execute_async()</span></code>. Asynchronous
 calls deliver the error through their <code class="docutils literal notranslate"><span class="pre">ResponseFuture</span></code> (#1164).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ClientRoutesConfig</span></code> now rejects a non-<code class="docutils literal notranslate"><span class="pre">bool</span></code> <code class="docutils literal notranslate"><span class="pre">advanced_shard_awareness</span></code> with
+<code class="docutils literal notranslate"><span class="pre">TypeError</span></code>. Earlier releases accepted any value and used its truthiness, so code
+that passes, for example, <code class="docutils literal notranslate"><span class="pre">1</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;true&quot;</span></code> must pass <code class="docutils literal notranslate"><span class="pre">True</span></code> instead.</p></li>
+<li><p>With <code class="docutils literal notranslate"><span class="pre">ClientRoutesConfig(advanced_shard_awareness=True)</span></code>, shard-aware connections to
+a node without a matching route now go to that node’s advertised shard-aware port at
+its own address. Earlier releases sent every connection to such a node to
+<code class="docutils literal notranslate"><span class="pre">Cluster.port</span></code>, so in mixed direct and proxied deployments that enable the option,
+the nodes’ shard-aware port must now be reachable as well.</p></li>
 </ul>
 </section>
 <section id="removed">
@@ -419,6 +427,21 @@ sent over a V2 connection name that statement, as long as the batch still
 has its keyspace, table and routing key, and the routing information the
 server returns for that statement’s tablet is cached under its table
 (SCYLLADB-4807).</p></li>
+<li><p>Advanced shard awareness with client routes (PrivateLink) is now tested with endpoints
+that carry the driver’s source port to the node’s shard-aware port, for example with
+PROXY protocol v2. Enable it with
+<code class="docutils literal notranslate"><span class="pre">ClientRoutesConfig(advanced_shard_awareness=True)</span></code>; it stays disabled by default,
+because whether the network path preserves the source port depends on the
+infrastructure and cannot be detected by the driver. Shard-aware connections to a node
+with a route dial that route, like any other client routes connection; a node without
+a matching route is reached at its own address, on its advertised shard-aware port.
+They are opened only to nodes that advertise a shard-aware port (with TLS,
+<code class="docutils literal notranslate"><span class="pre">native_shard_aware_transport_port_ssl</span></code> must be set). If a connection through a
+route lands on a shard other than the requested one, the driver warns once per pool
+that the endpoint probably does not carry the source port; on a node without a route
+it logs the generic shard mismatch warning instead. Either way that pool stops
+choosing source ports for a while. The option’s documentation is expanded
+(DRIVER-389).</p></li>
 </ul>
 </section>
 <section id="bug-fixes">

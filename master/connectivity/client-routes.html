@@ -572,7 +572,12 @@ enabled.</p>
 <p>Enable the advanced mode only when the proxy path preserves the required
 source-port behavior and the proxy listener at each route’s selected <code class="docutils literal notranslate"><span class="pre">port</span></code>
 or <code class="docutils literal notranslate"><span class="pre">tls_port</span></code> forwards to that node’s configured shard-aware listener
-(<code class="docutils literal notranslate"><span class="pre">19042</span></code> without TLS or <code class="docutils literal notranslate"><span class="pre">19142</span></code> with TLS by default):</p>
+(<code class="docutils literal notranslate"><span class="pre">19042</span></code> by default without TLS, or the port set by
+<code class="docutils literal notranslate"><span class="pre">native_shard_aware_transport_port_ssl</span></code> with TLS). For example, the proxy can
+send a PROXY protocol v2 header carrying the client’s source port to the node’s
+PROXY protocol shard-aware listener, which ScyllaDB 2026.1 and later open on
+the port set by <code class="docutils literal notranslate"><span class="pre">native_shard_aware_transport_port_proxy_protocol</span></code>
+(<code class="docutils literal notranslate"><span class="pre">native_shard_aware_transport_port_ssl_proxy_protocol</span></code> with TLS):</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">client_routes</span> <span class="o">=</span> <span class="n">ClientRoutesConfig</span><span class="p">(</span>
     <span class="n">proxies</span><span class="o">=</span><span class="p">[</span><span class="n">ClientRouteProxy</span><span class="p">(</span><span class="s2">&quot;connection-id-from-provider&quot;</span><span class="p">)],</span>
     <span class="n">advanced_shard_awareness</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
@@ -580,9 +585,40 @@ or <code class="docutils literal notranslate"><span class="pre">tls_port</span><
 </pre></div>
 </div>
 <p>Client Routes does not substitute the node’s advertised shard-aware port for
-the route-table port. If the driver detects that a connection reached a
-different shard than requested, it disables advanced shard awareness for ten
-minutes.</p>
+the route-table port, but the driver opens shard-aware connections only to
+nodes that advertise one. ScyllaDB advertises a shard-aware port when
+<code class="docutils literal notranslate"><span class="pre">native_shard_aware_transport_port</span></code> is set, or
+<code class="docutils literal notranslate"><span class="pre">native_shard_aware_transport_port_ssl</span></code> with TLS; its PROXY protocol
+listeners alone are not advertised. With TLS and no
+<code class="docutils literal notranslate"><span class="pre">native_shard_aware_transport_port_ssl</span></code>, the option has no effect. A node
+without a matching route is reached at its own address, and its shard-aware
+connections use the advertised shard-aware port, as without Client Routes.</p>
+<p>If the driver detects that a connection reached a different shard than
+requested, the connection pool it belongs to, one per session and node, stops
+choosing source ports for ten minutes. For a connection through a route, the
+driver also logs a warning that the route’s proxy probably does not carry the
+source port. It does so once per connection pool, for as long as the pool
+lives; later mismatches through a route in that pool are logged at DEBUG level.
+For a connection to a node without a matching route, it logs the driver’s
+generic shard mismatch warning instead, for each mismatch.</p>
+<p>Connections whose source port the driver does not choose rely on the node to
+spread them over its shards, which it does only on its regular ports. A proxy
+that does not preserve the source port should therefore forward to a regular
+port: <code class="docutils literal notranslate"><span class="pre">native_transport_port</span></code>, or <code class="docutils literal notranslate"><span class="pre">native_transport_port_proxy_protocol</span></code>
+with PROXY protocol v2. With TLS, use <code class="docutils literal notranslate"><span class="pre">native_transport_port_ssl</span></code> if it is
+set; otherwise <code class="docutils literal notranslate"><span class="pre">native_transport_port</span></code> itself serves TLS. PROXY protocol v2
+with TLS needs <code class="docutils literal notranslate"><span class="pre">native_transport_port_ssl_proxy_protocol</span></code>, because
+<code class="docutils literal notranslate"><span class="pre">native_transport_port_proxy_protocol</span></code> accepts only plaintext. Through a
+regular port, a pool makes one connection attempt per missing shard when it is
+created. The node may assign an attempt a shard that the pool already has, so
+some shards can remain missing; the pool makes a further attempt for such a
+shard when a request is routed to it. A proxy that forwards to a shard-aware
+listener should be used with advanced shard awareness enabled. Otherwise each
+connection lands on the shard that its OS-chosen source port maps to, and some
+shards may be reached rarely or not at all; Linux, for example, prefers even
+source ports for outgoing connections and uses odd ones only once the even ones
+run short, so on a node with an even number of shards the odd ones are seldom
+reached.</p>
 </section>
 <section id="fallback-and-compatibility">
 <h2>Fallback and compatibility<a class="headerlink" href="#fallback-and-compatibility" title="Link to this heading">¶</a></h2>
@@ -591,8 +627,10 @@ node’s advertised RPC address and <code class="docutils literal notranslate"><
 basic example, the fallback target is the advertised address on port <code class="docutils literal notranslate"><span class="pre">9000</span></code>.
 Mixed direct and proxied nodes therefore require <code class="docutils literal notranslate"><span class="pre">Cluster.port</span></code> to match the
 nodes’ CQL port and the application network to reach every fallback address.
-In a private-only deployment, provide a route for every node to prevent
-connection failures.</p>
+With <code class="docutils literal notranslate"><span class="pre">advanced_shard_awareness</span></code> enabled, shard-aware connections to such a
+node go to its advertised shard-aware port, so the application network must
+reach that port too. In a private-only deployment, provide a route for every
+node to prevent connection failures.</p>
 <p>Client Routes owns endpoint resolution for discovered nodes. A
 <code class="docutils literal notranslate"><span class="pre">client_routes_config</span></code> cannot be combined with a custom <code class="docutils literal notranslate"><span class="pre">endpoint_factory</span></code>,
 and an <code class="docutils literal notranslate"><span class="pre">address_translator</span></code> is not applied to Client Routes endpoints. Use

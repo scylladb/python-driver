@@ -142,6 +142,14 @@ Apache®, Apache Cassandra®, Cassandra®, the Apache feather logo and the Apach
   failure applies to truthy values other than `Host` instances passed as
   `host=` to `Session.execute()` or `Session.execute_async()`. Asynchronous
   calls deliver the error through their `ResponseFuture` (#1164).
+* `ClientRoutesConfig` now rejects a non-`bool` `advanced_shard_awareness` with
+  `TypeError`. Earlier releases accepted any value and used its truthiness, so code
+  that passes, for example, `1` or `"true"` must pass `True` instead.
+* With `ClientRoutesConfig(advanced_shard_awareness=True)`, shard-aware connections to
+  a node without a matching route now go to that node’s advertised shard-aware port at
+  its own address. Earlier releases sent every connection to such a node to
+  `Cluster.port`, so in mixed direct and proxied deployments that enable the option,
+  the nodes’ shard-aware port must now be reachable as well.
 
 ### Removed
 
@@ -176,6 +184,21 @@ Apache®, Apache Cassandra®, Cassandra®, the Apache feather logo and the Apach
   has its keyspace, table and routing key, and the routing information the
   server returns for that statement’s tablet is cached under its table
   (SCYLLADB-4807).
+* Advanced shard awareness with client routes (PrivateLink) is now tested with endpoints
+  that carry the driver’s source port to the node’s shard-aware port, for example with
+  PROXY protocol v2. Enable it with
+  `ClientRoutesConfig(advanced_shard_awareness=True)`; it stays disabled by default,
+  because whether the network path preserves the source port depends on the
+  infrastructure and cannot be detected by the driver. Shard-aware connections to a node
+  with a route dial that route, like any other client routes connection; a node without
+  a matching route is reached at its own address, on its advertised shard-aware port.
+  They are opened only to nodes that advertise a shard-aware port (with TLS,
+  `native_shard_aware_transport_port_ssl` must be set). If a connection through a
+  route lands on a shard other than the requested one, the driver warns once per pool
+  that the endpoint probably does not carry the source port; on a node without a route
+  it logs the generic shard mismatch warning instead. Either way that pool stops
+  choosing source ports for a while. The option’s documentation is expanded
+  (DRIVER-389).
 
 ### Bug Fixes
 
@@ -3368,7 +3391,12 @@ enabled.
 Enable the advanced mode only when the proxy path preserves the required
 source-port behavior and the proxy listener at each route’s selected `port`
 or `tls_port` forwards to that node’s configured shard-aware listener
-(`19042` without TLS or `19142` with TLS by default):
+(`19042` by default without TLS, or the port set by
+`native_shard_aware_transport_port_ssl` with TLS). For example, the proxy can
+send a PROXY protocol v2 header carrying the client’s source port to the node’s
+PROXY protocol shard-aware listener, which ScyllaDB 2026.1 and later open on
+the port set by `native_shard_aware_transport_port_proxy_protocol`
+(`native_shard_aware_transport_port_ssl_proxy_protocol` with TLS):
 
 ```python
 client_routes = ClientRoutesConfig(
@@ -3378,9 +3406,42 @@ client_routes = ClientRoutesConfig(
 ```
 
 Client Routes does not substitute the node’s advertised shard-aware port for
-the route-table port. If the driver detects that a connection reached a
-different shard than requested, it disables advanced shard awareness for ten
-minutes.
+the route-table port, but the driver opens shard-aware connections only to
+nodes that advertise one. ScyllaDB advertises a shard-aware port when
+`native_shard_aware_transport_port` is set, or
+`native_shard_aware_transport_port_ssl` with TLS; its PROXY protocol
+listeners alone are not advertised. With TLS and no
+`native_shard_aware_transport_port_ssl`, the option has no effect. A node
+without a matching route is reached at its own address, and its shard-aware
+connections use the advertised shard-aware port, as without Client Routes.
+
+If the driver detects that a connection reached a different shard than
+requested, the connection pool it belongs to, one per session and node, stops
+choosing source ports for ten minutes. For a connection through a route, the
+driver also logs a warning that the route’s proxy probably does not carry the
+source port. It does so once per connection pool, for as long as the pool
+lives; later mismatches through a route in that pool are logged at DEBUG level.
+For a connection to a node without a matching route, it logs the driver’s
+generic shard mismatch warning instead, for each mismatch.
+
+Connections whose source port the driver does not choose rely on the node to
+spread them over its shards, which it does only on its regular ports. A proxy
+that does not preserve the source port should therefore forward to a regular
+port: `native_transport_port`, or `native_transport_port_proxy_protocol`
+with PROXY protocol v2. With TLS, use `native_transport_port_ssl` if it is
+set; otherwise `native_transport_port` itself serves TLS. PROXY protocol v2
+with TLS needs `native_transport_port_ssl_proxy_protocol`, because
+`native_transport_port_proxy_protocol` accepts only plaintext. Through a
+regular port, a pool makes one connection attempt per missing shard when it is
+created. The node may assign an attempt a shard that the pool already has, so
+some shards can remain missing; the pool makes a further attempt for such a
+shard when a request is routed to it. A proxy that forwards to a shard-aware
+listener should be used with advanced shard awareness enabled. Otherwise each
+connection lands on the shard that its OS-chosen source port maps to, and some
+shards may be reached rarely or not at all; Linux, for example, prefers even
+source ports for outgoing connections and uses odd ones only once the even ones
+run short, so on a node with an even number of shards the odd ones are seldom
+reached.
 
 ## Fallback and compatibility
 
@@ -3389,8 +3450,10 @@ node’s advertised RPC address and `Cluster.port`. With `port=9000` in the
 basic example, the fallback target is the advertised address on port `9000`.
 Mixed direct and proxied nodes therefore require `Cluster.port` to match the
 nodes’ CQL port and the application network to reach every fallback address.
-In a private-only deployment, provide a route for every node to prevent
-connection failures.
+With `advanced_shard_awareness` enabled, shard-aware connections to such a
+node go to its advertised shard-aware port, so the application network must
+reach that port too. In a private-only deployment, provide a route for every
+node to prevent connection failures.
 
 Client Routes owns endpoint resolution for discovered nodes. A
 `client_routes_config` cannot be combined with a custom `endpoint_factory`,
@@ -3427,8 +3490,58 @@ Configuration for client routes (Private Link support).
 * **Parameters:**
   * **proxies** – Non-empty list or tuple of [`ClientRouteProxy`](#cassandra.client_routes.ClientRouteProxy)
     objects (required).
-  * **advanced_shard_awareness** – Whether to enable advanced shard awareness
-    through the proxy (default: `False`).
+  * **advanced_shard_awareness** – 
+
+    Whether the driver should open shard-aware
+    connections, which pick their shard through the client’s source port
+    (default: `False`).
+
+    *Basic* shard awareness, sending each request to the connection of
+    the shard that owns its data, works regardless of this setting. This
+    setting controls *advanced* shard awareness: the driver binds each
+    connection it opens for a shard the pool is still missing to a source
+    port chosen so that the node assigns it that shard.
+
+    With client routes, every connection to a node that has a route,
+    shard-aware or not, goes to the `port` (or `tls_port`) that
+    `system.client_routes` publishes for the node. The shard-aware port
+    such a node advertises is not dialed directly, so a shard-aware
+    connection lands on the requested shard only if the endpoint behind
+    that route forwards the driver’s original source port to the node’s
+    shard-aware listener, for example with PROXY protocol v2. Load
+    balancers and NAT typically replace the source port, so this is
+    disabled by default. A node without a matching route is reached at its
+    own address, and its shard-aware connections use the advertised
+    shard-aware port, as without client routes.
+
+    The driver still opens shard-aware connections only to a node that
+    advertises a shard-aware port: `SCYLLA_SHARD_AWARE_PORT` without TLS
+    or `SCYLLA_SHARD_AWARE_PORT_SSL` with TLS. ScyllaDB advertises them
+    when `native_shard_aware_transport_port` or
+    `native_shard_aware_transport_port_ssl` is set, not for its PROXY
+    protocol listeners alone.
+
+    Enable it only when the network path preserves the source port, for
+    example:
+    * the private endpoint uses PROXY protocol v2 and forwards to the
+      node’s shard-aware port, which accepts it;
+    * the client reaches the nodes without NAT, for example over VPC
+      peering;
+    * the proxy is itself shard-aware.
+
+    If it is enabled but the path does not preserve the source port,
+    connections land on shards other than the ones requested. The driver
+    then logs a warning, and the connection pool of that host stops
+    choosing source ports for a while. If the route leads to a regular
+    port, the node then assigns the shards: connections to the shards
+    still missing are opened as requests are routed to them, until the
+    node has assigned each shard one. If it leads to a shard-aware port,
+    each connection lands on the shard that the source port seen by the
+    node maps to, and some shards may stay unreachable.
+
+    Explicit `Cluster(shard_aware_options=...)` settings that disable
+    the shard-aware port, or shard awareness altogether, take precedence
+    over this setting.
 
 
 # cluster.md
