@@ -82,6 +82,15 @@ Bug Fixes
   handwritten C extensions (CASSPYTHON-21).
 * Skip libev callbacks after the Python interpreter has shut down, before
   attempting to acquire the GIL (upstream PR 1287).
+* A keyspace metadata refresh no longer publishes the ``KeyspaceMetadata``
+  object before its preserved tables/indexes/views/types maps are attached.
+  Previously, a concurrent table refresh inside that window wrote its update
+  into the discarded dict, losing the table update (visible with the GIL
+  disabled; readers could also briefly see empty tables maps).
+* A table's index entries are no longer removed from the keyspace index map
+  without an ownership check. Index names are unique per keyspace, not per
+  table, so a refresh or drop of one table could remove another table's
+  identically-named index.
 * Schema metadata reads no longer fail with ``AttributeError`` when a later
   page of a system table query fails with an expected error, such as
   ``InvalidRequest`` for a missing table. Paging stops and the rows already
