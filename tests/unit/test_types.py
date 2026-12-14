@@ -12,8 +12,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 import unittest
+from unittest.mock import patch
 
 import datetime
+import struct
 import tempfile
 import time
 import uuid
@@ -23,7 +25,7 @@ import cassandra
 from cassandra import util
 from cassandra.cqltypes import (
     CassandraType, DateRangeType, DateType, DecimalType,
-    EmptyValue, LongType, SetType, UTF8Type,
+    EmptyValue, LongType, PreSerializedBytes, SetType, UTF8Type,
     _cqltypes, cql_typename, int8_pack, int64_pack, int64_unpack, lookup_casstype,
     lookup_casstype_simple, parse_casstype_args,
     int32_pack, Int32Type, ListType, MapType, VectorType,
@@ -34,11 +36,13 @@ from cassandra.pool import Host
 from cassandra.metadata import Token
 from cassandra.policies import ConvictionPolicy, SimpleConvictionPolicy
 from cassandra.protocol import (
-    read_inet, read_longstring, read_string,
+    ColumnMetadata, read_inet, read_longstring, read_string,
     read_stringmap, write_inet, write_longstring,
     write_string, write_stringmap
 )
-from cassandra.query import named_tuple_factory
+from cassandra.query import (
+    PreparedStatement, BoundStatement, named_tuple_factory
+)
 from cassandra.util import (
     OPEN_BOUND, Date, DateRange, DateRangeBound,
     DateRangePrecision, Time, ms_timestamp_from_datetime,
@@ -1137,3 +1141,657 @@ class TestOrdering(unittest.TestCase):
         tokens_equal = [Token(1), Token(1)]
         check_sequence_consistency(tokens)
         check_sequence_consistency(tokens_equal, equal=True)
+
+
+
+try:
+    import numpy as np
+
+    _HAVE_NUMPY = True
+except ImportError:
+    _HAVE_NUMPY = False
+
+
+@unittest.skipUnless(_HAVE_NUMPY, "NumPy not installed")
+class VectorNumpySerializeTests(unittest.TestCase):
+    """Tests for NumPy fast path in VectorType.serialize()."""
+
+    FLOAT_CTYPE = "org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.FloatType, 4)"
+    DOUBLE_CTYPE = "org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.DoubleType, 4)"
+    INT32_CTYPE = "org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.Int32Type, 4)"
+    BIGINT_CTYPE = "org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.LongType, 4)"
+
+    def _get_ctype(self, ctype_str):
+        return parse_casstype_args(ctype_str)
+
+    # -- NumPy dtype is resolved lazily from the parameterized subtype --
+
+    def test_numpy_dtype_cached_for_float(self):
+        ctype = self._get_ctype(self.FLOAT_CTYPE)
+        self.assertEqual(ctype._get_numpy_dtype(), np.dtype(">f4"))
+
+    def test_numpy_dtype_cached_for_double(self):
+        ctype = self._get_ctype(self.DOUBLE_CTYPE)
+        self.assertEqual(ctype._get_numpy_dtype(), np.dtype(">f8"))
+
+    def test_numpy_dtype_cached_for_int32(self):
+        ctype = self._get_ctype(self.INT32_CTYPE)
+        self.assertEqual(ctype._get_numpy_dtype(), np.dtype(">i4"))
+
+    def test_numpy_dtype_cached_for_bigint(self):
+        ctype = self._get_ctype(self.BIGINT_CTYPE)
+        self.assertEqual(ctype._get_numpy_dtype(), np.dtype(">i8"))
+
+    def test_numpy_dtype_none_for_variable_size_numeric_subtype(self):
+        """ShortType/ByteType have no fixed serial_size(), so numpy fast path is disabled."""
+        for ctype_str in [
+            "org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.ShortType, 4)",
+            "org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.ByteType, 4)",
+        ]:
+            ctype = self._get_ctype(ctype_str)
+            self.assertIsNone(ctype._get_numpy_dtype())
+
+    def test_numpy_dtype_none_for_unsupported_subtype(self):
+        """Subtypes without a fixed-size wire format (e.g. AsciiType) have no NumPy dtype."""
+        ctype = self._get_ctype(
+            "org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.AsciiType, 4)"
+        )
+        self.assertIsNone(ctype._get_numpy_dtype())
+
+    # -- NumPy fast path: correctness (result matches list path) --
+
+    def test_numpy_float32_matches_list_serialize(self):
+        ctype = self._get_ctype(self.FLOAT_CTYPE)
+        data = [1.0, 2.0, 3.0, 4.0]
+        list_result = ctype.serialize(data, 4)
+        arr = np.array(data, dtype=np.float32)
+        numpy_result = ctype.serialize(arr, 4)
+        self.assertEqual(list_result, numpy_result)
+
+    def test_numpy_float64_matches_list_serialize(self):
+        ctype = self._get_ctype(self.DOUBLE_CTYPE)
+        data = [1.5, 2.5, 3.5, 4.5]
+        list_result = ctype.serialize(data, 4)
+        arr = np.array(data, dtype=np.float64)
+        numpy_result = ctype.serialize(arr, 4)
+        self.assertEqual(list_result, numpy_result)
+
+    def test_numpy_int32_matches_list_serialize(self):
+        ctype = self._get_ctype(self.INT32_CTYPE)
+        data = [10, 20, 30, 40]
+        list_result = ctype.serialize(data, 4)
+        arr = np.array(data, dtype=np.int32)
+        numpy_result = ctype.serialize(arr, 4)
+        self.assertEqual(list_result, numpy_result)
+
+    def test_numpy_bool_array_serializes_as_int_elements(self):
+        """A bool ndarray bound to a vector<int, N> subtype is serialized on
+        the fast path as 0/1 int32 elements. This is a deliberate behavior
+        change vs master (which raised struct.error): numpy.can_cast(bool,
+        int32, casting='safe') is True, so the ndarray fast path converts
+        the booleans with asarray() instead of falling back to the
+        element-by-element path."""
+        ctype = self._get_ctype(
+            "org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.Int32Type, 3)"
+        )
+        arr = np.array([True, False, True])
+        self.assertEqual(
+            ctype.serialize(arr, 4),
+            int32_pack(1) + int32_pack(0) + int32_pack(1))
+        # 3 elements x 4 bytes of int32 wire format, not 3 bytes of bools.
+        self.assertEqual(len(ctype.serialize(arr, 4)), 12)
+
+    def test_numpy_bigint_matches_list_serialize(self):
+        ctype = self._get_ctype(self.BIGINT_CTYPE)
+        data = [100, 200, 300, 400]
+        list_result = ctype.serialize(data, 4)
+        arr = np.array(data, dtype=np.int64)
+        numpy_result = ctype.serialize(arr, 4)
+        self.assertEqual(list_result, numpy_result)
+
+    # -- NumPy fast path: safe dtype widening (no precision loss) --
+
+    def test_numpy_widens_float32_to_float64(self):
+        """float32 -> float64 is a safe widening conversion, should work."""
+        ctype = self._get_ctype(self.DOUBLE_CTYPE)
+        data = [1.0, 2.0, 3.0, 4.0]
+        list_result = ctype.serialize(data, 4)
+        arr_f32 = np.array(data, dtype=np.float32)
+        numpy_result = ctype.serialize(arr_f32, 4)
+        self.assertEqual(list_result, numpy_result)
+
+    def test_numpy_widens_int32_to_int64(self):
+        """int32 -> int64 is a safe widening conversion, should work."""
+        ctype = self._get_ctype(self.BIGINT_CTYPE)
+        data = [10, 20, 30, 40]
+        list_result = ctype.serialize(data, 4)
+        arr_i32 = np.array(data, dtype=np.int32)
+        numpy_result = ctype.serialize(arr_i32, 4)
+        self.assertEqual(list_result, numpy_result)
+
+    # -- NumPy fast path: unsafe dtype falls back to element-by-element --
+
+    def test_numpy_falls_back_to_elementwise_for_float64(self):
+        """float64 -> float32 is unsafe, so serialize() falls back to the element-by-element path."""
+        ctype = self._get_ctype(self.FLOAT_CTYPE)
+        arr_f64 = np.array([1.0, 2.0, 3.0, 4.0], dtype=np.float64)
+        result = ctype.serialize(arr_f64, 4)
+        self.assertEqual(result, ctype.serialize([1.0, 2.0, 3.0, 4.0], 4))
+
+    def test_numpy_falls_back_to_elementwise_for_int64(self):
+        """int64 -> int32 is unsafe, so serialize() falls back to the element-by-element path."""
+        ctype = self._get_ctype(self.INT32_CTYPE)
+        arr_i64 = np.array([10, 20, 30, 40], dtype=np.int64)
+        result = ctype.serialize(arr_i64, 4)
+        self.assertEqual(result, ctype.serialize([10, 20, 30, 40], 4))
+
+    def test_numpy_falls_back_to_elementwise_for_object_dtype(self):
+        """Object-dtype arrays cannot be cast safely; fall back to the element-by-element path."""
+        ctype = self._get_ctype(self.FLOAT_CTYPE)
+        arr_obj = np.array([1.0, 2.0, 3.0, 4.0], dtype=object)
+        result = ctype.serialize(arr_obj, 4)
+        self.assertEqual(result, ctype.serialize([1.0, 2.0, 3.0, 4.0], 4))
+
+    # -- NumPy fast path: round-trip (serialize -> deserialize) --
+
+    def test_numpy_round_trip_float(self):
+        ctype = self._get_ctype(self.FLOAT_CTYPE)
+        data = np.array([1.5, 2.5, 3.5, 4.5], dtype=np.float32)
+        serialized = ctype.serialize(data, 4)
+        deserialized = ctype.deserialize(serialized, 4)
+        np.testing.assert_allclose(deserialized, data, rtol=1e-5)
+
+    def test_numpy_round_trip_double(self):
+        ctype = self._get_ctype(self.DOUBLE_CTYPE)
+        data = np.array([1.5, 2.5, 3.5, 4.5], dtype=np.float64)
+        serialized = ctype.serialize(data, 4)
+        deserialized = ctype.deserialize(serialized, 4)
+        np.testing.assert_allclose(deserialized, data, rtol=1e-10)
+
+    # -- NumPy fast path: error cases --
+
+    def test_numpy_wrong_shape_raises(self):
+        ctype = self._get_ctype(self.FLOAT_CTYPE)
+        arr = np.array([1.0, 2.0, 3.0], dtype=np.float32)  # 3 elements, expected 4
+        with pytest.raises(ValueError, match="Expected ndarray of shape"):
+            ctype.serialize(arr, 4)
+
+    def test_numpy_2d_array_raises(self):
+        ctype = self._get_ctype(self.FLOAT_CTYPE)
+        arr = np.array([[1.0, 2.0, 3.0, 4.0]], dtype=np.float32)  # 2D
+        with pytest.raises(ValueError, match="Expected ndarray of shape"):
+            ctype.serialize(arr, 4)
+
+    def test_numpy_falls_back_to_list_for_unsupported_subtype(self):
+        """For subtypes without a NumPy dtype mapping, ndarray input should fall through to the list path."""
+        ctype = self._get_ctype(
+            "org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.AsciiType, 3)"
+        )
+        arr = np.array(["abc", "def", "ghi"], dtype=object)
+        result = ctype.serialize(arr, 4)
+        list_result = ctype.serialize(["abc", "def", "ghi"], 4)
+        self.assertEqual(result, list_result)
+
+    def test_masked_array_falls_back_to_element_path(self):
+        """numpy.ma.MaskedArray must not take the ndarray fast path:
+        numpy.asarray() would silently drop the mask and write the
+        masked-out values to the wire."""
+        ctype = self._get_ctype(self.FLOAT_CTYPE)
+        # The underlying data at the masked slot (2.0) is deliberately
+        # distinct so a mask-dropping fast path would be detectable.
+        arr = np.ma.MaskedArray(
+            [1.0, 2.0, 3.0, 4.0], mask=[False, True, False, False])
+        serialized = ctype.serialize(arr, 4)
+        # Unmasked elements are serialized normally...
+        self.assertEqual(serialized[:4], struct.pack('>f', 1.0))
+        self.assertEqual(serialized[8:12], struct.pack('>f', 3.0))
+        self.assertEqual(serialized[12:], struct.pack('>f', 4.0))
+        # ...and the masked element must not carry the underlying 2.0 that
+        # a mask-dropping asarray() would have written.
+        self.assertNotEqual(serialized[4:8], struct.pack('>f', 2.0))
+        # The output matches the element-by-element path, where each
+        # element (including the masked constant) is serialized
+        # individually.
+        self.assertEqual(
+            serialized,
+            ctype.serialize([1.0, np.ma.masked, 3.0, 4.0], 4))
+
+
+class VectorBytesElementSemanticsTests(unittest.TestCase):
+    """Regression tests: plain bytes/bytearray are element sequences.
+
+    ``VectorType.serialize()`` must keep serializing plain ``bytes`` and
+    ``bytearray`` input element by element, exactly as it did before NumPy
+    support was added: iterating bytes yields ints, and each int is one
+    element value for the subtype's serializer.  A byte string is therefore
+    a valid sequence of elements, not a pre-serialized blob.
+    """
+
+    def _get_ctype(self, ctype_str):
+        return parse_casstype_args(ctype_str)
+
+    def test_bytes_are_int_elements_for_int_subtype(self):
+        """b'\\x01\\x02\\x03' for vector<int, 3> serializes as three
+        4-byte big-endian int32 elements, not as a 3-byte passthrough."""
+        ctype = self._get_ctype(
+            "org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.Int32Type, 3)"
+        )
+        self.assertEqual(
+            ctype.serialize(b'\x01\x02\x03', 4),
+            int32_pack(1) + int32_pack(2) + int32_pack(3))
+        self.assertEqual(len(ctype.serialize(b'\x01\x02\x03', 4)), 12)
+        self.assertEqual(
+            ctype.serialize(b'\x01\x02\x03', 4),
+            ctype.serialize([1, 2, 3], 4))
+
+    def test_bytes_are_float_elements_for_float_subtype(self):
+        ctype = self._get_ctype(
+            "org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.FloatType, 4)"
+        )
+        # Each byte is a float element value (1, 2, 3, 4), so the wire
+        # format is four 4-byte floats, not a 4-byte passthrough.
+        self.assertEqual(
+            ctype.serialize(b'\x01\x02\x03\x04', 4),
+            ctype.serialize([1.0, 2.0, 3.0, 4.0], 4))
+        self.assertEqual(len(ctype.serialize(b'\x01\x02\x03\x04', 4)), 16)
+
+    def test_bytearray_is_element_sequence(self):
+        ctype = self._get_ctype(
+            "org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.Int32Type, 3)"
+        )
+        self.assertEqual(
+            ctype.serialize(bytearray(b'\x01\x02\x03'), 4),
+            ctype.serialize([1, 2, 3], 4))
+        self.assertEqual(len(ctype.serialize(bytearray(b'\x01\x02\x03'), 4)), 12)
+
+    def test_bytes_accepted_element_wise_for_variable_size_subtype(self):
+        """Variable-size subtypes accept bytes element-wise too: each byte
+        is one varint element (0x80 -> 128, which occupies two wire bytes)."""
+        ctype = self._get_ctype(
+            "org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.IntegerType, 2)"
+        )
+        self.assertEqual(
+            ctype.serialize(b'\x80\x01', 4),
+            ctype.serialize([128, 1], 4))
+        # uvint(2) + varint(128) + uvint(1) + varint(1): 128 occupies two
+        # wire bytes (a leading 0x00 marks it positive), so the vector is
+        # five bytes - not the two raw input bytes.
+        self.assertEqual(len(ctype.serialize(b'\x80\x01', 4)), 5)
+
+    def test_wrong_length_bytes_go_through_element_path(self):
+        """12 bytes for vector<float, 4> are 12 elements, so they raise the
+        element-path "sequence of size" error - not a pre-serialized-blob
+        error."""
+        ctype = self._get_ctype(
+            "org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.FloatType, 4)"
+        )
+        with pytest.raises(ValueError,
+                           match="observed sequence of length 12"):
+            ctype.serialize(b'\x00' * 12, 4)
+
+
+class VectorPreSerializedBytesTests(unittest.TestCase):
+    """Tests for the PreSerializedBytes opt-in wrapper.
+
+    PreSerializedBytes is the unambiguous way to hand the driver a
+    pre-serialized blob: ``VectorType.serialize()`` passes the wrapped
+    value through verbatim instead of treating it as an element sequence.
+    """
+
+    FLOAT_CTYPE = "org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.FloatType, 4)"
+    VARINT_CTYPE = "org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.IntegerType, 3)"
+
+    def _get_ctype(self, ctype_str):
+        return parse_casstype_args(ctype_str)
+
+    def test_passthrough_exact_size(self):
+        ctype = self._get_ctype(self.FLOAT_CTYPE)
+        original = ctype.serialize([1.0, 2.0, 3.0, 4.0], 4)
+        blob = PreSerializedBytes(original)
+        passthrough = ctype.serialize(blob, 4)
+        self.assertEqual(passthrough, original)
+        self.assertIsInstance(passthrough, bytes)
+
+    def test_wrong_length_raises(self):
+        ctype = self._get_ctype(self.FLOAT_CTYPE)
+        with pytest.raises(ValueError, match="Pre-serialized blob"):
+            ctype.serialize(PreSerializedBytes(b'\x00' * 12), 4)  # 12 bytes, expected 16
+
+    def test_variable_size_subtype_passes_through_unvalidated(self):
+        """A variable-size subtype has no single expected length, so a
+        wrapped blob passes through without a length check."""
+        ctype = self._get_ctype(self.VARINT_CTYPE)
+        blob = PreSerializedBytes(b'\x05\x03')
+        self.assertEqual(ctype.serialize(blob, 4), b'\x05\x03')
+
+    def test_wrapper_is_a_bytes_subclass(self):
+        blob = PreSerializedBytes(b'\x01\x02\x03')
+        self.assertIsInstance(blob, bytes)
+        self.assertEqual(blob, b'\x01\x02\x03')
+        self.assertEqual(blob[:2], b'\x01\x02')
+
+    def test_wrapper_rejects_non_bytes(self):
+        with pytest.raises(TypeError, match="PreSerializedBytes"):
+            PreSerializedBytes([1, 2, 3])
+
+    def test_wrapper_rejects_str(self):
+        with pytest.raises(TypeError, match="PreSerializedBytes"):
+            PreSerializedBytes('not bytes')
+
+    @unittest.skipUnless(_HAVE_NUMPY, "NumPy not installed")
+    def test_bulk_rows_round_trip_through_serialize(self):
+        """Rows from serialize_numpy_bulk flow back through
+        VectorType.serialize() unchanged (no double serialization)."""
+        ctype = self._get_ctype(self.FLOAT_CTYPE)
+        arr = np.array([[1.0, 2.0, 3.0, 4.0]], dtype=np.float32)
+        bulk = ctype.serialize_numpy_bulk(arr)
+        self.assertIsInstance(bulk[0], PreSerializedBytes)
+        re_serialized = ctype.serialize(bulk[0], 4)
+        self.assertEqual(bulk[0], re_serialized)
+        deserialized = ctype.deserialize(re_serialized, 4)
+        np.testing.assert_allclose(deserialized, [1.0, 2.0, 3.0, 4.0], rtol=1e-5)
+
+
+class VectorPreSerializedBytesWithoutNumpyTests(unittest.TestCase):
+    """Regression tests for the PreSerializedBytes opt-in when NumPy
+    support is unavailable.
+
+    Neither the element-by-element path (including plain bytes/bytearray
+    input) nor the PreSerializedBytes passthrough may consult NumPy.  These
+    tests run unconditionally and simulate that by making
+    ``cassandra.cqltypes._get_numpy`` blow up if it is ever called.
+    """
+
+    FLOAT_CTYPE = "org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.FloatType, 4)"
+
+    def _get_ctype(self):
+        return parse_casstype_args(self.FLOAT_CTYPE)
+
+    def test_bytes_element_path_does_not_require_numpy(self):
+        ctype = self._get_ctype()
+        with patch('cassandra.cqltypes._get_numpy', side_effect=AssertionError('NumPy consulted')):
+            element = ctype.serialize(b'\x01\x02\x03\x04', 4)  # element-by-element path
+        self.assertEqual(element, ctype.serialize([1.0, 2.0, 3.0, 4.0], 4))
+
+    def test_bytearray_element_path_does_not_require_numpy(self):
+        ctype = self._get_ctype()
+        with patch('cassandra.cqltypes._get_numpy', side_effect=AssertionError('NumPy consulted')):
+            element = ctype.serialize(bytearray(b'\x01\x02\x03\x04'), 4)
+        self.assertEqual(element, ctype.serialize([1.0, 2.0, 3.0, 4.0], 4))
+
+    def test_pre_serialized_passthrough_does_not_require_numpy(self):
+        ctype = self._get_ctype()
+        original = ctype.serialize([1.0, 2.0, 3.0, 4.0], 4)
+        with patch('cassandra.cqltypes._get_numpy', side_effect=AssertionError('NumPy consulted')):
+            passthrough = ctype.serialize(PreSerializedBytes(original), 4)
+        self.assertEqual(passthrough, original)
+
+    def test_wrong_length_pre_serialized_raises_without_numpy(self):
+        """The wrapped blob's length check does not depend on NumPy, so a
+        wrong-length blob still raises its own error rather than falling
+        through to the element-by-element path and raising a confusing
+        "sequence length" error."""
+        ctype = self._get_ctype()
+        with patch('cassandra.cqltypes._get_numpy', side_effect=AssertionError('NumPy consulted')):
+            with pytest.raises(ValueError, match="Pre-serialized blob"):
+                ctype.serialize(PreSerializedBytes(b'\x00' * 12), 4)  # 12 bytes, expected 16
+
+
+class VectorBindPathTests(unittest.TestCase):
+    """End-to-end tests for vector values bound through
+    ``BoundStatement.bind()``, using a locally constructed prepared
+    statement (no cluster required)."""
+
+    FLOAT_CTYPE = "org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.FloatType, 4)"
+    INT_CTYPE = "org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.Int32Type, 3)"
+
+    def _bind(self, ctype_str, value):
+        column_metadata = [ColumnMetadata('keyspace', 'cf', 'v',
+                                          parse_casstype_args(ctype_str))]
+        prepared = PreparedStatement(column_metadata=column_metadata,
+                                     query_id=None,
+                                     routing_key_indexes=[],
+                                     query=None,
+                                     keyspace='keyspace',
+                                     protocol_version=4,
+                                     result_metadata=None,
+                                     result_metadata_id=None)
+        return BoundStatement(prepared_statement=prepared).bind([value])
+
+    def test_bind_plain_bytes_serializes_element_wise(self):
+        """Plain bytes bound to a vector<int, 3> column are serialized as
+        three int elements, preserving the long-standing semantics."""
+        bound = self._bind(self.INT_CTYPE, b'\x01\x02\x03')
+        self.assertEqual(bound.values[0],
+                         int32_pack(1) + int32_pack(2) + int32_pack(3))
+
+    @unittest.skipUnless(_HAVE_NUMPY, "NumPy not installed")
+    def test_bind_pre_serialized_bulk_row(self):
+        """A PreSerializedBytes row from serialize_numpy_bulk() flows
+        through bind() without further conversion."""
+        ctype = parse_casstype_args(self.FLOAT_CTYPE)
+        arr = np.array([[1.0, 2.0, 3.0, 4.0]], dtype=np.float32)
+        blob = ctype.serialize_numpy_bulk(arr)[0]
+        bound = self._bind(self.FLOAT_CTYPE, blob)
+        self.assertEqual(bound.values[0], blob)
+
+    @unittest.skipUnless(_HAVE_NUMPY, "NumPy not installed")
+    def test_bind_ndarray(self):
+        """A 1-D ndarray bound to a vector<float, 4> column takes the NumPy
+        fast path."""
+        arr = np.array([1.0, 2.0, 3.0, 4.0], dtype=np.float32)
+        bound = self._bind(self.FLOAT_CTYPE, arr)
+        self.assertEqual(bound.values[0], arr.astype('>f4').tobytes())
+
+
+@unittest.skipUnless(_HAVE_NUMPY, "NumPy not installed")
+class VectorSerializeNumpyBulkTests(unittest.TestCase):
+    """Tests for VectorType.serialize_numpy_bulk()."""
+
+    FLOAT_CTYPE = "org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.FloatType, 4)"
+    DOUBLE_CTYPE = "org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.DoubleType, 3)"
+    INT32_CTYPE = "org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.Int32Type, 4)"
+
+    def _get_ctype(self, ctype_str):
+        return parse_casstype_args(ctype_str)
+
+    def test_bulk_float32_matches_individual(self):
+        ctype = self._get_ctype(self.FLOAT_CTYPE)
+        vectors = np.array(
+            [[1.0, 2.0, 3.0, 4.0], [5.0, 6.0, 7.0, 8.0], [9.0, 10.0, 11.0, 12.0]],
+            dtype=np.float32,
+        )
+        bulk = ctype.serialize_numpy_bulk(vectors)
+        self.assertEqual(len(bulk), 3)
+        for i in range(3):
+            individual = ctype.serialize(vectors[i], 4)
+            self.assertEqual(bulk[i], individual)
+
+    def test_bulk_float64_matches_individual(self):
+        ctype = self._get_ctype(self.DOUBLE_CTYPE)
+        vectors = np.array([[1.5, 2.5, 3.5], [4.5, 5.5, 6.5]], dtype=np.float64)
+        bulk = ctype.serialize_numpy_bulk(vectors)
+        self.assertEqual(len(bulk), 2)
+        for i in range(2):
+            individual = ctype.serialize(vectors[i], 4)
+            self.assertEqual(bulk[i], individual)
+
+    def test_bulk_int32_matches_individual(self):
+        ctype = self._get_ctype(self.INT32_CTYPE)
+        vectors = np.array([[10, 20, 30, 40], [50, 60, 70, 80]], dtype=np.int32)
+        bulk = ctype.serialize_numpy_bulk(vectors)
+        self.assertEqual(len(bulk), 2)
+        for i in range(2):
+            individual = ctype.serialize(vectors[i], 4)
+            self.assertEqual(bulk[i], individual)
+
+    def test_bulk_widens_int32_to_int64(self):
+        """Widening int32 -> int64 should work in bulk path."""
+        ctype = self._get_ctype(
+            "org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.LongType, 4)"
+        )
+        vectors = np.array([[10, 20, 30, 40]], dtype=np.int32)
+        bulk = ctype.serialize_numpy_bulk(vectors)
+        individual = ctype.serialize(np.array([10, 20, 30, 40], dtype=np.int32), 4)
+        self.assertEqual(bulk[0], individual)
+
+    def test_bulk_rejects_float64_to_float32(self):
+        """float64 -> float32 is unsafe narrowing, should raise TypeError."""
+        ctype = self._get_ctype(self.FLOAT_CTYPE)
+        vectors = np.array([[1.0, 2.0, 3.0, 4.0]], dtype=np.float64)
+        with pytest.raises(TypeError, match="Unsafe dtype conversion"):
+            ctype.serialize_numpy_bulk(vectors)
+
+    def test_bulk_rejects_int64_to_int32(self):
+        """int64 -> int32 is unsafe narrowing, should raise TypeError."""
+        ctype = self._get_ctype(self.INT32_CTYPE)
+        vectors = np.array([[10, 20, 30, 40]], dtype=np.int64)
+        with pytest.raises(TypeError, match="Unsafe dtype conversion"):
+            ctype.serialize_numpy_bulk(vectors)
+
+    def test_bulk_round_trip(self):
+        ctype = self._get_ctype(self.FLOAT_CTYPE)
+        vectors = np.random.rand(100, 4).astype(np.float32)
+        bulk = ctype.serialize_numpy_bulk(vectors)
+        for i in range(100):
+            deserialized = ctype.deserialize(bulk[i], 4)
+            np.testing.assert_allclose(deserialized, vectors[i], rtol=1e-5)
+
+    def test_bulk_single_row(self):
+        ctype = self._get_ctype(self.FLOAT_CTYPE)
+        vectors = np.array([[1.0, 2.0, 3.0, 4.0]], dtype=np.float32)
+        bulk = ctype.serialize_numpy_bulk(vectors)
+        self.assertEqual(len(bulk), 1)
+
+    def test_bulk_empty_array(self):
+        ctype = self._get_ctype(self.FLOAT_CTYPE)
+        vectors = np.empty((0, 4), dtype=np.float32)
+        bulk = ctype.serialize_numpy_bulk(vectors)
+        self.assertEqual(len(bulk), 0)
+
+    def test_bulk_fortran_order_array(self):
+        """Column-major (Fortran) arrays should be handled correctly."""
+        ctype = self._get_ctype(self.FLOAT_CTYPE)
+        vectors_c = np.array(
+            [[1.0, 2.0, 3.0, 4.0], [5.0, 6.0, 7.0, 8.0]], dtype=np.float32, order="C"
+        )
+        vectors_f = np.asfortranarray(vectors_c)
+        self.assertFalse(vectors_f.flags["C_CONTIGUOUS"])
+        bulk_c = ctype.serialize_numpy_bulk(vectors_c)
+        bulk_f = ctype.serialize_numpy_bulk(vectors_f)
+        self.assertEqual(bulk_c, bulk_f)
+
+    @staticmethod
+    def _old_serialize_numpy_bulk(ctype, vectors):
+        """Reference re-implementation of the pre-fix ``serialize_numpy_bulk()``
+        body: a single ``raw = arr.tobytes()`` allocation for the whole
+        batch, followed by per-row ``bytes`` slices cut out of it. Used only
+        to prove that the memory-optimized implementation in cqltypes.py
+        (which copies each row directly out of a C-contiguous array without
+        that intermediate ``raw`` buffer) is byte-for-byte equivalent."""
+        arr = np.asarray(vectors, dtype=ctype._get_numpy_dtype())
+        row_bytes = ctype._get_numpy_dtype().itemsize * ctype.vector_size
+        raw = arr.tobytes()
+        return [raw[i * row_bytes:(i + 1) * row_bytes] for i in range(arr.shape[0])]
+
+    def test_bulk_matches_old_full_buffer_implementation(self):
+        """serialize_numpy_bulk() was changed to avoid materializing one
+        large `raw = arr.tobytes()` buffer for the whole batch before
+        slicing per-row copies out of it, to reduce peak memory for large
+        batches. Confirm the new implementation still produces
+        byte-for-byte identical output to the original one, across dtypes,
+        batch sizes, and memory layouts (not just "doesn't crash")."""
+        rng = np.random.RandomState(42)
+        cases = [
+            (self.FLOAT_CTYPE, np.float32, (1, 4)),
+            (self.FLOAT_CTYPE, np.float32, (5, 4)),
+            (self.FLOAT_CTYPE, np.float32, (200, 4)),
+            (self.DOUBLE_CTYPE, np.float64, (7, 3)),
+            (self.INT32_CTYPE, np.int32, (11, 4)),
+        ]
+        for ctype_str, dtype, shape in cases:
+            ctype = self._get_ctype(ctype_str)
+            if np.issubdtype(dtype, np.integer):
+                vectors = rng.randint(-1000, 1000, size=shape).astype(dtype)
+            else:
+                vectors = rng.rand(*shape).astype(dtype)
+            expected = self._old_serialize_numpy_bulk(ctype, vectors)
+            actual = ctype.serialize_numpy_bulk(vectors)
+            self.assertEqual(
+                expected, actual,
+                "mismatch between old and new serialize_numpy_bulk() for "
+                "%s shape=%s" % (ctype_str, shape))
+
+        # Fortran-ordered (non-contiguous) input is the case most likely to
+        # reveal a divergence, since the fix explicitly forces C-contiguity
+        # before slicing rows out of the buffer.
+        ctype = self._get_ctype(self.FLOAT_CTYPE)
+        vectors_c = rng.rand(6, 4).astype(np.float32)
+        vectors_f = np.asfortranarray(vectors_c)
+        self.assertFalse(vectors_f.flags['C_CONTIGUOUS'])
+        expected = self._old_serialize_numpy_bulk(ctype, vectors_f)
+        actual = ctype.serialize_numpy_bulk(vectors_f)
+        self.assertEqual(expected, actual)
+
+    def test_bulk_large_batch(self):
+        """Sanity check with a realistic (if modestly sized) embedding batch:
+        128-dim rows, 256 rows. Kept deliberately small - this test only
+        needs to confirm correctness across many rows, not exercise
+        large-batch-specific behavior, so a smaller size avoids the extra
+        CI runtime/memory of a 10K x 768 array while still meaningfully
+        validating the round trip for the first and last rows of a
+        multi-row batch."""
+        ctype = parse_casstype_args(
+            "org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.FloatType, 128)"
+        )
+        vectors = np.random.rand(256, 128).astype(np.float32)
+        bulk = ctype.serialize_numpy_bulk(vectors)
+        self.assertEqual(len(bulk), 256)
+        self.assertEqual(len(bulk[0]), 128 * 4)
+        np.testing.assert_allclose(ctype.deserialize(bulk[0], 4), vectors[0], rtol=1e-5)
+        np.testing.assert_allclose(
+            ctype.deserialize(bulk[-1], 4), vectors[-1], rtol=1e-5
+        )
+
+    def test_bulk_wrong_dimension_raises(self):
+        ctype = self._get_ctype(self.FLOAT_CTYPE)
+        vectors = np.array([[1.0, 2.0, 3.0]], dtype=np.float32)
+        with pytest.raises(ValueError, match="Expected array with 4 columns"):
+            ctype.serialize_numpy_bulk(vectors)
+
+    def test_bulk_1d_array_raises(self):
+        ctype = self._get_ctype(self.FLOAT_CTYPE)
+        arr = np.array([1.0, 2.0, 3.0, 4.0], dtype=np.float32)
+        with pytest.raises(ValueError, match="Expected a 2-D NumPy array"):
+            ctype.serialize_numpy_bulk(arr)
+
+    def test_bulk_3d_array_raises(self):
+        ctype = self._get_ctype(self.FLOAT_CTYPE)
+        arr = np.ones((2, 4, 3), dtype=np.float32)
+        with pytest.raises(ValueError, match="Expected a 2-D NumPy array"):
+            ctype.serialize_numpy_bulk(arr)
+
+    def test_bulk_unsupported_subtype_raises(self):
+        ctype = self._get_ctype(
+            "org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.AsciiType, 4)"
+        )
+        with pytest.raises(TypeError, match=r"serialize_numpy_bulk\(\).*is not supported"):
+            ctype.serialize_numpy_bulk(np.array([["a", "b", "c", "d"]], dtype=object))
+
+    def test_bulk_non_array_raises(self):
+        ctype = self._get_ctype(self.FLOAT_CTYPE)
+        with pytest.raises(TypeError, match="Expected a 2-D NumPy array"):
+            ctype.serialize_numpy_bulk([[1.0, 2.0, 3.0, 4.0]])
+
+    def test_bulk_rejects_masked_array(self):
+        """numpy.ma.MaskedArray must be rejected by serialize_numpy_bulk():
+        the internal numpy.asarray() would silently drop the mask and write
+        the masked-out underlying values to the wire, while single-row
+        serialize() correctly excludes masked values via the element path."""
+        ctype = self._get_ctype(self.FLOAT_CTYPE)
+        # The underlying data at the masked slot (2.0) is deliberately
+        # distinct so a mask-dropping bulk path would be detectable.
+        masked = np.ma.MaskedArray(
+            [[1.0, 2.0, 3.0, 4.0]], mask=[[False, True, False, False]])
+        with pytest.raises(TypeError, match="MaskedArray"):
+            ctype.serialize_numpy_bulk(masked)

@@ -43,3 +43,75 @@ objects should all be created after forking the process, not before.
 
 For further discussion and simple examples using the driver with ``multiprocessing``,
 see `this blog post <http://www.datastax.com/dev/blog/datastax-python-driver-multiprocessing-example-for-improved-bulk-data-throughput>`_.
+
+NumPy-accelerated Vector Serialization
+--------------------------------------
+When inserting high-dimensional vectors (e.g. ML embeddings), the default
+element-by-element serialization in
+:class:`~cassandra.cqltypes.VectorType` can become a bottleneck.  If
+`NumPy <https://numpy.org>`_ is installed, the driver provides three
+progressively faster paths:
+
+**Single-row ndarray fast path** – pass a 1-D ``numpy.ndarray`` directly
+as the bound value for a ``vector<float, N>`` column.  The driver
+byte-swaps the array to big-endian in a single C-level operation and
+calls ``tobytes()``, replacing *N* individual ``struct.pack`` calls::
+
+    import numpy as np
+    embedding = np.random.rand(768).astype(np.float32)  # a 768-dim embedding
+    session.execute(insert_stmt, [key, embedding])
+
+**Bulk serialization** – for batch inserts, convert an entire 2-D array
+(one row per vector) into a list of pre-serialized blobs with a single
+byte-swap::
+
+    from cassandra.cqltypes import VectorType, lookup_casstype
+
+    # Build the parameterized type (usually done once)
+    ctype = VectorType.apply_parameters(
+        [lookup_casstype('org.apache.cassandra.db.marshal.FloatType'), 768],
+        names=None,
+    )
+
+    vectors_2d = np.array(all_embeddings, dtype=np.float32)   # (N, 768)
+    blobs = ctype.serialize_numpy_bulk(vectors_2d)   # list[PreSerializedBytes]
+
+    for key, blob in zip(keys, blobs):
+        session.execute(insert_stmt, [key, blob])
+
+Each row in the returned list is a
+:class:`~cassandra.cqltypes.PreSerializedBytes` -- a ``bytes`` subclass
+that marks its contents as already serialized -- so the driver passes it
+through verbatim and ``BoundStatement.bind()`` performs no further
+conversion.  (Plain ``bytes`` and ``bytearray`` values are *not* treated
+as pre-serialized blobs: they are serialized element by element, each byte
+being one element value.)  ``numpy.ma.MaskedArray`` input is not accepted
+by the bulk path -- ``serialize_numpy_bulk()`` raises ``TypeError`` for it
+rather than silently dropping the mask -- so convert masked arrays to a
+plain ``ndarray`` first (e.g. with ``arr.filled()``).
+
+**Supported subtypes** – the fast paths are available for ``float``
+(``>f4``), ``double`` (``>f8``), ``int`` (``>i4``), and ``bigint``
+(``>i8``).  All other subtypes fall back to the original element-by-element
+serialization automatically, in one of two groups:
+
+- Subtypes with no fixed serialized size, i.e. ``serial_size()`` returns
+  ``None`` (e.g. ``smallint``, ``tinyint``, ``varint``): the vector wire
+  format uses a per-element uvint length prefix, which a raw ``tobytes()``
+  cannot produce.
+- Fixed-size subtypes without a NumPy dtype mapping (``boolean``, 1;
+  ``uuid`` and ``timeuuid``, 16; ``timestamp``, 8): each element occupies
+  a fixed number of bytes on the wire, but there is no NumPy dtype that
+  matches its wire encoding, so the fast path cannot be applied.
+
+For the fast path the ndarray dtype must be safely castable to the
+subtype's wire dtype - e.g. ``np.random.rand`` returns ``float64``, so
+cast to ``float32`` for a ``vector<float, N>`` column as shown above.
+If the dtype is not safely castable, ``serialize()`` falls back to
+element-by-element serialization and ``serialize_numpy_bulk()`` raises
+``TypeError``.
+
+**Benchmarks** – on 768-dimension ``float32`` vectors (100-row batches),
+the bulk path is ~146× faster than the baseline, and passing
+:class:`~cassandra.cqltypes.PreSerializedBytes` blobs straight through is
+~298× faster.
