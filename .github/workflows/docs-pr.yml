@@ -6,18 +6,7 @@ permissions:
   contents: read
 
 on:
-  pull_request:
-    paths:
-      - "docs/**"
-      - ".github/workflows/docs-pr.yml"
-      - ".github/workflows/docs-pages.yml"
-      - "scripts/release/docs_catalog.py"
-      - "tests/unit/test_docs_*.py"
-      - "scripts/release/test_workflow.py"
-      - "cassandra/**"
-      - "pyproject.toml"
-      - "setup.py"
-      - "CHANGELOG.rst"
+  workflow_call:
   workflow_dispatch:
 
 concurrency:
