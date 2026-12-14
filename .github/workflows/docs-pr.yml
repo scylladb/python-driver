@@ -40,6 +40,9 @@ jobs:
           working-directory: docs
           enable-cache: true
 
+      - name: Check redirects
+        run: make -C docs check-redirects
+
       - name: Build docs
         id: docs-build
         shell: bash

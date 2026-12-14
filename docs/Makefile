@@ -77,6 +77,10 @@ redirects:
 	@echo
 	@echo "Build finished. The HTML pages are in $(BUILDDIR)/dirhtml."
 
+.PHONY: check-redirects
+check-redirects:
+	$(UV) run --frozen scylla-check-redirects --yaml _utils/redirects.yaml --conf $(SOURCEDIR)
+
 # Preview commands
 .PHONY: preview
 preview:
