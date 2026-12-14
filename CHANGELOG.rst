@@ -109,6 +109,16 @@ Bug Fixes
   it already did for ``keyspace`` and ``routing_key``. A batch on a tablet table
   can now be sent to the replicas and the shard of its tablet, when the driver
   knows them, instead of being routed by the token ring.
+* Built-in endpoints of different kinds can now be compared and sorted
+  together. Comparing, for example, a ``UnixSocketEndPoint`` with a
+  ``DefaultEndPoint`` raised ``AttributeError`` or ``TypeError``, or gave an
+  answer that disagreed with the comparison of the operands in reverse order.
+  ``UnixSocketEndPoint`` instances now sort first, then ``DefaultEndPoint``,
+  ``SniEndPoint`` and ``ClientRoutesEndPoint`` instances; endpoints of one kind
+  sort as before. Comparing a built-in endpoint with any other object, such as
+  an instance of a class derived directly from ``EndPoint``, is now left to
+  that object's comparison methods, and raises ``TypeError`` if it has none
+  (#1009).
 
 Behavior Changes
 ----------------
