@@ -161,10 +161,42 @@ class StagedWorkflowTests(unittest.TestCase):
         for source in (queue, entry):
             self.assertIn("name: Release queue validation", source)
         self.assertEqual(re.findall(r"^  [a-z-]+:", entry_jobs, re.M),
-                         ["  queue-entry:"])
-        self.assertNotIn("uses:", entry_jobs)
+                         ["  docs:", "  queue-entry:"])
+        self.assertIn("uses: ./.github/workflows/docs-pr.yml", entry_jobs)
         self.assertNotIn("secrets.", entry)
         self.assertNotIn('if [ "$EVENT" = pull_request ]', queue)
+
+    def test_pr_entry_requires_successful_docs_for_every_change(self):
+        workflow = WORKFLOW.with_name("pr-checks.yml")
+        entry = workflow.read_text()
+        header = entry.split("\njobs:", 1)[0]
+        self.assertNotIn("paths:", header)
+        self.assertNotIn("paths-ignore:", header)
+        with patch.object(sys.modules[__name__], "WORKFLOW", workflow):
+            docs = job_source("docs")
+            source = job_source("queue-entry")
+        self.assertNotIn("\n    if:", docs)
+        self.assertIn("contents: read", docs)
+        self.assertIn("needs: docs", source)
+        self.assertIn("if: always()", source)
+        self.assertIn("DOCS: ${{ needs.docs.result }}", source)
+        command = source.split("        run: ", 1)[1].strip()
+        for result in ("success", "failure", "cancelled", "skipped", ""):
+            with self.subTest(result=result):
+                completed = subprocess.run(
+                    ["bash", "-e", "-c", command],
+                    env={**os.environ, "DOCS": result}, capture_output=True,
+                )
+                self.assertEqual(completed.returncode == 0, result == "success")
+
+        docs = workflow.with_name("docs-pr.yml").read_text()
+        docs_header = docs.split("\njobs:", 1)[0]
+        self.assertIn("\n  workflow_call:", docs_header)
+        self.assertIn("\n  workflow_dispatch:", docs_header)
+        self.assertNotIn("\n  pull_request:", docs_header)
+        self.assertIn("make -C docs test", docs)
+        self.assertIn("unittest discover -s tests/unit -p 'test_docs_*.py'", docs)
+        self.assertIn("unittest discover -s scripts/release -p 'test_workflow.py'", docs)
 
     def test_publication_reuses_signed_artifact_without_rebuilding(self):
         workflow = WORKFLOW.with_name("release-publish.yml")
