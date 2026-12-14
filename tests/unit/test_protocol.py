@@ -311,11 +311,17 @@ class MessageTest(unittest.TestCase):
         )
         msg = ResultMessage(kind=RESULT_KIND_ROWS)
         msg.recv_results_metadata(buf, user_type_map={})
-        # recv_results_metadata returns early on NO_METADATA; result_metadata_id
-        # must never be set as an instance attribute (it is not a class default).
-        # column_metadata is a class attribute defaulting to None and must remain so.
-        assert not hasattr(msg, 'result_metadata_id')
+        assert msg.result_metadata_id is None
         assert msg.column_metadata is None
+
+    def test_result_message_repr(self):
+        msg = ResultMessage(kind=RESULT_KIND_ROWS)
+        msg.stream_id = 5
+        msg.custom_payload = {'k': b'secret'}
+        for m in (msg, type('Fast', (ResultMessage,), {'__slots__': ()})(kind=RESULT_KIND_ROWS)):
+            assert 'kind=2' in repr(m) and 'is_lwt=False' in repr(m)
+        assert 'stream_id=5' in repr(msg)
+        assert 'secret' not in repr(msg)
 
     def test_query_message(self):
         """
