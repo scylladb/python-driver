@@ -7650,6 +7650,33 @@ def _stop_scheduler(scheduler, thread):
     thread.join()
 
 
+class _SchedulerSubmission(object):
+
+    def __init__(self, fn, args, kwargs, on_shutdown):
+        self._fn = fn
+        self._args = args
+        self._kwargs = kwargs
+        self._on_shutdown = on_shutdown
+        self._lock = Lock()
+        self._started = False
+        self._aborted = False
+
+    def run(self):
+        with self._lock:
+            if self._aborted:
+                return
+            self._started = True
+        return self._fn(*self._args, **dict(self._kwargs))
+
+    def abort_if_not_started(self):
+        with self._lock:
+            if self._started or self._aborted:
+                return
+            self._aborted = True
+        if self._on_shutdown is not None:
+            self._on_shutdown()
+
+
 class _Scheduler(Thread):
 
     _queue = None
@@ -7759,6 +7786,29 @@ class _Scheduler(Thread):
                 # this can happen on interpreter shutdown
                 pass
 
+    def _shutdown_after_submit_failure(self, queue_item):
+        shutdown_owner = get_ident()
+        with self._lock:
+            # The task was removed from the queue before submit(). Put it
+            # back so the shutdown owner drains its callback with the rest.
+            self._queue.put_nowait(queue_item)
+            owns_shutdown = not self.is_shutdown
+            if owns_shutdown:
+                self.is_shutdown = True
+                self._shutdown_owner = shutdown_owner
+
+        try:
+            log.exception("Could not submit scheduled task to executor")
+        except AttributeError:
+            # this can happen on interpreter shutdown
+            pass
+
+        if owns_shutdown:
+            try:
+                self._drain_shutdown_callbacks()
+            finally:
+                self._shutdown_complete.set()
+
     def run(self):
         while True:
             if self.is_shutdown:
@@ -7789,8 +7839,15 @@ class _Scheduler(Thread):
                         return
                     if task_to_submit is not None:
                         fn, args, kwargs = task_to_submit
-                        future = self._executor.submit(
-                            fn, *args, **dict(kwargs))
+                        submission = _SchedulerSubmission(
+                            fn, args, kwargs, on_shutdown)
+                        try:
+                            future = self._executor.submit(submission.run)
+                        except Exception:
+                            self._shutdown_after_submit_failure(
+                                (run_at, i, task,
+                                 submission.abort_if_not_started))
+                            return
                         future.add_done_callback(self._log_if_failed)
                     else:
                         break

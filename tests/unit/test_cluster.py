@@ -3083,6 +3083,162 @@ Thread(target=wait_for_retry).start()
 
         assert not schedule_thread.is_alive()
 
+    @staticmethod
+    def _shutdown_within(scheduler, timeout=5):
+        # A deadlocked shutdown blocks forever, so wait for it on a daemon thread.
+        cleanup = Thread(target=scheduler.shutdown, daemon=True)
+        cleanup.start()
+        cleanup.join(timeout)
+        assert not cleanup.is_alive(), "scheduler shutdown did not finish"
+
+    def test_executor_rejection_drains_claimed_and_queued_callbacks(self):
+        executor = Mock()
+        submit_started = Event()
+        release_submit = Event()
+        claimed_shutdown = Mock()
+        queued_shutdown = Mock()
+
+        def reject_submit(*args, **kwargs):
+            submit_started.set()
+            assert release_submit.wait(5)
+            raise RuntimeError("executor rejected task")
+
+        executor.submit.side_effect = reject_submit
+        scheduler = _Scheduler(executor)
+        try:
+            scheduler.schedule_with_shutdown(
+                0, claimed_shutdown, lambda: None)
+            assert submit_started.wait(5)
+            scheduler.schedule_with_shutdown(
+                60, queued_shutdown, lambda: None)
+
+            with self.assertLogs('cassandra.cluster', level='ERROR') as logs:
+                release_submit.set()
+                scheduler.join(5)
+
+            assert not scheduler.is_alive()
+            assert scheduler.is_shutdown
+            assert scheduler._shutdown_complete.is_set()
+            claimed_shutdown.assert_called_once_with()
+            queued_shutdown.assert_called_once_with()
+            assert any("Could not submit scheduled task to executor" in entry
+                       for entry in logs.output)
+        finally:
+            release_submit.set()
+            self._shutdown_within(scheduler)
+
+    def test_executor_rejection_aborts_work_still_queued_by_executor(self):
+        executor = Mock()
+        submitted = []
+        task = Mock()
+        on_shutdown = Mock()
+
+        def queue_then_reject(fn):
+            submitted.append(fn)
+            raise RuntimeError("thread creation failed after queueing")
+
+        executor.submit.side_effect = queue_then_reject
+        scheduler = _Scheduler(executor)
+        try:
+            with self.assertLogs('cassandra.cluster', level='ERROR'):
+                scheduler.schedule_with_shutdown(0, on_shutdown, task)
+                scheduler.join(5)
+
+            assert not scheduler.is_alive()
+            assert len(submitted) == 1
+            on_shutdown.assert_called_once_with()
+
+            submitted[0]()
+            task.assert_not_called()
+            on_shutdown.assert_called_once_with()
+        finally:
+            self._shutdown_within(scheduler)
+
+    def test_executor_rejection_does_not_abort_work_that_started(self):
+        executor = Mock()
+        task_started = Event()
+        release_task = Event()
+        task_complete = Event()
+        workers = []
+        on_shutdown = Mock()
+
+        def task():
+            task_started.set()
+            assert release_task.wait(5)
+            task_complete.set()
+
+        def start_then_reject(fn):
+            worker = Thread(target=fn)
+            workers.append(worker)
+            worker.start()
+            assert task_started.wait(5)
+            raise RuntimeError("thread creation failed after queueing")
+
+        executor.submit.side_effect = start_then_reject
+        scheduler = _Scheduler(executor)
+        try:
+            with self.assertLogs('cassandra.cluster', level='ERROR'):
+                scheduler.schedule_with_shutdown(0, on_shutdown, task)
+                scheduler.join(5)
+
+            assert not scheduler.is_alive()
+            on_shutdown.assert_not_called()
+            release_task.set()
+            workers[0].join(5)
+            assert not workers[0].is_alive()
+            assert task_complete.is_set()
+            on_shutdown.assert_not_called()
+        finally:
+            release_task.set()
+            self._shutdown_within(scheduler)
+            for worker in workers:
+                worker.join(5)
+
+    def test_concurrent_shutdown_owns_executor_rejection_cleanup(self):
+        executor = Mock()
+        submit_started = Event()
+        release_submit = Event()
+        callback_complete = Event()
+
+        def reject_submit(*args, **kwargs):
+            submit_started.set()
+            # Only the test may release the rejection; a timeout here would be
+            # caught as a submission failure and let the scheduler own shutdown.
+            release_submit.wait()
+            raise RuntimeError("executor rejected task")
+
+        executor.submit.side_effect = reject_submit
+        scheduler = _Scheduler(executor)
+
+        def reenter_shutdown():
+            scheduler.shutdown()
+            callback_complete.set()
+
+        on_shutdown = Mock(side_effect=reenter_shutdown)
+        shutdown = Thread(target=scheduler.shutdown, daemon=True)
+        try:
+            scheduler.schedule_with_shutdown(0, on_shutdown, lambda: None)
+            assert submit_started.wait(5)
+            with self.assertLogs('cassandra.cluster', level='ERROR'):
+                shutdown.start()
+                deadline = time.time() + 5
+                while (scheduler._shutdown_owner != shutdown.ident
+                       and time.time() < deadline):
+                    time.sleep(0.001)
+                assert scheduler._shutdown_owner == shutdown.ident
+                release_submit.set()
+                shutdown.join(5)
+
+            assert not shutdown.is_alive()
+            assert callback_complete.is_set()
+            assert scheduler._shutdown_complete.is_set()
+            on_shutdown.assert_called_once_with()
+        finally:
+            release_submit.set()
+            self._shutdown_within(scheduler)
+            if shutdown.ident is not None:
+                shutdown.join(5)
+
     def test_scheduler_cleanup_error_does_not_abort_threading_shutdown(self):
         """Scheduler failures must not prevent later shutdown callbacks."""
         script = '''
