@@ -3437,6 +3437,24 @@ class ResponseFutureTests(unittest.TestCase):
         callback.assert_called_once_with([expected_result], arg, **kwargs)
         callback2.assert_called_once_with([expected_result], arg2, **kwargs2)
 
+    def test_callbacks_lazily_allocated_and_cleared(self):
+        session = self.make_session()
+        rf = self.make_response_future(session)
+        rf.send_request()
+        # the synchronous path registers no callbacks, so no lists are allocated
+        assert rf._callbacks is None and rf._errbacks is None
+
+        rf.add_callback(Mock())
+        rf.add_errback(Mock())
+        rf.clear_callbacks()
+        assert rf._callbacks is None and rf._errbacks is None
+
+        callback = Mock()
+        rf.add_callback(callback)
+        rf.add_errback(Mock())
+        rf._set_result(None, None, None, self.make_mock_response(1, 2))
+        callback.assert_called_once_with([(1, 2)])
+
     def test_multiple_errbacks(self):
         session = self.make_session()
         pool = session._pools[self.host1]
