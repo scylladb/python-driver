@@ -1,6 +1,7 @@
 # Scylla Python Driver
 
-> Scylla Python Driver 3.29.9 documentation
+> Scylla Python Driver documentation
+> Index of all ScyllaDB documentation projects, including drivers, tools, and tutorials: https://docs.scylladb.com/llms.txt
 
 
 ScyllaDB 2021 and © DataStax 2013-2017
