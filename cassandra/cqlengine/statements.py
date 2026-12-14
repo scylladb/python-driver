@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import time
 
 from cassandra.query import FETCH_SIZE_UNSET
@@ -20,6 +20,22 @@ from cassandra.cqlengine import columns
 from cassandra.cqlengine import UnicodeMixin
 from cassandra.cqlengine.functions import QueryValue
 from cassandra.cqlengine.operators import BaseWhereOperator, InOperator, EqualsOperator, IsNotNullOperator
+
+
+_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
+
+def timestamp_micros(ts):
+    """
+    Converts a datetime or a timedelta from now into microseconds since the epoch.
+    Naive datetimes are local time, as before; aware ones use their own offset.
+    """
+    if isinstance(ts, timedelta):
+        ts = datetime.now(timezone.utc) + ts
+    if ts.utcoffset() is not None:
+        # Exact even when the offset has sub-second parts.
+        return (ts - _EPOCH) // timedelta(microseconds=1)
+    return int(time.mktime(ts.timetuple())) * 1000000 + ts.microsecond
 
 
 class StatementException(Exception):
@@ -584,12 +600,7 @@ class BaseCQLStatement(UnicodeMixin):
         if isinstance(self.timestamp, int):
             return self.timestamp
 
-        if isinstance(self.timestamp, timedelta):
-            tmp = datetime.now() + self.timestamp
-        else:
-            tmp = self.timestamp
-
-        return int(time.mktime(tmp.timetuple()) * 1e+6 + tmp.microsecond)
+        return timestamp_micros(self.timestamp)
 
     def __unicode__(self):
         raise NotImplementedError

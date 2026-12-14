@@ -12,9 +12,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 import unittest
+from unittest.mock import patch
 
 import datetime
 import tempfile
+import os
 import time
 import uuid
 from binascii import unhexlify
@@ -139,6 +141,34 @@ class TypeTests(unittest.TestCase):
         for format in cassandra.cqltypes.cql_timestamp_formats:
             date_string = str(datetime.datetime.now().strftime(format))
             cassandra.cqltypes.DateType.interpret_datestring(date_string)
+
+    def test_datetype_from_string_applies_offset(self):
+        interpret = cassandra.cqltypes.DateType.interpret_datestring
+        # 2015-02-24 20:34:28 UTC
+        expected = 1424810068000
+        assert interpret('2015-02-24 20:34:28+0000') == expected
+        assert interpret('2015-02-24 22:34:28+0200') == expected
+        assert interpret('2015-02-24T15:04:28-0530') == expected
+
+    @unittest.skipUnless(hasattr(time, 'tzset'), 'needs time.tzset')
+    def test_datetype_from_string_without_offset_is_local_time(self):
+        old_tz = os.environ.get('TZ')
+        # POSIX TZ string (no tzdata needed): UTC+2 standard, UTC+3 in DST.
+        os.environ['TZ'] = 'XST-2XDT,M3.5.0,M10.5.0'
+        time.tzset()
+        try:
+            interpret = cassandra.cqltypes.DateType.interpret_datestring
+            assert interpret('2015-02-24 22:34:28') == 1424810068000
+            assert interpret('2015-07-24 23:34:28') == 1437770068000
+            # Fallback when mktime rejects the time (pre-1970 on Windows).
+            with patch('time.mktime', side_effect=OverflowError):
+                assert interpret('2015-02-24 22:34:28') == 1424810068000
+        finally:
+            if old_tz is None:
+                del os.environ['TZ']
+            else:
+                os.environ['TZ'] = old_tz
+            time.tzset()
 
     def test_cql_typename(self):
         """

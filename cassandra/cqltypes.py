@@ -680,14 +680,23 @@ class DateType(_CassandraType):
             offset = (int(val[-4:-2]) * 3600 + int(val[-2:]) * 60) * int(val[-5] + '1')
             val = val[:-5]
         else:
-            offset = -time.timezone
+            offset = None
         for tformat in cql_timestamp_formats:
             try:
                 tval = time.strptime(val, tformat)
             except ValueError:
                 continue
+            # UTC = wall time - offset; no offset means local time, DST included.
+            if offset is not None:
+                seconds = calendar.timegm(tval) - offset
+            else:
+                try:
+                    seconds = int(time.mktime(tval))
+                except (OverflowError, ValueError):
+                    # Windows mktime rejects pre-1970 times; use the standard offset there.
+                    seconds = calendar.timegm(tval) + time.timezone
             # scale seconds to millis for the raw value
-            return (calendar.timegm(tval) + offset) * 1000
+            return seconds * 1000
         else:
             raise ValueError("can't interpret %r as a date" % (val,))
 
