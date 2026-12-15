@@ -736,6 +736,13 @@ PyInit_libevwrapper(void)
 
     if (module == NULL)
         INITERROR;
+#ifdef Py_GIL_DISABLED
+    /* libev isn't thread-safe, so libevreactor.py starts and stops the
+     * watchers of a running loop only on its loop thread, including at
+     * shutdown. Other threads only wake it with ev_async_send(), which
+     * libev makes thread-safe. */
+    PyUnstable_Module_SetGIL(module, Py_MOD_GIL_NOT_USED);
+#endif
 
     if (PyModule_AddIntConstant(module, "EV_READ", EV_READ) == -1)
         INITERROR;

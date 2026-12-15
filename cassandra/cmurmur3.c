@@ -242,6 +242,10 @@ PyInit_cmurmur3(void)
 
     if (module == NULL)
         INITERROR;
+#ifdef Py_GIL_DISABLED
+    /* pure function over its arguments, no shared state */
+    PyUnstable_Module_SetGIL(module, Py_MOD_GIL_NOT_USED);
+#endif
     st = GETSTATE(module);
 
     st->error = PyErr_NewException("cmurmur3.Error", NULL, NULL);

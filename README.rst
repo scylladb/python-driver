@@ -24,7 +24,7 @@ Scylla Enterprise (2018.1.x+) using exclusively Cassandra's binary protocol and 
 .. image:: https://codecov.io/gh/scylladb/python-driver/branch/master/graph/badge.svg
    :target: https://codecov.io/gh/scylladb/python-driver
 
-The driver supports Python versions 3.10-3.15.
+The driver supports Python versions 3.10-3.15, including the free-threaded builds of 3.14 and 3.15.
 
 .. **Note:** This driver does not support big-endian systems.
 

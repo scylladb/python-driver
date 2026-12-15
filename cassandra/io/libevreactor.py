@@ -57,6 +57,7 @@ class LibevLoop(object):
 
         self._started = False
         self._shutdown = False
+        self._watchers_stopped = False
         # Single lock for _started/_shutdown *and* _live_conns/_new_conns/
         # _closed_conns. The exit check in _run_loop() must see the started/
         # shutdown flags and the live connection set as one atomic snapshot,
@@ -146,20 +147,45 @@ class LibevLoop(object):
         self._drain_deferred()
 
     def _cleanup(self):
-        # TODO: unguarded write; self._notify() below wakes _run_loop to re-check.
+        # TODO: unguarded write; self.notify() below wakes the loop thread to re-check.
         self._shutdown = True
         if not self._thread:
             return
 
-        # Stop the prepare watcher first to prevent race conditions.
-        # It was unref'd when started, so ref the loop back first: stopping it
-        # unbalanced leaves libev's active count at -1, and a loop thread still
-        # in ev_run then never returns, so the join below waits its full timeout.
-        # The timer is stopped by _update_timer() once _shutdown is set, but that
-        # runs from the prepare watcher, so stop it here too
-        if self._preparer:
-            self._loop.ref()
-            self._preparer.stop()
+        # libev isn't thread-safe, and without the GIL (free-threaded builds)
+        # nothing else keeps this thread and the loop thread apart. So the loop
+        # thread stops its own watchers once it sees _shutdown, see
+        # _loop_will_run(); wake it up for that.
+        self.notify()
+
+        # PYTHON-752 Thread might have just been created and not started
+        # Use longer timeout to allow proper cleanup
+        with self._lock_thread:
+            self._thread.join(timeout=5.0)
+
+        if self._thread.is_alive():
+            log.warning(
+                "Event loop thread could not be joined, so shutdown may not be clean. "
+                "Please call Cluster.shutdown() to avoid this.")
+            return
+
+        # The loop thread is gone, so the watchers are ours now. It may have
+        # left ev_run without running _loop_will_run() again.
+        self._stop_watchers()
+        log.debug("Event loop thread was joined")
+
+    def _stop_watchers(self):
+        # Only on the loop thread, or once it ended. Runs at most once:
+        # ref() below must stay balanced.
+        if self._watchers_stopped:
+            return
+        self._watchers_stopped = True
+
+        # The prepare watcher was unref'd when started, so ref the loop back
+        # first: stopping it unbalanced leaves libev's active count at -1, and
+        # ev_run then never returns.
+        self._loop.ref()
+        self._preparer.stop()
         self._loop_timer.stop()
 
         # TODO: unguarded read; sets are copy-on-write, so at most a stale
@@ -171,20 +197,6 @@ class LibevLoop(object):
                     watcher.stop()
             conn._socket.close()
 
-        self.notify()  # wake the timer watcher
-
-        # PYTHON-752 Thread might have just been created and not started
-        # Use longer timeout to allow proper cleanup
-        with self._lock_thread:
-            self._thread.join(timeout=5.0)
-
-        if self._thread.is_alive():
-            log.warning(
-                "Event loop thread could not be joined, so shutdown may not be clean. "
-                "Please call Cluster.shutdown() to avoid this.")
-
-        log.debug("Event loop thread was joined")
-
     def add_timer(self, timer):
         self._timers.add_timer(timer)
         self._notifier.send()  # wake up in case this timer is earlier
@@ -194,9 +206,8 @@ class LibevLoop(object):
             next_end = self._timers.service_timeouts()
             if next_end:
                 self._loop_timer.start(next_end - time.time())  # timer handles negative values
-        # _cleanup() may have run meanwhile (service_timeouts() runs callbacks)
-        # and stopped the timer before it was armed above. Check again, or the
-        # armed timer keeps ev_run going and the join in _cleanup() times out
+        # _cleanup() may have run meanwhile (service_timeouts() runs callbacks).
+        # Don't leave the timer armed: it would keep ev_run going until it fires
         if self._shutdown:
             self._loop_timer.stop()
 
@@ -286,6 +297,11 @@ class LibevLoop(object):
             log.debug("Closed socket to %s", conn.endpoint)
 
     def _loop_will_run(self, prepare):
+        if self._shutdown:
+            # stops every watcher, so ev_run returns and _run_loop() exits
+            self._stop_watchers()
+            return
+
         changed = False
         self._drain_deferred()
 
