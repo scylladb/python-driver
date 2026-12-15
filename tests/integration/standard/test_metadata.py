@@ -1135,7 +1135,7 @@ class TestCodeCoverage(unittest.TestCase):
         session = cluster.connect()
         session.execute("""
             CREATE KEYSPACE export_udts
-            WITH replication = {'class': 'SimpleStrategy', 'replication_factor': '1'}
+            WITH replication = {'class': 'NetworkTopologyStrategy', 'dc1': '1'}
             AND durable_writes = true;
         """)
         self.addCleanup(session.execute, "DROP KEYSPACE IF EXISTS export_udts")
@@ -1160,7 +1160,7 @@ class TestCodeCoverage(unittest.TestCase):
             addresses map<text, frozen<address>>)
         """)
 
-        expected_prefix = """CREATE KEYSPACE export_udts WITH replication = {'class': 'SimpleStrategy', 'replication_factor': '1'}  AND durable_writes = true;
+        expected_prefix = """CREATE KEYSPACE export_udts WITH replication = {'class': 'NetworkTopologyStrategy', 'dc1': '1'}  AND durable_writes = true;
 
 CREATE TYPE export_udts.street (
     street_number int,
