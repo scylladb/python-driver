@@ -349,9 +349,13 @@ def run_setup(extensions):
 
     setup(**kw)
 
-run_setup(None)
+# cythonize(nthreads=...) starts a process pool. From Python 3.14 its workers
+# start with forkserver, which re-imports this file as __mp_main__; without the
+# guard every worker would run setup() again and fail.
+if __name__ == '__main__':
+    run_setup(None)
 
-if has_cqlengine:
-    warnings.warn("\n#######\n'cqlengine' package is present on path: %s\n"
-                  "cqlengine is now an integrated sub-package of this driver.\n"
-                  "It is recommended to remove this package to reduce the chance for conflicting usage" % cqlengine.__file__)
+    if has_cqlengine:
+        warnings.warn("\n#######\n'cqlengine' package is present on path: %s\n"
+                      "cqlengine is now an integrated sub-package of this driver.\n"
+                      "It is recommended to remove this package to reduce the chance for conflicting usage" % cqlengine.__file__)
