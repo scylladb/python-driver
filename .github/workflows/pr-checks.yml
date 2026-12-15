@@ -7,12 +7,22 @@ on:
 permissions: {}
 
 jobs:
+  docs:
+    name: Docs / Build PR
+    uses: ./.github/workflows/docs-pr.yml
+    permissions:
+      contents: read
+
   queue-entry:
     # The same required status must exist before the PR can enter the queue.
     # Full validation is reported by release-queue.yml on the merge group.
     name: Release queue validation
+    needs: docs
+    if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Leave full validation to the merge queue
-        run: echo "Wheel tests, coverage and release validation run on the merge-group commit."
+      - name: Require successful documentation checks before queue entry
+        env:
+          DOCS: ${{ needs.docs.result }}
+        run: test "$DOCS" = success

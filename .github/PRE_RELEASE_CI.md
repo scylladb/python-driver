@@ -180,7 +180,11 @@ They also work for PRs that only change documentation or scripts.
 
 `release-queue.yml` runs only on `merge_group`, so its queue jobs do not
 appear as skipped jobs in ordinary PR runs. A separate `PR checks` workflow
-reports only the required `Release queue validation` entry status on PRs.
+calls `Docs / Build PR` for every PR, including dependency and support-only
+changes. Its required `Release queue validation` entry status passes only after
+the strict docs build and documentation tooling tests succeed. Failed, cancelled,
+or skipped documentation checks block queue entry. Manual docs runs remain
+available through `docs-pr.yml`.
 GitHub needs that status before queue entry; the queue workflow reports the
 same status after full validation of the merge-group commit. Pre-release CI
 does not call either workflow.

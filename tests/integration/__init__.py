@@ -21,6 +21,7 @@ from cassandra.cluster import Cluster
 from tests import connection_class, EVENT_LOOP_MANAGER
 from tests.integration._ccm_logs import (
     ccm_boundary, directory_exists, copy_cluster_logs)
+from tests.integration._schema import SchemaChangeRetryPolicy
 
 if connection_class is not None:
     Cluster.connection_class = connection_class
@@ -1105,6 +1106,13 @@ class BasicExistingSegregatedKeyspaceUnitTestCase(BasicKeyspaceUnitTestCase):
         self.cluster.shutdown()
 
 
+class _IntegrationCluster(Cluster):
+    # The automatically created default profile inherits this policy.
+    # A supplied default profile replaces it, including its retry policy.
+    # Explicit cluster and statement policies also take precedence.
+    _default_retry_policy = SchemaChangeRetryPolicy()
+
+
 class TestCluster(object):
     __test__ = False
 
@@ -1119,7 +1127,7 @@ class TestCluster(object):
             kwargs['contact_points'] = [cls.DEFAULT_CASSANDRA_IP]
         if 'allow_beta_protocol_version' not in kwargs:
             kwargs['allow_beta_protocol_version'] = cls.DEFAULT_ALLOW_BETA
-        return Cluster(**kwargs)
+        return _IntegrationCluster(**kwargs)
 
 # Subclass of CCMCluster (i.e. ccmlib.cluster.Cluster) which transparently performs
 # conversion of cassandra.yml directives into something matching the new syntax
