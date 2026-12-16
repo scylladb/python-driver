@@ -47,7 +47,7 @@ jobs:
       (inputs.run-on-pr || github.event_name != 'pull_request' ||
        (needs.changes.result == 'success' &&
         needs.changes.outputs.mode == 'selected' && needs.changes.outputs.unit != '[]'))
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 90
     env:
       SCYLLA_VERSION: release:2026.1.13

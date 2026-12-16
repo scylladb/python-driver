@@ -35,7 +35,7 @@ permissions:
 jobs:
   preflight-checks:
     if: github.event_name == 'workflow_dispatch' && inputs.preflight-only
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: write
@@ -59,7 +59,7 @@ jobs:
   preflight:
     needs: preflight-checks
     if: github.event_name == 'workflow_dispatch' && inputs.preflight-only
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     environment: ${{ inputs.rehearsal && 'release-rehearsal' || 'release' }}
     permissions:
@@ -90,7 +90,7 @@ jobs:
       github.repository == 'scylladb/python-driver' &&
       github.event.workflow_run.event == 'merge_group' &&
       github.event.workflow_run.conclusion == 'success'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     outputs:
       landed: ${{ steps.landing.outputs.landed }}
@@ -124,7 +124,7 @@ jobs:
     name: Restore original signed publication
     needs: handoff
     if: needs.handoff.outputs.landed == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     outputs:
       restored: ${{ steps.restore.outputs.restored }}
@@ -145,7 +145,7 @@ jobs:
     name: Sign landed release
     needs: checkpoint
     if: needs.checkpoint.outputs.restored != 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     environment: release
     permissions:
@@ -201,7 +201,7 @@ jobs:
        (needs.checkpoint.outputs.restored == 'true' && needs.sign.result == 'skipped'))
     outputs:
       artifact: ${{ needs.checkpoint.outputs.artifact || needs.sign.outputs.artifact }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     environment: release
     permissions:
@@ -229,7 +229,7 @@ jobs:
   pypi-stage:
     name: Stage missing PyPI packages
     needs: tag
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -268,7 +268,7 @@ jobs:
   pypi:
     needs: [tag, pypi-stage]
     if: needs.pypi-stage.outputs.missing == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     environment: release
     permissions:
@@ -309,7 +309,7 @@ jobs:
       !cancelled() && needs.pypi-stage.result == 'success' &&
       (needs.pypi.result == 'success' ||
        (needs.pypi-stage.outputs.missing == 'false' && needs.pypi.result == 'skipped'))
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -329,7 +329,7 @@ jobs:
     name: Publish GitHub release
     needs: [tag, verify-pypi]
     if: ${{ !cancelled() && needs.verify-pypi.result == 'success' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     environment: release
     permissions:
@@ -361,7 +361,7 @@ jobs:
       group: docs-pages
       queue: max
       cancel-in-progress: false
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       actions: read
@@ -387,7 +387,7 @@ jobs:
   refresh-docs:
     needs: docs
     if: ${{ !cancelled() && needs.docs.result == 'success' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       actions: write
