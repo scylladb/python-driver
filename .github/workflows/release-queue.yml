@@ -38,7 +38,7 @@ jobs:
   candidate:
     name: Inspect native merge group
     if: github.event_name == 'merge_group' && github.repository == 'scylladb/python-driver'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -83,7 +83,7 @@ jobs:
   docs:
     if: needs.candidate.outputs.release == 'true'
     needs: candidate
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -115,7 +115,7 @@ jobs:
   helper-tests:
     if: needs.candidate.outputs.release == 'true'
     needs: candidate
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -140,7 +140,7 @@ jobs:
       needs.candidate.result == 'success' && needs.packages.result == 'success' &&
       needs.integration.result == 'success' && needs.docs.result == 'success' &&
       needs.helper-tests.result == 'success'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -186,7 +186,7 @@ jobs:
     name: Release queue validation
     needs: [candidate, wheels, coverage, validation, release-notes]
     if: always()
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - name: Require wheel tests, coverage, release validation and note classification
         env:

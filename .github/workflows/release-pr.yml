@@ -18,7 +18,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       startsWith(github.head_ref, 'release/')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     outputs:
       version: ${{ steps.candidate.outputs.version }}
@@ -82,7 +82,7 @@ jobs:
 
   publisher-ready:
     needs: checks
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 340
     permissions:
       contents: read
@@ -125,6 +125,6 @@ jobs:
       !cancelled() && needs.checks.result == 'success' && needs.publisher-ready.result == 'success' &&
       ((github.repository != 'scylladb/python-driver') ||
       (needs.packages.result == 'success' && needs.integration.result == 'success'))
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - run: echo 'Release metadata, packages, tests, docs and publisher preflight passed.'

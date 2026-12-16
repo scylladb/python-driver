@@ -42,7 +42,7 @@ jobs:
       !cancelled() &&
       (needs.changes.result != 'success' || needs.changes.outputs.integration != '[]') &&
       (inputs.ignore-disable-label || !contains(github.event.pull_request.labels.*.name, 'disable-integration-tests'))
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 90
     env:
       SCYLLA_VERSION: ${{ matrix.scylla-version || inputs.scylla-version || 'release:2026.1.13' }}
