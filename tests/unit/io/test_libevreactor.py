@@ -99,7 +99,8 @@ class LibevConnectionTest(ReactorTestMixin, unittest.TestCase):
         from cassandra.io.libevreactor import _global_loop
         reactor_needs_restore = False
         try:
-            with patch.object(_global_loop, "_thread"),\
+            # a loop thread that already ended: _cleanup() stops the watchers itself
+            with patch.object(_global_loop, "_thread", **{"is_alive.return_value": False}),\
                  patch.object(_global_loop, "notify"):
 
                 self.make_connection()
@@ -120,6 +121,7 @@ class LibevConnectionTest(ReactorTestMixin, unittest.TestCase):
         finally:
             if reactor_needs_restore:
                 _global_loop._shutdown = False
+                _global_loop._watchers_stopped = False
                 # _cleanup stopped the prepare watcher; restart it so the shared
                 # singleton loop is left in a working state for subsequent tests
                 # (otherwise timers would never be scheduled and tests would hang).
@@ -558,23 +560,26 @@ class LibevLoopCleanupTest(unittest.TestCase):
     def test_cleanup_while_loop_thread_arms_the_timer(self):
         """
         _update_timer() checks _shutdown, then runs the timer callbacks and
-        arms the loop timer. If _cleanup() stops the timer in between, the
-        timer armed after it keeps ev_run going until it fires, so the join
-        in _cleanup() waits out its timeout.
+        arms the loop timer. _cleanup() running in between must neither touch
+        the timer from its own thread (libev isn't thread-safe, and without
+        the GIL the two calls can overlap) nor leave it armed, which keeps
+        ev_run going until it fires, so the join in _cleanup() waits out its
+        timeout.
         """
         loop, conns = self._start_loop()
 
         class TimerSpy(object):
             def __init__(self, timer):
                 self.timer = timer
-                self.stopped = threading.Event()
+                self.threads = set()
 
             def start(self, timeout):
+                self.threads.add(threading.current_thread())
                 self.timer.start(timeout)
 
             def stop(self):
+                self.threads.add(threading.current_thread())
                 self.timer.stop()
-                self.stopped.set()
 
         timer = loop._loop_timer = TimerSpy(loop._loop_timer)
         cleanup = threading.Thread(target=loop._cleanup)
@@ -585,8 +590,10 @@ class LibevLoopCleanupTest(unittest.TestCase):
             if not cleanup.is_alive() and not loop._shutdown:
                 cleanup.start()
                 cleanup_started.set()
-                # let _cleanup() stop the timer before it's armed below
-                timer.stopped.wait(2)
+                # let _cleanup() run before the timer is armed below
+                deadline = time.time() + 2
+                while not loop._shutdown and time.time() < deadline:
+                    time.sleep(0.001)
             return time.time() + 100
 
         thread = loop._thread
@@ -598,6 +605,7 @@ class LibevLoopCleanupTest(unittest.TestCase):
 
         self.assertFalse(thread.is_alive())
         self.assertLess(time.time() - start, 2)
+        self.assertEqual(timer.threads, {thread})
 
 
 class LibevTimerPatcher(unittest.TestCase):

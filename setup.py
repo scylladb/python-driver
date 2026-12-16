@@ -282,6 +282,9 @@ On OSX, via homebrew:
         if try_cython:
             try:
                 from Cython.Build import cythonize
+                # The compiled modules are the same code as the pure-Python ones, which
+                # already run without the GIL on free-threaded builds (#1357).
+                cython_directives = {'language_level': 3, 'freethreading_compatible': True}
                 cython_candidates = ['cluster', 'concurrent', 'connection', 'cqltypes', 'metadata',
                                      'pool', 'protocol', 'query', 'util', 'shard_info']
                 compile_args = [] if is_windows else ['-Wno-unused-function']
@@ -290,7 +293,7 @@ On OSX, via homebrew:
                                extra_compile_args=compile_args)
                         for m in cython_candidates],
                     nthreads=build_concurrency,
-                    compiler_directives={'language_level': 3},
+                    compiler_directives=cython_directives,
                     exclude_failures=not CASS_DRIVER_BUILD_EXTENSIONS_ARE_MUST,
                 ))
 
@@ -298,7 +301,7 @@ On OSX, via homebrew:
                     NoPatchExtension("*", ["cassandra/*.pyx"], extra_compile_args=compile_args),
                     exclude=["cassandra/cython_lz4.pyx"],
                     nthreads=build_concurrency,
-                    compiler_directives={'language_level': 3},
+                    compiler_directives=cython_directives,
                 ))
 
                 # cython_lz4 needs to link against liblz4, so it gets its
@@ -323,7 +326,7 @@ On OSX, via homebrew:
                               library_dirs=libev_libdirs,
                               extra_compile_args=compile_args),
                     nthreads=build_concurrency,
-                    compiler_directives={'language_level': 3},
+                    compiler_directives=cython_directives,
                     exclude_failures=not CASS_DRIVER_BUILD_EXTENSIONS_ARE_MUST,
                 ))
             except Exception:
@@ -346,9 +349,13 @@ def run_setup(extensions):
 
     setup(**kw)
 
-run_setup(None)
+# cythonize(nthreads=...) starts a process pool. From Python 3.14 its workers
+# start with forkserver, which re-imports this file as __mp_main__; without the
+# guard every worker would run setup() again and fail.
+if __name__ == '__main__':
+    run_setup(None)
 
-if has_cqlengine:
-    warnings.warn("\n#######\n'cqlengine' package is present on path: %s\n"
-                  "cqlengine is now an integrated sub-package of this driver.\n"
-                  "It is recommended to remove this package to reduce the chance for conflicting usage" % cqlengine.__file__)
+    if has_cqlengine:
+        warnings.warn("\n#######\n'cqlengine' package is present on path: %s\n"
+                      "cqlengine is now an integrated sub-package of this driver.\n"
+                      "It is recommended to remove this package to reduce the chance for conflicting usage" % cqlengine.__file__)
