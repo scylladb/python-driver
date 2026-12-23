@@ -1482,6 +1482,10 @@ class VectorType(_CassandraType):
     vector_size = 0
     subtype = None
 
+    # Caches key on vector classes, so equal parameters must give the same class.
+    _vector_cache = {}  # noqa: RUF012  # shared cache is intentional
+    _vector_cache_lock = threading.Lock()
+
     @classmethod
     def serial_size(cls):
         serialized_size = cls.subtype.serial_size()
@@ -1492,7 +1496,16 @@ class VectorType(_CassandraType):
         assert len(params) == 2
         subtype = lookup_casstype(params[0])
         vsize = params[1]
-        return type('%s(%s)' % (cls.cass_parameterized_type_with([]), vsize), (cls,), {'vector_size': vsize, 'subtype': subtype})
+        cache_key = (cls, subtype, vsize)
+        cached = cls._vector_cache.get(cache_key)
+        if cached is not None:
+            return cached
+        with cls._vector_cache_lock:
+            cached = cls._vector_cache.get(cache_key)
+            if cached is None:
+                cached = type('%s(%s)' % (cls.cass_parameterized_type_with([]), vsize), (cls,), {'vector_size': vsize, 'subtype': subtype})
+                cls._vector_cache[cache_key] = cached
+            return cached
 
     @classmethod
     def deserialize(cls, byts, protocol_version):

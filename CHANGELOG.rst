@@ -86,6 +86,8 @@ Bug Fixes
   page of a system table query fails with an expected error, such as
   ``InvalidRequest`` for a missing table. Paging stops and the rows already
   read are kept, with a warning in the log.
+* Reading results with a collection of vectors no longer adds an entry to a
+  process-wide type cache for every response.
 * Tablet updates no longer mutate a table's tablet list in place, so a
   concurrent lookup cannot fail with ``IndexError``, miss its tablet, or route
   to the wrong one (#1086).
