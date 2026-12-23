@@ -24,7 +24,7 @@ import json
 import logging
 import re
 import sys
-from threading import RLock
+from threading import Lock, RLock
 import struct
 import random
 import itertools
@@ -131,6 +131,8 @@ class Metadata(object):
         # _hosts (keyed by immutable host_id) owns host identity.
         self._host_id_by_endpoint = {}
         self._hosts_lock = RLock()
+        # Refreshes run concurrently on executor and user threads; applying their results is serialized.
+        self._schema_lock = Lock()
         self._tablets = Tablets({})
 
     def export_schema_as_string(self):
@@ -164,10 +166,12 @@ class Metadata(object):
             meta = parse_method(self.keyspaces, **kwargs)
             if meta:
                 update_method = getattr(self, '_update_' + tt_lower)
-                update_method(meta)
+                with self._schema_lock:
+                    update_method(meta)
             else:
                 drop_method = getattr(self, '_drop_' + tt_lower)
-                drop_method(**kwargs)
+                with self._schema_lock:
+                    drop_method(**kwargs)
         except AttributeError:
             raise ValueError("Unknown schema target_type: '%s'" % target_type)
 
@@ -175,28 +179,29 @@ class Metadata(object):
         current_keyspaces = set()
         for keyspace_meta in parser.get_all_keyspaces():
             current_keyspaces.add(keyspace_meta.name)
-            old_keyspace_meta: Optional[KeyspaceMetadata] = self.keyspaces.get(keyspace_meta.name, None)
-            self.keyspaces[keyspace_meta.name] = keyspace_meta
-            if old_keyspace_meta:
-                self._keyspace_updated(keyspace_meta.name)
-                for table_name in old_keyspace_meta.tables.keys():
-                    if table_name not in keyspace_meta.tables:
-                        self._table_removed(keyspace_meta.name, table_name)
-            else:
-                self._keyspace_added(keyspace_meta.name)
+            with self._schema_lock:
+                old_keyspace_meta: Optional[KeyspaceMetadata] = self.keyspaces.get(keyspace_meta.name, None)
+                self.keyspaces[keyspace_meta.name] = keyspace_meta
+                if old_keyspace_meta:
+                    self._keyspace_updated(keyspace_meta.name)
+                    for table_name in old_keyspace_meta.tables.keys():
+                        if table_name not in keyspace_meta.tables:
+                            self._table_removed(keyspace_meta.name, table_name)
+                else:
+                    self._keyspace_added(keyspace_meta.name)
 
         # remove not-just-added keyspaces
-        removed_keyspaces = [name for name in self.keyspaces.keys()
-                             if name not in current_keyspaces]
-        self.keyspaces = dict((name, meta) for name, meta in self.keyspaces.items()
-                              if name in current_keyspaces)
-        for ksname in removed_keyspaces:
-            self._keyspace_removed(ksname)
+        with self._schema_lock:
+            removed_keyspaces = [name for name in self.keyspaces.keys()
+                                 if name not in current_keyspaces]
+            self.keyspaces = dict((name, meta) for name, meta in self.keyspaces.items()
+                                  if name in current_keyspaces)
+            for ksname in removed_keyspaces:
+                self._keyspace_removed(ksname)
 
     def _update_keyspace(self, keyspace_meta, new_user_types=None):
         ks_name = keyspace_meta.name
         old_keyspace_meta = self.keyspaces.get(ks_name, None)
-        self.keyspaces[ks_name] = keyspace_meta
         if old_keyspace_meta:
             keyspace_meta.tables = old_keyspace_meta.tables
             keyspace_meta.user_types = new_user_types if new_user_types is not None else old_keyspace_meta.user_types
@@ -204,6 +209,9 @@ class Metadata(object):
             keyspace_meta.functions = old_keyspace_meta.functions
             keyspace_meta.aggregates = old_keyspace_meta.aggregates
             keyspace_meta.views = old_keyspace_meta.views
+        # Publish only once the preserved maps are attached, so no one sees empty ones.
+        self.keyspaces[ks_name] = keyspace_meta
+        if old_keyspace_meta:
             if (keyspace_meta.replication_strategy != old_keyspace_meta.replication_strategy or
                     keyspace_meta._consistency_mode != old_keyspace_meta._consistency_mode):
                 self._keyspace_updated(ks_name)
@@ -1041,31 +1049,45 @@ class KeyspaceMetadata(object):
         user_type_strings.append(user_type.export_as_string())
 
     def _add_table_metadata(self, table_metadata):
-        old_indexes = {}
-        old_meta = self.tables.get(table_metadata.name, None)
-        if old_meta:
+        # Resolve self.tables/self.indexes at each write rather than caching them,
+        # so writes always reach the maps this keyspace holds at that moment.
+        name = table_metadata.name
+        indexes = table_metadata.indexes
+        old_meta = self.tables.get(name)
+
+        # note the intentional order of add before remove
+        # this makes sure the maps are never absent something that existed before this update
+        if indexes:
+            self.indexes.update(indexes)
+
+        if old_meta is not None:
             # views are not queried with table, so they must be transferred to new
             table_metadata.views = old_meta.views
             # indexes will be updated with what is on the new metadata
             old_indexes = old_meta.indexes
+            if old_indexes:
+                for index_name in old_indexes:
+                    if index_name not in indexes:
+                        self._drop_index_of(index_name, name)
 
-        # note the intentional order of add before remove
-        # this makes sure the maps are never absent something that existed before this update
-        for index_name, index_metadata in table_metadata.indexes.items():
-            self.indexes[index_name] = index_metadata
+        self.tables[name] = table_metadata
 
-        for index_name in (n for n in old_indexes if n not in table_metadata.indexes):
+    def _drop_index_of(self, index_name, table_name):
+        # Index names are per keyspace: the name may since belong to another table's index.
+        index = self.indexes.get(index_name)
+        if index is not None and index.table_name == table_name:
             self.indexes.pop(index_name, None)
-
-        self.tables[table_metadata.name] = table_metadata
 
     def _drop_table_metadata(self, table_name):
         table_meta = self.tables.pop(table_name, None)
         if table_meta:
             for index_name in table_meta.indexes:
-                self.indexes.pop(index_name, None)
+                self._drop_index_of(index_name, table_name)
             for view_name in table_meta.views:
-                self.views.pop(view_name, None)
+                # View names are per keyspace too: a reused one may belong to another base table.
+                view = self.views.get(view_name)
+                if view is not None and view.base_table_name == table_name:
+                    self.views.pop(view_name, None)
             return
         # we can't tell table drops from views, so drop both
         # (name is unique among them, within a keyspace)
