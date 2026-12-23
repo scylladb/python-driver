@@ -19,7 +19,7 @@ import os
 import warnings
 from itertools import product
 
-from cassandra import metadata
+from cassandra import DriverException, metadata
 from cassandra.cqlengine import CQLEngineException
 from cassandra.cqlengine import columns, query
 from cassandra.cqlengine.connection import execute, get_cluster, format_log_context
@@ -270,7 +270,7 @@ def _sync_table(model, connection=None):
 
         _update_options(model, connection=connection)
 
-    table = cluster.metadata.keyspaces[ks_name].tables[raw_cf_name]
+    table = _get_table_metadata(model, connection)
 
     indexes = [c for n, c in model._columns.items() if c.index]
 
@@ -431,9 +431,23 @@ def _get_table_metadata(model, connection=None):
     # returns the table as provided by the native driver for a given model
     cluster = get_cluster(connection)
     ks = model._get_keyspace()
-    table = model._raw_column_family_name()
-    table = cluster.metadata.keyspaces[ks].tables[table]
-    return table
+    raw_cf_name = model._raw_column_family_name()
+    try:
+        return cluster.metadata.keyspaces[ks].tables[raw_cf_name]
+    except KeyError:
+        # Metadata may be stale; force a targeted refresh and retry once.
+        try:
+            cluster.refresh_table_metadata(ks, raw_cf_name)
+        except DriverException as exc:
+            # Format before adding context: connection names may contain braces.
+            msg = "Failed to refresh table metadata for '{0}'.'{1}': {2}".format(ks, raw_cf_name, exc)
+            raise CQLEngineException(format_log_context(msg, keyspace=ks, connection=connection)) from exc
+        try:
+            return cluster.metadata.keyspaces[ks].tables[raw_cf_name]
+        except KeyError as exc:
+            msg = ("Table metadata for '{0}'.'{1}' is not available after refresh. "
+                   "Check schema agreement and cluster health.").format(ks, raw_cf_name)
+            raise CQLEngineException(format_log_context(msg, keyspace=ks, connection=connection)) from exc
 
 
 def _options_map_from_strings(option_strings):
