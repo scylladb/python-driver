@@ -22,8 +22,8 @@ from binascii import unhexlify
 import cassandra
 from cassandra import util
 from cassandra.cqltypes import (
-    CassandraType, DateRangeType, DateType, DecimalType,
-    EmptyValue, LongType, SetType, UTF8Type,
+    ByteType, CassandraType, DateRangeType, DateType, DecimalType,
+    EmptyValue, LongType, SetType, ShortType, UTF8Type,
     _cqltypes, cql_typename, int8_pack, int64_pack, int64_unpack, lookup_casstype,
     lookup_casstype_simple, parse_casstype_args,
     int32_pack, Int32Type, ListType, MapType, VectorType,
@@ -406,6 +406,21 @@ class VectorTests(unittest.TestCase):
         self._round_trip_test([util.Duration(1,1,1), util.Duration(2,2,2), util.Duration(3,3,3)], \
             "org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.DurationType, 3)")
 
+    def test_short_and_byte_vectors_use_variable_length_wire_format(self):
+        # Cassandra vint-frames smallint/tinyint vector elements; they must never go fixed-width.
+        for subtype, packed_value_size in ((ShortType, 2), (ByteType, 1)):
+            ctype = parse_casstype_args(
+                "org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.%s, 4)"
+                % subtype.__name__)
+            assert ctype.subtype.serial_size() is None
+            assert ctype.serial_size() is None
+
+            data = [3, -2, 100, -100]
+            data_bytes = ctype.serialize(data, 0)
+            # 1 vint length byte + the packed value per element.
+            assert len(data_bytes) == len(data) * (1 + packed_value_size)
+            assert ctype.deserialize(data_bytes, 0) == data
+
     def test_round_trip_collection_types(self):
         # List (subtype of fixed size)
         self._round_trip_test([[1, 2, 3, 4], [5, 6], [7, 8, 9, 10], [11, 12]], \
@@ -540,6 +555,46 @@ class VectorTests(unittest.TestCase):
         ctype_four = parse_casstype_args("org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.IntegerType, 4)")
         with pytest.raises(ValueError, match="Additional bytes remaining after vector deserialization completed"):
             ctype_four.deserialize(ctype_five_bytes, 0)
+
+    def test_directly_declared_vector_subclass_is_fixed_size(self):
+        class _Int3Vector(VectorType):
+            subtype = Int32Type
+            vector_size = 3
+        assert _Int3Vector.serial_size() == 12
+        assert _Int3Vector.serialize([1, 2, 3], 0) == b'\x00\x00\x00\x01\x00\x00\x00\x02\x00\x00\x00\x03'
+        assert _Int3Vector.deserialize(b'\x00\x00\x00\x01\x00\x00\x00\x02\x00\x00\x00\x03', 0) == [1, 2, 3]
+
+    def test_subclass_of_a_parameterized_vector_has_its_own_codec(self):
+        base = VectorType.apply_parameters([FloatType, 3], None)
+
+        class _IntVector(base):
+            subtype = Int32Type
+
+        class _LongerVector(base):
+            vector_size = 4
+
+        assert _IntVector.serialize([1, 2, 3], 0) == b''.join(int32_pack(v) for v in (1, 2, 3))
+        assert _IntVector.deserialize(_IntVector.serialize([1, 2, 3], 0), 0) == [1, 2, 3]
+        assert _LongerVector.deserialize(_LongerVector.serialize([1.0, 2.0, 3.0, 4.0], 0), 0) == [1.0, 2.0, 3.0, 4.0]
+
+    def test_subclass_vectors_keep_element_overrides(self):
+        # The bulk struct codec must not bypass a subclass's own codecs.
+        class _OffsetInt32Type(Int32Type):
+            @staticmethod
+            def serialize(val, protocol_version):
+                return Int32Type.serialize(val + 100, protocol_version)
+
+            @staticmethod
+            def deserialize(byts, protocol_version):
+                return Int32Type.deserialize(byts, protocol_version) - 100
+
+        for vsize in (3, 64):
+            ctype = VectorType.apply_parameters([_OffsetInt32Type, vsize], None)
+            assert ctype._vector_struct is None
+            data = list(range(vsize))
+            data_bytes = ctype.serialize(data, 0)
+            assert data_bytes == b''.join(int32_pack(v + 100) for v in data)
+            assert ctype.deserialize(data_bytes, 0) == data
 
 
 ZERO = datetime.timedelta(0)
