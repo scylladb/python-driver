@@ -88,15 +88,15 @@ dict_factory
 The retuned ``dict`` contains the ``[applied]`` key::
 
     >>> session.execute("INSERT INTO t (k,v) VALUES (0,0) IF NOT EXISTS")
-    {u'[applied]': True}
+    {'[applied]': True}
 
     >>> session.execute("INSERT INTO t (k,v) VALUES (0,0) IF NOT EXISTS")
-    {u'x': 2, u'[applied]': False, u'v': 1}
+    {'x': 2, '[applied]': False, 'v': 1}
 
     >>> session.execute("UPDATE t SET v = 1, x = 2 WHERE k = 0 IF v =0")
-    {u'x': None, u'[applied]': False, u'k': 0, u'v': 0}
+    {'x': None, '[applied]': False, 'k': 0, 'v': 0}
 
     >>> session.execute("UPDATE t SET v = 1, x = 2 WHERE k = 0 IF v =0 AND x = 1")
-    {u'[applied]': True}
+    {'[applied]': True}
 
 
