@@ -88,6 +88,8 @@ Bug Fixes
 * Clustering column names stored only in a table's composite comparator (Cassandra
   2.x schema tables) are read again. Such a table's metadata was replaced by an
   error.
+* ``Encoder.cql_encode_unicode()`` returns a quoted CQL string instead of the
+  ``repr`` of its UTF-8 bytes, such as ``b'abc'``.
 * Skip libev callbacks after the Python interpreter has shut down, before
   attempting to acquire the GIL (upstream PR 1287).
 * Schema metadata reads no longer fail with ``AttributeError`` when a later

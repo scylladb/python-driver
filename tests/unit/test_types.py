@@ -29,7 +29,7 @@ from cassandra.cqltypes import (
     int32_pack, Int32Type, ListType, MapType, VectorType,
     FloatType
 )
-from cassandra.encoder import cql_quote
+from cassandra.encoder import Encoder, cql_quote
 from cassandra.pool import Host
 from cassandra.metadata import Token
 from cassandra.policies import ConvictionPolicy, SimpleConvictionPolicy
@@ -334,6 +334,9 @@ class TypeTests(unittest.TestCase):
         assert AsciiType.serialize(b'abc', 4) == b'abc'
         assert UTF8Type.serialize('\u00e9', 4) == b'\xc3\xa9'
         assert UTF8Type.serialize(b'\xc3\xa9', 4) == b'\xc3\xa9'
+
+    def test_cql_encode_unicode(self):
+        assert Encoder().cql_encode_unicode("Fran\u00e7ois' caf\u00e9") == "'Fran\u00e7ois'' caf\u00e9'"
 
     def test_cql_quote(self):
         assert cql_quote(u'test') == "'test'"
