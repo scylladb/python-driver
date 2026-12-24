@@ -1151,6 +1151,8 @@ class TypeTestsVector(BasicSharedKeyspaceUnitTestCase):
         self.session.execute("create type {}.mixed_type_one (a int, b varint)".format(self.keyspace_name))
         self.session.execute("create type {}.mixed_type_two (a varint, b int)".format(self.keyspace_name))
         self.session.execute("create type {}.var_type (a varint, b varint)".format(self.keyspace_name))
+        # The server sends the name hex-encoded, and "address" encodes to digits only.
+        self.session.execute("create type {}.address (a int, b int)".format(self.keyspace_name))
 
         class GeneralUDT:
             def __init__(self, a, b):
@@ -1161,6 +1163,7 @@ class TypeTestsVector(BasicSharedKeyspaceUnitTestCase):
         self.cluster.register_user_type(self.keyspace_name,'mixed_type_one', GeneralUDT)
         self.cluster.register_user_type(self.keyspace_name,'mixed_type_two', GeneralUDT)
         self.cluster.register_user_type(self.keyspace_name,'var_type', GeneralUDT)
+        self.cluster.register_user_type(self.keyspace_name,'address', GeneralUDT)
 
         def _random_udt():
             return GeneralUDT(random.randint(0,100000),random.randint(0,100000))
@@ -1169,3 +1172,4 @@ class TypeTestsVector(BasicSharedKeyspaceUnitTestCase):
         self._round_trip_test("mixed_type_one", _random_udt, _udt_equal_test_fn)
         self._round_trip_test("mixed_type_two", _random_udt, _udt_equal_test_fn)
         self._round_trip_test("var_type", _random_udt, _udt_equal_test_fn)
+        self._round_trip_test("address", _random_udt, _udt_equal_test_fn)
