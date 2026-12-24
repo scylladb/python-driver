@@ -22,7 +22,7 @@ from binascii import unhexlify
 import cassandra
 from cassandra import util
 from cassandra.cqltypes import (
-    CassandraType, DateRangeType, DateType, DecimalType,
+    AsciiType, CassandraType, DateRangeType, DateType, DecimalType,
     EmptyValue, LongType, SetType, UTF8Type,
     _cqltypes, cql_typename, int8_pack, int64_pack, int64_unpack, lookup_casstype,
     lookup_casstype_simple, parse_casstype_args,
@@ -328,6 +328,12 @@ class TypeTests(unittest.TestCase):
             write_inet(f, value)
             f.seek(0)
             assert read_inet(f) == value
+
+    def test_text_types_serialize_str_and_bytes(self):
+        assert AsciiType.serialize('abc', 4) == b'abc'
+        assert AsciiType.serialize(b'abc', 4) == b'abc'
+        assert UTF8Type.serialize('\u00e9', 4) == b'\xc3\xa9'
+        assert UTF8Type.serialize(b'\xc3\xa9', 4) == b'\xc3\xa9'
 
     def test_cql_quote(self):
         assert cql_quote(u'test') == "'test'"

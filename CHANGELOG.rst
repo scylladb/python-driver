@@ -83,6 +83,8 @@ Bug Fixes
 * A request that fails because the server does not know its prepared statement,
   and the driver does not either, now raises the server's error instead of
   ``AttributeError``.
+* ``bytes`` values are accepted again for ``ascii`` and ``text`` columns. They are
+  sent as is, without checking the encoding.
 * Skip libev callbacks after the Python interpreter has shut down, before
   attempting to acquire the GIL (upstream PR 1287).
 * Schema metadata reads no longer fail with ``AttributeError`` when a later
