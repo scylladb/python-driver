@@ -3535,6 +3535,22 @@ class ResponseFutureTests(unittest.TestCase):
         assert isinstance(args[-4], PrepareMessage)
         assert args[-4].query == "SELECT * FROM foobar"
 
+    def test_unknown_prepared_query_not_found(self):
+        """An id the driver never prepared surfaces the server error, not a logging failure."""
+        session = self.make_session()
+        rf = self.make_response_future(session)
+        rf.send_request()
+        session.cluster._prepared_statements = {}
+        missing = PreparedQueryNotFound(code=0x2500, message='unprepared', info=b'\x01\xab')
+
+        with self.assertLogs('cassandra.cluster', level='ERROR') as logs:
+            rf._set_result(None, None, None, missing)
+
+        with pytest.raises(PreparedQueryNotFound) as exc:
+            rf.result()
+        assert exc.value is missing
+        assert 'id=01ab' in logs.output[0]
+
     def test_prepared_query_not_found_bad_keyspace(self):
         session = self.make_session()
         pool = session._pools[self.host1]

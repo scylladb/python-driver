@@ -29,6 +29,11 @@ Compatibility Changes
 
 Removed
 -------
+* Remove ``cassandra.cqlengine.UnicodeMixin`` and the ``__unicode__`` methods of
+  cqlengine classes. Custom subclasses of cqlengine operators, functions, columns,
+  clauses and statements must define ``__str__`` instead: a ``__unicode__`` method
+  is now ignored, which can change the generated query without an error.
+* Remove the ``cassandra.util.WeakSet`` copy. Use ``weakref.WeakSet``.
 * Remove the obsolete ``cassandra.query.PseudoNamedTupleRow`` and
   ``pseudo_namedtuple_factory`` fallback for Python 3.0-3.6. Supported Python
   versions return native named tuples for wide result sets (CASSPYTHON-18).
@@ -80,6 +85,16 @@ Bug Fixes
 ---------
 * Exclude Cython-generated C sources from distributions while retaining the
   handwritten C extensions (CASSPYTHON-21).
+* A request that fails because the server does not know its prepared statement,
+  and the driver does not either, now raises the server's error instead of
+  ``AttributeError``.
+* ``bytes`` values are accepted again for ``ascii`` and ``text`` columns. They are
+  sent as is, without checking the encoding.
+* Clustering column names stored only in a table's composite comparator (Cassandra
+  2.x schema tables) are read again. Such a table's metadata was replaced by an
+  error.
+* ``Encoder.cql_encode_unicode()`` returns a quoted CQL string instead of the
+  ``repr`` of its UTF-8 bytes, such as ``b'abc'``.
 * Skip libev callbacks after the Python interpreter has shut down, before
   attempting to acquire the GIL (upstream PR 1287).
 * Schema metadata reads no longer fail with ``AttributeError`` when a later
