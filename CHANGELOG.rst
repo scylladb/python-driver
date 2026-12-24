@@ -29,6 +29,10 @@ Compatibility Changes
 
 Removed
 -------
+* Remove ``cassandra.cqlengine.UnicodeMixin`` and the ``__unicode__`` methods of
+  cqlengine classes. Custom subclasses of cqlengine operators, functions, columns,
+  clauses and statements must define ``__str__`` instead: a ``__unicode__`` method
+  is now ignored, which can change the generated query without an error.
 * Remove the obsolete ``cassandra.query.PseudoNamedTupleRow`` and
   ``pseudo_namedtuple_factory`` fallback for Python 3.0-3.6. Supported Python
   versions return native named tuples for wide result sets (CASSPYTHON-18).
