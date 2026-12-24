@@ -85,6 +85,9 @@ Bug Fixes
   ``AttributeError``.
 * ``bytes`` values are accepted again for ``ascii`` and ``text`` columns. They are
   sent as is, without checking the encoding.
+* Clustering column names stored only in a table's composite comparator (Cassandra
+  2.x schema tables) are read again. Such a table's metadata was replaced by an
+  error.
 * Skip libev callbacks after the Python interpreter has shut down, before
   attempting to acquire the GIL (upstream PR 1287).
 * Schema metadata reads no longer fail with ``AttributeError`` when a later

@@ -922,6 +922,27 @@ class SchemaParserLookupTests(unittest.TestCase):
 
                 assert isinstance(parser, parser_class)
 
+    def test_v22_parser_uses_names_from_composite_comparator(self):
+        """Thrift tables may name clustering columns only in the comparator (PYTHON-192)."""
+        marshal = 'org.apache.cassandra.db.marshal.'
+        parser = SchemaParserV22(Mock(), 0.1, None, None)
+        row = {
+            'keyspace_name': 'ks',
+            'columnfamily_name': 'cf',
+            'comparator': '{0}CompositeType(first=>{0}Int32Type,second=>{0}LongType)'.format(marshal),
+            'key_aliases': '["k"]',
+            'key_validator': marshal + 'UTF8Type',
+            'default_validator': marshal + 'UTF8Type',
+            'value_alias': 'v',
+        }
+
+        table = parser._build_table_metadata(
+            row, col_rows=[{
+                'column_name': 'k', 'type': 'partition_key', 'validator': marshal + 'UTF8Type'}])
+
+        assert table._exc_info is None
+        assert [c.name for c in table.clustering_key] == ['first', 'second']
+
     def test_missing_versions_fall_back_to_v22_parser(self):
         connection = Mock()
         connection.wait_for_response.return_value = (False, None)
