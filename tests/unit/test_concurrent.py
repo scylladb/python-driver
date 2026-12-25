@@ -17,7 +17,7 @@ import unittest
 
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
-from itertools import cycle
+from itertools import cycle, product
 from unittest.mock import Mock, patch
 import time
 import threading
@@ -1465,6 +1465,73 @@ class ConcurrentListExecutorTest(unittest.TestCase):
                         _session_with(on_execute), broken(exc), concurrency=2,
                         raise_on_first_error=False)
 
+    def test_generator_exit_from_a_completion_reaches_the_consumer(self):
+        # Even when the completion runs on the thread that created the generator.
+        def statements():
+            yield ("q", (0,))
+            raise SystemExit()
+
+        futures = []
+        results = execute_concurrent(_session_with(futures.append), statements(),
+                                     concurrency=1, results_generator=True)
+        futures[0].callback(['r'])
+        got = []
+
+        def consume():
+            for result in results:
+                got.append(result)
+        with pytest.raises(SystemExit):
+            self._run(consume)
+        assert len(got) == 1
+
+    def test_generator_iterable_errors_propagate_after_earlier_results(self):
+        def broken(exc):
+            for i in range(5):
+                yield ("q", (i,))
+            raise exc
+
+        def complete_inline(future):
+            future.callback(['r'])
+
+        def complete_on_io_thread(future):
+            threading.Thread(target=future.callback, args=(['r'],), daemon=True).start()
+
+        # concurrency=10 makes the iterable fail during the initial fill.
+        for on_execute, concurrency in product((complete_inline, complete_on_io_thread), (2, 10)):
+            for exc in (ValueError("boom"), GeneratorExit()):
+                got = []
+
+                def consume():
+                    for result in execute_concurrent(
+                            _session_with(on_execute), broken(exc), concurrency=concurrency,
+                            raise_on_first_error=False, results_generator=True):
+                        got.append(result)
+                with pytest.raises(type(exc)):
+                    self._run(consume)
+                # Exit exceptions are raised at once when pulled on the consumer's thread.
+                if isinstance(exc, Exception):
+                    assert len(got) == 5
+
+    def test_generator_exit_exceptions_are_not_delayed(self):
+        class Interrupted(object):
+            pulls = 0
+            def __init__(self, exc): self.exc = exc
+            def __iter__(self): return self
+            def __next__(self):
+                self.pulls += 1
+                if self.pulls == 2:
+                    raise self.exc
+                return ("q", (self.pulls,))
+
+        for exc in (KeyboardInterrupt(), SystemExit()):
+            futures = []
+            session = _session_with(futures.append)
+            with pytest.raises(type(exc)):
+                execute_concurrent(session, Interrupted(exc), concurrency=2, results_generator=True)
+            # Requests already in flight must not submit more.
+            futures[0].callback(['r'])
+            assert session.execute_async.call_count == 1
+
     def test_fail_fast_stops_consuming_input(self):
         consumed = []
 
@@ -1499,6 +1566,25 @@ class ConcurrentListExecutorTest(unittest.TestCase):
                 for future in held:
                     future.callback(['r'])
             assert len(consumed) <= 5
+
+    def test_exhausted_iterator_not_advanced_again(self):
+        class Counting(object):
+            calls = 0
+            def __init__(self): self.it = iter([("q", (0,)), ("q", (1,))])
+            def __iter__(self): return self
+            def __next__(self):
+                Counting.calls += 1
+                return next(self.it)
+
+        def complete_inline(future):
+            future.callback(['r'])
+
+        for gen in (False, True):
+            Counting.calls = 0
+            results = self._run(execute_concurrent, _session_with(complete_inline), Counting(),
+                                concurrency=2, results_generator=gen)
+            assert len(self._run(list, results)) == 2
+            assert Counting.calls == 3  # 2 items + one StopIteration
 
     @pytest.mark.skipif(not sys.platform.startswith('linux'), reason="ru_nvcsw is only reliable on Linux")
     def test_list_executor_does_not_block_per_request(self):

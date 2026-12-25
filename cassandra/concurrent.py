@@ -138,7 +138,9 @@ class _ConcurrentExecutor(object):
             self._execute(idx, statement, params)
             return True
         except StopIteration:
-            pass
+            # Never advance an exhausted caller iterator again.
+            self._stopped = True
+            return False
 
     def _execute(self, idx, statement, params):
         # When execute_async completes synchronously (e.g. immediate timeout),
@@ -186,6 +188,37 @@ class _ConcurrentExecutor(object):
 
 class ConcurrentExecutorGenResults(_ConcurrentExecutor):
 
+    def execute(self, concurrency, fail_fast):
+        self._input_error = None
+        # Held throughout, so no other thread can complete a request while the flag is set.
+        with self._condition:
+            self._consumer_pulling = True
+            try:
+                return _ConcurrentExecutor.execute(self, concurrency, fail_fast)
+            finally:
+                self._consumer_pulling = False
+
+    def _execute_next(self):
+        # lock must be held
+        if self._stopped:
+            return False
+        try:
+            (idx, (statement, params)) = next(self._enum_statements)
+        except StopIteration:
+            self._stopped = True
+            return False
+        except BaseException as exc:
+            self._stopped = True
+            # Don't delay Ctrl-C, sys.exit() etc. on the consumer's own thread.
+            if self._consumer_pulling and not isinstance(exc, Exception):
+                raise
+            # The caller's iterable failed; lost on an IO thread, so _results() raises it in order.
+            self._input_error = exc
+            return False
+        self._exec_count += 1
+        self._execute(idx, statement, params)
+        return True
+
     def _put_result(self, result, idx, success):
         with self._condition:
             heappush(self._results_queue, (idx, ExecutionResult(success, result)))
@@ -210,6 +243,8 @@ class ConcurrentExecutorGenResults(_ConcurrentExecutor):
                     finally:
                         self._condition.acquire()
                     self._current += 1
+            if self._input_error is not None:
+                raise self._input_error
 
 
 class ConcurrentExecutorListResults(_ConcurrentExecutor):

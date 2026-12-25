@@ -113,6 +113,10 @@ Bug Fixes
   ``execute_concurrent()`` and ``execute_concurrent_with_args()`` now raise an
   exception from the caller's statement iterable, instead of recording it as a
   result or losing it.
+* With ``results_generator=True``, an exception raised by the caller's
+  statement iterable is now raised from the generator after the earlier
+  results, instead of being lost and leaving the generator hanging. This also
+  applies to the first statements, for which the call itself could raise before.
 
 Behavior Changes
 ----------------
