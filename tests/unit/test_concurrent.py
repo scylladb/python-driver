@@ -15,9 +15,11 @@
 
 import unittest
 
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
-from itertools import cycle
+from itertools import cycle, product
 from unittest.mock import Mock, patch
+import gc
 import time
 import threading
 from queue import Empty, PriorityQueue, Queue
@@ -25,8 +27,10 @@ import sys
 import platform
 import uuid
 
+from cassandra import OperationTimedOut
 from cassandra.cluster import Cluster, EXEC_PROFILE_DEFAULT, Session
-from cassandra.concurrent import (execute_concurrent,
+from cassandra.concurrent import (ConcurrentExecutorGenResults,
+                                  execute_concurrent,
                                   execute_concurrent_async,
                                   execute_concurrent_with_args)
 from cassandra.pool import Host
@@ -1286,3 +1290,610 @@ class ConcurrencyTest((unittest.TestCase)):
                 f._set_final_result([])  # release the worker even if an assertion failed
             t.join(5)
         assert [r.success for r in out[0]] == [False, True]
+
+class _ManualFuture(object):
+    """Future completed explicitly by the test, from any thread."""
+    _query_trace = None
+    _col_names = None
+    _col_types = None
+    has_more_pages = False
+
+    def __init__(self, params, on_registered):
+        self.params = params
+        self._on_registered = on_registered
+
+    def add_callbacks(self, callback, errback, callback_args=(), callback_kwargs=None,
+                      errback_args=(), errback_kwargs=None):
+        self.callback = lambda rows: callback(rows, *callback_args)
+        self.errback = lambda exc: errback(exc, *errback_args)
+        self._on_registered(self)
+
+    def clear_callbacks(self):
+        pass
+
+
+def _session_with(on_registered):
+    # on_registered(future) runs once execute_concurrent has attached its callbacks
+    session = Mock()
+    session.execute_async.side_effect = lambda stmt, params, **kw: _ManualFuture(params, on_registered)
+    return session
+
+
+class ConcurrentListExecutorTest(unittest.TestCase):
+
+    def _run(self, fn, *args, **kwargs):
+        # Fail instead of hanging the suite on a deadlock regression.
+        out = {}
+
+        def target():
+            try:
+                out['result'] = fn(*args, **kwargs)
+            except BaseException as exc:
+                out['exc'] = exc
+        t = threading.Thread(target=target, daemon=True)
+        t.start()
+        t.join(10)
+        assert not t.is_alive(), "execute_concurrent hung"
+        if 'exc' in out:
+            raise out['exc']
+        return out['result']
+
+    def test_callbacks_are_plain_functions_not_bound_methods(self):
+        # A bound method per request is an allocation, and storing one on
+        # the executor would create a self-cycle.
+        from cassandra.concurrent import _ConcurrentExecutor
+        seen = []
+
+        def on_execute(future):
+            seen.append(future)
+            future.callback(['ok'])
+
+        results = self._run(execute_concurrent,
+            _session_with(on_execute), [("q", (i,)) for i in range(5)])
+        assert [r.success for r in results] == [True] * 5
+        assert len(seen) == 5
+
+        registered = []
+        orig = _ManualFuture.add_callbacks
+
+        def spy(self_, callback, errback, callback_args=(), **kw):
+            registered.append((callback, errback, callback_args))
+            return orig(self_, callback, errback, callback_args, **kw)
+
+        with patch.object(_ManualFuture, 'add_callbacks', spy):
+            self._run(execute_concurrent, _session_with(on_execute),
+                      [("q", (i,)) for i in range(3)])
+        assert len(registered) == 3
+        for cb, eb, args in registered:
+            assert cb is _ConcurrentExecutor._on_success
+            assert eb is _ConcurrentExecutor._on_error
+            assert isinstance(args[0], _ConcurrentExecutor)
+
+    def test_duplicate_completion_counted_once(self):
+        # e.g. a speculative response arriving after a client timeout
+        futures = []
+        second_registered = threading.Event()
+
+        def on_execute(future):
+            futures.append(future)
+            if future.params[0] == 0:
+                future.errback(OperationTimedOut())
+                future.callback(['late'])
+            else:
+                second_registered.set()
+
+        out = []
+        t = threading.Thread(target=lambda: out.append(execute_concurrent(
+            _session_with(on_execute), [("q", (i,)) for i in range(2)], raise_on_first_error=False)),
+            daemon=True)
+        t.start()
+        try:
+            assert second_registered.wait(5), "second request never submitted"
+            t.join(0.5)
+            assert not out, "returned before the second request completed"
+        finally:
+            if len(futures) > 1:
+                futures[1].callback(['r'])
+        t.join(5)
+        assert not t.is_alive(), "execute_concurrent hung"
+        assert [r.success for r in out[0]] == [False, True]
+
+    def test_result_storage_not_sized_by_len(self):
+        # A sized lazy input must not preallocate per item, nor need a working __len__.
+        class Lazy(object):
+            def __init__(self, length):
+                self.length = length
+
+            def __bool__(self):
+                return True
+
+            def __iter__(self):
+                return iter([("q", (0,)), ("q", (1,))])
+
+            def __len__(self):
+                if self.length is None:
+                    raise ValueError("no length")
+                return self.length
+
+        for length in (sys.maxsize, None):
+            results = self._run(execute_concurrent,
+                _session_with(lambda future: future.callback(['r'])), Lazy(length), concurrency=1)
+            assert [r.success for r in results] == [True, True]
+
+    def test_generator_duplicate_completion_counted_once(self):
+        # A duplicate report must not be yielded, block the generator, or submit more work.
+        futures = []
+        inline = []
+
+        def on_execute(future):
+            futures.append(future)
+            if future.params[0] == 0:
+                future.errback(OperationTimedOut())
+                future.callback(['late'])
+            elif inline:
+                future.callback(['r'])
+
+        session = _session_with(on_execute)
+        results = execute_concurrent(session, [("q", (i,)) for i in range(4)],
+                                     concurrency=1, raise_on_first_error=False, results_generator=True)
+        assert session.execute_async.call_count == 2
+        inline.append(True)
+        futures[1].callback(['r'])
+        results = self._run(list, results)
+        assert [r.success for r in results] == [False, True, True, True]
+        assert session.execute_async.call_count == 4
+
+    def test_generator_survives_failed_paging_of_yielded_result(self):
+        # Completing before add_callbacks() leaves the errback registered, so
+        # a failed later page reports the same statement again.
+        errbacks = []
+
+        def on_execute(future):
+            future.callback(['r'])
+            errbacks.append(future.errback)
+
+        results = execute_concurrent(_session_with(on_execute), [("q", (i,)) for i in range(4)],
+                                     concurrency=2, raise_on_first_error=False, results_generator=True)
+
+        def consume():
+            seen = []
+            for r in results:
+                seen.append(r.success)
+                if len(seen) == 1:
+                    errbacks[0](OperationTimedOut())
+            return seen
+        assert self._run(consume) == [True] * 4
+
+    def test_generator_window_bounded_by_unyielded_results(self):
+        # A slow consumer must not let completed results pile up.
+        def complete_inline(future):
+            future.callback([future.params[0]])
+
+        io_thread = ThreadPoolExecutor(max_workers=1)
+        self.addCleanup(io_thread.shutdown)
+
+        def complete_on_io_thread(future):
+            io_thread.submit(future.callback, [future.params[0]])
+
+        concurrency, factor = 3, 2
+        for on_execute in (complete_inline, complete_on_io_thread):
+            with patch.object(ConcurrentExecutorGenResults, '_window_factor', factor):
+                session = _session_with(on_execute)
+                results = execute_concurrent(session, [("q", (i,)) for i in range(20)],
+                                             concurrency=concurrency, results_generator=True)
+
+                def consume():
+                    seen = []
+                    for r in results:
+                        time.sleep(0.005)
+                        seen.append(r.result_or_exc.one())
+                        assert session.execute_async.call_count <= len(seen) + concurrency * factor
+                    return seen
+                assert self._run(consume) == list(range(20))
+
+    def test_generator_slow_head_does_not_hold_back_submissions(self):
+        # Later statements keep `concurrency` requests in flight until the window is full.
+        futures = []
+        inline = []
+
+        def on_execute(future):
+            futures.append(future)
+            if inline:
+                future.callback([future.params[0]])
+
+        session = _session_with(on_execute)
+        with patch.object(ConcurrentExecutorGenResults, '_window_factor', 4):
+            results = execute_concurrent(session, [("q", (i,)) for i in range(20)],
+                                         concurrency=3, results_generator=True)
+            done = 1  # statement 0 stays pending
+            while done < len(futures):
+                assert len(futures) == min(done - 1 + 3, 12)
+                futures[done].callback([done])
+                done += 1
+            assert len(futures) == 12
+
+            inline.append(True)
+            futures[0].callback([0])
+            assert [r.result_or_exc.one() for r in self._run(list, results)] == list(range(20))
+
+    def test_generator_window_not_applied_while_consumer_waits(self):
+        # A slow request, not a slow consumer: keep submitting, as many as it takes.
+        futures = []
+        all_submitted = threading.Event()
+
+        def on_execute(future):
+            futures.append(future)
+            if future.params[0] == 19:
+                all_submitted.set()
+            if future.params[0]:
+                future.callback([future.params[0]])
+
+        def release_head():
+            submitted.append(all_submitted.wait(5))
+            futures[0].callback([0])
+
+        submitted = []
+        with patch.object(ConcurrentExecutorGenResults, '_window_factor', 1):
+            results = execute_concurrent(_session_with(on_execute), [("q", (i,)) for i in range(20)],
+                                         concurrency=2, results_generator=True)
+            assert len(futures) == 2
+            releaser = threading.Thread(target=release_head, daemon=True)
+            releaser.start()
+            assert [r.result_or_exc.one() for r in self._run(list, results)] == list(range(20))
+            releaser.join(5)
+        assert submitted == [True]
+
+    def test_generator_window_applies_once_awaited_result_arrives(self):
+        # Statements completing inline must not drain the input before the consumer wakes.
+        futures = []
+
+        def on_execute(future):
+            futures.append(future)
+            if len(futures) > 2:
+                future.errback(OperationTimedOut())
+
+        with patch.object(ConcurrentExecutorGenResults, '_window_factor', 1):
+            executor = ConcurrentExecutorGenResults(
+                _session_with(on_execute), [("q", (i,)) for i in range(50)], EXEC_PROFILE_DEFAULT)
+            results = executor.execute(2, False)
+
+            def release_head():
+                while not executor._waiting:
+                    time.sleep(0.001)
+                futures[0].callback([0])
+
+            releaser = threading.Thread(target=release_head, daemon=True)
+            releaser.start()
+            assert self._run(next, results).success
+            releaser.join(5)
+        assert len(futures) == 2
+
+    def _abandonable(self, on_execute):
+        session = _session_with(on_execute)
+        patcher = patch('cassandra.concurrent.start_new_thread', side_effect=lambda fn, args: fn(*args))
+        self.start_thread = patcher.start()
+        self.addCleanup(patcher.stop)
+        with patch.object(ConcurrentExecutorGenResults, '_window_factor', 1):
+            executor = ConcurrentExecutorGenResults(
+                session, [("q", (i,)) for i in range(50)], EXEC_PROFILE_DEFAULT)
+            return session, executor, executor.execute(2, False)
+
+    def test_abandoned_generator_executes_remaining_statements(self):
+        def complete_inline(future):
+            future.callback([future.params[0]])
+
+        for reads in (0, 1, 5):
+            session, executor, results = self._abandonable(complete_inline)
+            for _ in range(reads):
+                next(results)
+            assert session.execute_async.call_count == 2 + max(reads - 1, 0)
+            del results
+            gc.collect()
+            assert session.execute_async.call_count == 50
+            assert not executor._completed
+
+    def test_abandoned_generator_keeps_concurrency_and_no_results(self):
+        # Interrupted (e.g. Ctrl-C) while requests are in flight.
+        futures = []
+        session, executor, results = self._abandonable(futures.append)
+        executor._condition.wait = Mock(side_effect=KeyboardInterrupt)
+        futures[1].callback([1])
+        with pytest.raises(KeyboardInterrupt):
+            next(results)
+        done = {1}
+        while len(done) < 50:
+            idx = min(set(range(len(futures))) - done)
+            futures[idx].callback([idx])
+            done.add(idx)
+            assert len(futures) - len(done) <= 2
+            assert not executor._completed
+        assert len(futures) == 50
+
+    def test_finished_generator_is_not_abandoned(self):
+        _, _, results = self._abandonable(lambda future: future.callback([future.params[0]]))
+        assert len(self._run(list, results)) == 50
+        self.start_thread.assert_not_called()
+
+        session = _session_with(lambda future: future.errback(OperationTimedOut()))
+        with pytest.raises(OperationTimedOut):
+            self._run(list, execute_concurrent(session, [("q", (0,)), ("q", (1,))], results_generator=True))
+        self.start_thread.assert_not_called()
+
+    def test_closing_generator_when_no_thread_can_start(self):
+        _, _, results = self._abandonable(lambda future: None)
+        self.start_thread.side_effect = RuntimeError("can't start new thread")
+        with self.assertLogs('cassandra.concurrent', 'WARNING') as logs:
+            results.close()
+        assert "can't start new thread" in logs.output[0]
+
+    def test_interrupted_submission_does_not_lose_statements(self):
+        # Ctrl-C inside execute_async(): in the consumer's refill, or in the initial fill.
+        for interrupted in (1, 2):
+            futures = []
+
+            def on_execute(future):
+                futures.append(future)
+                if len(futures) == interrupted + 1:
+                    raise KeyboardInterrupt()
+                if interrupted == 1 or len(futures) > 2:
+                    future.callback([future.params[0]])
+
+            concurrency = 1 if interrupted == 1 else 3
+            session = _session_with(on_execute)
+            with patch.object(ConcurrentExecutorGenResults, '_window_factor', 1), \
+                    patch('cassandra.concurrent.start_new_thread', side_effect=lambda fn, args: fn(*args)):
+                with pytest.raises(KeyboardInterrupt):
+                    for _ in execute_concurrent(session, [("q", (i,)) for i in range(20)],
+                                                concurrency=concurrency, results_generator=True):
+                        pass
+                if interrupted == 2:
+                    futures[0].callback([0])
+            assert len(futures) == 20
+
+    def test_abandoned_generator_logs_iterable_error(self):
+        def statements():
+            yield ("q", (0,))
+            yield ("q", (1,))
+            raise ValueError("bad input")
+
+        patcher = patch('cassandra.concurrent.start_new_thread', side_effect=lambda fn, args: fn(*args))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        # Pulled only after closing (window full), or already failed when closed.
+        for factor in (1, 2):
+            with patch.object(ConcurrentExecutorGenResults, '_window_factor', factor):
+                results = execute_concurrent(
+                    _session_with(lambda future: future.callback([future.params[0]])), statements(),
+                    concurrency=2, results_generator=True)
+                with self.assertLogs('cassandra.concurrent', 'ERROR') as logs:
+                    results.close()
+                assert len(logs.output) == 1 and "bad input" in logs.output[0]
+
+        # Not logged when the consumer gets it.
+        with self.assertNoLogs('cassandra.concurrent'), pytest.raises(ValueError):
+            self._run(list, execute_concurrent(
+                _session_with(lambda future: future.callback([future.params[0]])), statements(),
+                results_generator=True))
+
+    def test_late_error_after_success_is_ignored(self):
+        def on_execute(future):
+            future.callback(['ok'])
+            if future.params[0] == 0:
+                future.errback(OperationTimedOut())
+
+        results = self._run(execute_concurrent,
+            _session_with(on_execute), [("q", (i,)) for i in range(3)],
+            concurrency=1, raise_on_first_error=True)
+        assert [r.success for r in results] == [True, True, True]
+
+    def test_returned_list_is_not_changed_by_a_late_report(self):
+        # A failed later page reports an already completed statement again.
+        errbacks = []
+
+        def on_execute(future):
+            future.callback(['r'])
+            errbacks.append(future.errback)
+
+        results = execute_concurrent(_session_with(on_execute), [("q", (i,)) for i in range(3)],
+                                     raise_on_first_error=False)
+        results.pop()
+        results[0] = None
+        errbacks[2](OperationTimedOut())
+        errbacks[0](OperationTimedOut())
+        assert len(results) == 2
+        assert results[0] is None
+
+    def test_iterable_errors_propagate(self):
+        def broken(exc):
+            for i in range(5):
+                yield ("q", (i,))
+            raise exc
+
+        def complete_inline(future):
+            future.callback(['r'])
+
+        def complete_on_io_thread(future):
+            threading.Thread(target=future.callback, args=(['r'],), daemon=True).start()
+
+        for on_execute in (complete_inline, complete_on_io_thread):
+            for exc in (ValueError("boom"), GeneratorExit()):
+                with pytest.raises(type(exc)):
+                    self._run(execute_concurrent,
+                        _session_with(on_execute), broken(exc), concurrency=2,
+                        raise_on_first_error=False)
+
+    def test_generator_exit_from_a_completion_reaches_the_consumer(self):
+        # Even when the completion runs on the thread that created the generator.
+        def statements():
+            yield ("q", (0,))
+            raise SystemExit()
+
+        futures = []
+        results = execute_concurrent(_session_with(futures.append), statements(),
+                                     concurrency=1, results_generator=True)
+        futures[0].callback(['r'])
+        got = []
+
+        def consume():
+            for result in results:
+                got.append(result)
+        with pytest.raises(SystemExit):
+            self._run(consume)
+        assert len(got) == 1
+
+    def test_generator_iterable_errors_propagate_after_earlier_results(self):
+        def broken(exc):
+            for i in range(5):
+                yield ("q", (i,))
+            raise exc
+
+        def complete_inline(future):
+            future.callback(['r'])
+
+        def complete_on_io_thread(future):
+            threading.Thread(target=future.callback, args=(['r'],), daemon=True).start()
+
+        # concurrency=10 makes the iterable fail during the initial fill.
+        for on_execute, concurrency in product((complete_inline, complete_on_io_thread), (2, 10)):
+            for exc in (ValueError("boom"), GeneratorExit()):
+                got = []
+
+                def consume():
+                    for result in execute_concurrent(
+                            _session_with(on_execute), broken(exc), concurrency=concurrency,
+                            raise_on_first_error=False, results_generator=True):
+                        got.append(result)
+                with pytest.raises(type(exc)):
+                    self._run(consume)
+                # Exit exceptions are raised at once when pulled on the consumer's thread.
+                if isinstance(exc, Exception):
+                    assert len(got) == 5
+
+    def test_generator_exit_during_refill_is_not_delayed(self):
+        # The refill runs on the thread consuming the generator, here not the creating one.
+        def statements():
+            yield ("q", (0,))
+            yield ("q", (1,))
+            raise SystemExit()
+
+        futures = []
+        got = []
+
+        def consume():
+            for result in results:
+                got.append(result)
+        # A full window leaves the pull that fails to the consumer.
+        with patch.object(ConcurrentExecutorGenResults, '_window_factor', 1):
+            results = execute_concurrent(_session_with(futures.append), statements(),
+                                         concurrency=2, results_generator=True)
+            futures[0].callback(['r'])
+            with pytest.raises(SystemExit):
+                self._run(consume)
+        assert len(got) == 1
+
+    def test_generator_exit_exceptions_are_not_delayed(self):
+        class Interrupted(object):
+            pulls = 0
+            def __init__(self, exc): self.exc = exc
+            def __iter__(self): return self
+            def __next__(self):
+                self.pulls += 1
+                if self.pulls == 2:
+                    raise self.exc
+                return ("q", (self.pulls,))
+
+        for exc in (KeyboardInterrupt(), SystemExit()):
+            futures = []
+            session = _session_with(futures.append)
+            with pytest.raises(type(exc)):
+                execute_concurrent(session, Interrupted(exc), concurrency=2, results_generator=True)
+            # Requests already in flight must not submit more.
+            futures[0].callback(['r'])
+            assert session.execute_async.call_count == 1
+
+    def test_fail_fast_stops_consuming_input(self):
+        consumed = []
+
+        def statements():
+            for i in range(20000):
+                consumed.append(i)
+                yield ("q", (i,))
+
+        held = []
+
+        def complete_inline(future):
+            if future.params[0] == 0:
+                future.errback(ValueError("first"))
+            else:
+                future.callback(['r'])
+
+        def fail_first_on_io_thread(future):
+            # Successes are held so they cannot legitimately replenish before the failure.
+            if future.params[0] == 0:
+                threading.Thread(target=future.errback, args=(ValueError("first"),), daemon=True).start()
+            else:
+                held.append(future)
+
+        for on_execute in (complete_inline, fail_first_on_io_thread):
+            del consumed[:]
+            try:
+                with pytest.raises(ValueError, match="first"):
+                    self._run(execute_concurrent,
+                        _session_with(on_execute), statements(), concurrency=5,
+                        raise_on_first_error=True)
+            finally:
+                for future in held:
+                    future.callback(['r'])
+            assert len(consumed) <= 5
+
+    def test_exhausted_iterator_not_advanced_again(self):
+        class Counting(object):
+            calls = 0
+            def __init__(self): self.it = iter([("q", (0,)), ("q", (1,))])
+            def __iter__(self): return self
+            def __next__(self):
+                Counting.calls += 1
+                return next(self.it)
+
+        def complete_inline(future):
+            future.callback(['r'])
+
+        for gen in (False, True):
+            Counting.calls = 0
+            results = self._run(execute_concurrent, _session_with(complete_inline), Counting(),
+                                concurrency=2, results_generator=gen)
+            assert len(self._run(list, results)) == 2
+            assert Counting.calls == 3  # 2 items + one StopIteration
+
+    @pytest.mark.skipif(not sys.platform.startswith('linux'), reason="ru_nvcsw is only reliable on Linux")
+    def test_list_executor_does_not_block_per_request(self):
+        # Inline submission from the IO thread should not context-switch per request.
+        import resource
+        pending = deque()
+        stop = threading.Event()
+
+        def io_loop():
+            # Spin so the fake IO thread adds no wakeups of its own; RUSAGE_SELF still
+            # counts every thread, so the bound below is deliberately loose.
+            while not stop.is_set():
+                try:
+                    future = pending.popleft()
+                except IndexError:
+                    continue
+                future.callback(['r'])
+
+        io_thread = threading.Thread(target=io_loop, daemon=True)
+        io_thread.start()
+        try:
+            session = _session_with(pending.append)
+            n = 2000
+            self._run(execute_concurrent, session, [("q", (0,))] * 100, raise_on_first_error=False)  # warm up
+            before = resource.getrusage(resource.RUSAGE_SELF).ru_nvcsw
+            results = self._run(execute_concurrent, session, [("q", (i,)) for i in range(n)],
+                                raise_on_first_error=False)
+            switches = resource.getrusage(resource.RUSAGE_SELF).ru_nvcsw - before
+        finally:
+            stop.set()
+            io_thread.join(5)
+        assert len(results) == n
+        assert switches / n < 0.2, "%d voluntary context switches for %d requests" % (switches, n)

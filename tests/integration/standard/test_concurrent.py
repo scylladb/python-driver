@@ -13,7 +13,7 @@
 # limitations under the License.
 
 from itertools import cycle
-import sys, logging, traceback
+import sys, logging, time, traceback
 
 from cassandra import InvalidRequest, ConsistencyLevel, ReadTimeout, WriteTimeout, OperationTimedOut, \
     ReadFailure, WriteFailure
@@ -22,6 +22,7 @@ from cassandra.concurrent import execute_concurrent, execute_concurrent_with_arg
 from cassandra.query import dict_factory, tuple_factory, SimpleStatement
 
 from tests.integration import use_singledc, PROTOCOL_VERSION, TestCluster
+from tests.util import wait_until
 
 import unittest
 import pytest
@@ -250,6 +251,34 @@ class ClusterTests(unittest.TestCase):
                 found_results += 1
 
         assert found_results == num_statements
+
+    def test_dropped_generator_executes_remaining_statements(self):
+        keys = [(k,) for k in range(1000000, 1000500)]
+
+        def written():
+            rows = execute_concurrent_with_args(
+                self.session, SimpleStatement("SELECT k FROM test3rf.test WHERE k=%s",
+                                              consistency_level=ConsistencyLevel.QUORUM), keys)
+            return sum(1 for _, result in rows if result.one())
+
+        for reads in (0, 1):
+            # Two at a time, so that at most 200 are submitted ahead of the reads.
+            results = execute_concurrent_with_args(
+                self.session, SimpleStatement("INSERT INTO test3rf.test (k, v) VALUES (%s, 1)",
+                                              consistency_level=ConsistencyLevel.QUORUM),
+                keys, concurrency=2, results_generator=True)
+            for _ in range(reads):
+                assert next(results).success
+            wait_until(lambda: written() >= 200, 0.1, 100)
+            time.sleep(0.5)
+            assert 200 <= written() <= 200 + reads
+            results.close()
+            wait_until(lambda: written() == len(keys), 0.1, 100)
+
+            execute_concurrent_with_args(
+                self.session, SimpleStatement("DELETE FROM test3rf.test WHERE k=%s",
+                                              consistency_level=ConsistencyLevel.QUORUM), keys)
+            assert written() == 0
 
     def test_first_failure(self):
         statements = cycle(("INSERT INTO test3rf.test (k, v) VALUES (%s, %s)", ))

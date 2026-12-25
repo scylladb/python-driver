@@ -109,9 +109,28 @@ Bug Fixes
   it already did for ``keyspace`` and ``routing_key``. A batch on a tablet table
   can now be sent to the replicas and the shard of its tablet, when the driver
   knows them, instead of being routed by the token ring.
+* With list results (the default, ``results_generator=False``),
+  ``execute_concurrent()`` and ``execute_concurrent_with_args()`` now raise an
+  exception from the caller's statement iterable, instead of recording it as a
+  result or losing it.
+* ``execute_concurrent(..., results_generator=True)`` no longer hangs, or
+  submits more than ``concurrency`` statements, when the caller pages through a
+  yielded result and fetching a later page fails.
+* With ``results_generator=True``, an exception raised by the caller's
+  statement iterable is now raised from the generator after the earlier
+  results, instead of being lost and leaving the generator hanging. This also
+  applies to the first statements, for which the call itself could raise before.
 
 Behavior Changes
 ----------------
+* ``execute_concurrent(..., results_generator=True)`` no longer runs ahead of a
+  slow consumer without limit: while the consumer is busy, at most 100 times
+  ``concurrency`` statements are submitted beyond the results already consumed,
+  so completed results can no longer pull the whole input into memory. If the
+  generator is closed early, which CPython does as soon as it is dropped, the
+  remaining statements are still executed, as before, and their results are
+  discarded. A generator that is kept
+  but not read pauses submission at that limit.
 * ``TABLETS_ROUTING_V2`` is now negotiated under the wire name
   ``TABLETS_ROUTING_V2_EXPERIMENTAL_V2``, matching the revision of the
   experimental extension in ScyllaDB that adds a routing hint to ``BATCH``
