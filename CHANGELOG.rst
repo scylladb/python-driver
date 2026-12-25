@@ -123,6 +123,14 @@ Bug Fixes
 
 Behavior Changes
 ----------------
+* ``execute_concurrent(..., results_generator=True)`` no longer runs ahead of a
+  slow consumer without limit: while the consumer is busy, at most 100 times
+  ``concurrency`` statements are submitted beyond the results already consumed,
+  so completed results can no longer pull the whole input into memory. If the
+  generator is closed early, which CPython does as soon as it is dropped, the
+  remaining statements are still executed, as before, and their results are
+  discarded. A generator that is kept
+  but not read pauses submission at that limit.
 * ``TABLETS_ROUTING_V2`` is now negotiated under the wire name
   ``TABLETS_ROUTING_V2_EXPERIMENTAL_V2``, matching the revision of the
   experimental extension in ScyllaDB that adds a routing hint to ``BATCH``

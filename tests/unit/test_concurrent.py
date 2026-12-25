@@ -19,6 +19,7 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from itertools import cycle, product
 from unittest.mock import Mock, patch
+import gc
 import time
 import threading
 from queue import Empty, PriorityQueue, Queue
@@ -28,7 +29,8 @@ import uuid
 
 from cassandra import OperationTimedOut
 from cassandra.cluster import Cluster, EXEC_PROFILE_DEFAULT, Session
-from cassandra.concurrent import (execute_concurrent,
+from cassandra.concurrent import (ConcurrentExecutorGenResults,
+                                  execute_concurrent,
                                   execute_concurrent_async,
                                   execute_concurrent_with_args)
 from cassandra.pool import Host
@@ -1462,6 +1464,217 @@ class ConcurrentListExecutorTest(unittest.TestCase):
             return seen
         assert self._run(consume) == [True] * 4
 
+    def test_generator_window_bounded_by_unyielded_results(self):
+        # A slow consumer must not let completed results pile up.
+        def complete_inline(future):
+            future.callback([future.params[0]])
+
+        io_thread = ThreadPoolExecutor(max_workers=1)
+        self.addCleanup(io_thread.shutdown)
+
+        def complete_on_io_thread(future):
+            io_thread.submit(future.callback, [future.params[0]])
+
+        concurrency, factor = 3, 2
+        for on_execute in (complete_inline, complete_on_io_thread):
+            with patch.object(ConcurrentExecutorGenResults, '_window_factor', factor):
+                session = _session_with(on_execute)
+                results = execute_concurrent(session, [("q", (i,)) for i in range(20)],
+                                             concurrency=concurrency, results_generator=True)
+
+                def consume():
+                    seen = []
+                    for r in results:
+                        time.sleep(0.005)
+                        seen.append(r.result_or_exc.one())
+                        assert session.execute_async.call_count <= len(seen) + concurrency * factor
+                    return seen
+                assert self._run(consume) == list(range(20))
+
+    def test_generator_slow_head_does_not_hold_back_submissions(self):
+        # Later statements keep `concurrency` requests in flight until the window is full.
+        futures = []
+        inline = []
+
+        def on_execute(future):
+            futures.append(future)
+            if inline:
+                future.callback([future.params[0]])
+
+        session = _session_with(on_execute)
+        with patch.object(ConcurrentExecutorGenResults, '_window_factor', 4):
+            results = execute_concurrent(session, [("q", (i,)) for i in range(20)],
+                                         concurrency=3, results_generator=True)
+            done = 1  # statement 0 stays pending
+            while done < len(futures):
+                assert len(futures) == min(done - 1 + 3, 12)
+                futures[done].callback([done])
+                done += 1
+            assert len(futures) == 12
+
+            inline.append(True)
+            futures[0].callback([0])
+            assert [r.result_or_exc.one() for r in self._run(list, results)] == list(range(20))
+
+    def test_generator_window_not_applied_while_consumer_waits(self):
+        # A slow request, not a slow consumer: keep submitting, as many as it takes.
+        futures = []
+        all_submitted = threading.Event()
+
+        def on_execute(future):
+            futures.append(future)
+            if future.params[0] == 19:
+                all_submitted.set()
+            if future.params[0]:
+                future.callback([future.params[0]])
+
+        def release_head():
+            submitted.append(all_submitted.wait(5))
+            futures[0].callback([0])
+
+        submitted = []
+        with patch.object(ConcurrentExecutorGenResults, '_window_factor', 1):
+            results = execute_concurrent(_session_with(on_execute), [("q", (i,)) for i in range(20)],
+                                         concurrency=2, results_generator=True)
+            assert len(futures) == 2
+            releaser = threading.Thread(target=release_head, daemon=True)
+            releaser.start()
+            assert [r.result_or_exc.one() for r in self._run(list, results)] == list(range(20))
+            releaser.join(5)
+        assert submitted == [True]
+
+    def test_generator_window_applies_once_awaited_result_arrives(self):
+        # Statements completing inline must not drain the input before the consumer wakes.
+        futures = []
+
+        def on_execute(future):
+            futures.append(future)
+            if len(futures) > 2:
+                future.errback(OperationTimedOut())
+
+        with patch.object(ConcurrentExecutorGenResults, '_window_factor', 1):
+            executor = ConcurrentExecutorGenResults(
+                _session_with(on_execute), [("q", (i,)) for i in range(50)], EXEC_PROFILE_DEFAULT)
+            results = executor.execute(2, False)
+
+            def release_head():
+                while not executor._waiting:
+                    time.sleep(0.001)
+                futures[0].callback([0])
+
+            releaser = threading.Thread(target=release_head, daemon=True)
+            releaser.start()
+            assert self._run(next, results).success
+            releaser.join(5)
+        assert len(futures) == 2
+
+    def _abandonable(self, on_execute):
+        session = _session_with(on_execute)
+        patcher = patch('cassandra.concurrent.start_new_thread', side_effect=lambda fn, args: fn(*args))
+        self.start_thread = patcher.start()
+        self.addCleanup(patcher.stop)
+        with patch.object(ConcurrentExecutorGenResults, '_window_factor', 1):
+            executor = ConcurrentExecutorGenResults(
+                session, [("q", (i,)) for i in range(50)], EXEC_PROFILE_DEFAULT)
+            return session, executor, executor.execute(2, False)
+
+    def test_abandoned_generator_executes_remaining_statements(self):
+        def complete_inline(future):
+            future.callback([future.params[0]])
+
+        for reads in (0, 1, 5):
+            session, executor, results = self._abandonable(complete_inline)
+            for _ in range(reads):
+                next(results)
+            assert session.execute_async.call_count == 2 + max(reads - 1, 0)
+            del results
+            gc.collect()
+            assert session.execute_async.call_count == 50
+            assert not executor._completed
+
+    def test_abandoned_generator_keeps_concurrency_and_no_results(self):
+        # Interrupted (e.g. Ctrl-C) while requests are in flight.
+        futures = []
+        session, executor, results = self._abandonable(futures.append)
+        executor._condition.wait = Mock(side_effect=KeyboardInterrupt)
+        futures[1].callback([1])
+        with pytest.raises(KeyboardInterrupt):
+            next(results)
+        done = {1}
+        while len(done) < 50:
+            idx = min(set(range(len(futures))) - done)
+            futures[idx].callback([idx])
+            done.add(idx)
+            assert len(futures) - len(done) <= 2
+            assert not executor._completed
+        assert len(futures) == 50
+
+    def test_finished_generator_is_not_abandoned(self):
+        _, _, results = self._abandonable(lambda future: future.callback([future.params[0]]))
+        assert len(self._run(list, results)) == 50
+        self.start_thread.assert_not_called()
+
+        session = _session_with(lambda future: future.errback(OperationTimedOut()))
+        with pytest.raises(OperationTimedOut):
+            self._run(list, execute_concurrent(session, [("q", (0,)), ("q", (1,))], results_generator=True))
+        self.start_thread.assert_not_called()
+
+    def test_closing_generator_when_no_thread_can_start(self):
+        _, _, results = self._abandonable(lambda future: None)
+        self.start_thread.side_effect = RuntimeError("can't start new thread")
+        with self.assertLogs('cassandra.concurrent', 'WARNING') as logs:
+            results.close()
+        assert "can't start new thread" in logs.output[0]
+
+    def test_interrupted_submission_does_not_lose_statements(self):
+        # Ctrl-C inside execute_async(): in the consumer's refill, or in the initial fill.
+        for interrupted in (1, 2):
+            futures = []
+
+            def on_execute(future):
+                futures.append(future)
+                if len(futures) == interrupted + 1:
+                    raise KeyboardInterrupt()
+                if interrupted == 1 or len(futures) > 2:
+                    future.callback([future.params[0]])
+
+            concurrency = 1 if interrupted == 1 else 3
+            session = _session_with(on_execute)
+            with patch.object(ConcurrentExecutorGenResults, '_window_factor', 1), \
+                    patch('cassandra.concurrent.start_new_thread', side_effect=lambda fn, args: fn(*args)):
+                with pytest.raises(KeyboardInterrupt):
+                    for _ in execute_concurrent(session, [("q", (i,)) for i in range(20)],
+                                                concurrency=concurrency, results_generator=True):
+                        pass
+                if interrupted == 2:
+                    futures[0].callback([0])
+            assert len(futures) == 20
+
+    def test_abandoned_generator_logs_iterable_error(self):
+        def statements():
+            yield ("q", (0,))
+            yield ("q", (1,))
+            raise ValueError("bad input")
+
+        patcher = patch('cassandra.concurrent.start_new_thread', side_effect=lambda fn, args: fn(*args))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        # Pulled only after closing (window full), or already failed when closed.
+        for factor in (1, 2):
+            with patch.object(ConcurrentExecutorGenResults, '_window_factor', factor):
+                results = execute_concurrent(
+                    _session_with(lambda future: future.callback([future.params[0]])), statements(),
+                    concurrency=2, results_generator=True)
+                with self.assertLogs('cassandra.concurrent', 'ERROR') as logs:
+                    results.close()
+                assert len(logs.output) == 1 and "bad input" in logs.output[0]
+
+        # Not logged when the consumer gets it.
+        with self.assertNoLogs('cassandra.concurrent'), pytest.raises(ValueError):
+            self._run(list, execute_concurrent(
+                _session_with(lambda future: future.callback([future.params[0]])), statements(),
+                results_generator=True))
+
     def test_late_error_after_success_is_ignored(self):
         def on_execute(future):
             future.callback(['ok'])
@@ -1555,6 +1768,28 @@ class ConcurrentListExecutorTest(unittest.TestCase):
                 # Exit exceptions are raised at once when pulled on the consumer's thread.
                 if isinstance(exc, Exception):
                     assert len(got) == 5
+
+    def test_generator_exit_during_refill_is_not_delayed(self):
+        # The refill runs on the thread consuming the generator, here not the creating one.
+        def statements():
+            yield ("q", (0,))
+            yield ("q", (1,))
+            raise SystemExit()
+
+        futures = []
+        got = []
+
+        def consume():
+            for result in results:
+                got.append(result)
+        # A full window leaves the pull that fails to the consumer.
+        with patch.object(ConcurrentExecutorGenResults, '_window_factor', 1):
+            results = execute_concurrent(_session_with(futures.append), statements(),
+                                         concurrency=2, results_generator=True)
+            futures[0].callback(['r'])
+            with pytest.raises(SystemExit):
+                self._run(consume)
+        assert len(got) == 1
 
     def test_generator_exit_exceptions_are_not_delayed(self):
         class Interrupted(object):
