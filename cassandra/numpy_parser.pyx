@@ -25,7 +25,8 @@ as numpy is an optional dependency.
 include "ioutils.pyx"
 
 cimport cython
-from libc.stdint cimport uint64_t, uint8_t
+from libc.stdint cimport uint64_t
+from libc.string cimport memset
 from cpython.ref cimport Py_INCREF, PyObject
 
 from cassandra.bytesio cimport BytesIOReader
@@ -53,12 +54,14 @@ ctypedef struct ArrDesc:
     int stride # should be large enough as we allocate contiguous arrays
     int is_object
     Py_uintptr_t mask_ptr
+    int mask_stride
 
 arrDescDtype = np.dtype(
     [ ('buf_ptr', np.uintp)
     , ('stride', np.dtype('i'))
     , ('is_object', np.dtype('i'))
     , ('mask_ptr', np.uintp)
+    , ('mask_stride', np.dtype('i'))
     ], align=True)
 
 _cqltype_to_numpy = {
@@ -71,8 +74,6 @@ _cqltype_to_numpy = {
 }
 
 obj_dtype = np.dtype('O')
-
-cdef uint8_t mask_true = 0x01
 
 cdef class NumpyParser(ColumnParser):
     """Decode a ResultMessage into a bunch of NumPy arrays"""
@@ -122,8 +123,10 @@ def make_arrays(ParseDesc desc, array_size):
         array_descs[i]['is_object'] = arr.dtype is obj_dtype
         try:
             array_descs[i]['mask_ptr'] = arr.mask.ctypes.data
+            array_descs[i]['mask_stride'] = arr.mask.strides[0]
         except AttributeError:
             array_descs[i]['mask_ptr'] = 0
+            array_descs[i]['mask_stride'] = 1
         arrays.append(arr)
 
     return array_descs, arrays
@@ -132,7 +135,22 @@ def make_arrays(ParseDesc desc, array_size):
 def make_array(coltype, array_size):
     """
     Allocate a new NumPy array of the given column type and size.
+    For VectorType, creates a 2D array (array_size x vector_dimension).
     """
+    if issubclass(coltype, cqltypes.VectorType):
+        subtype = coltype.subtype
+        # Without a serial_size (e.g. smallint) vector elements are
+        # length-prefixed, so they can't be copied as a block.
+        # A subclass may override deserialize(), which copying would skip.
+        if (subtype.serial_size() is not None and subtype in _cqltype_to_numpy
+                and getattr(coltype.deserialize, '__func__', None)
+                is cqltypes.VectorType.deserialize.__func__):
+            shape = (array_size, coltype.vector_size)
+            a = np.ma.empty(shape, dtype=_cqltype_to_numpy[subtype])
+            a.mask = np.zeros(shape, dtype=bool)
+            return a
+        return np.empty((array_size,), dtype=obj_dtype)
+
     try:
         a = np.ma.empty((array_size,), dtype=_cqltype_to_numpy[coltype])
         a.mask = np.zeros((array_size,), dtype=bool)
@@ -160,14 +178,21 @@ cdef inline int unpack_row(
             val = from_binary(deserializer, &buf, desc.protocol_version)
             Py_INCREF(val)
             (<PyObject **> arr.buf_ptr)[0] = <PyObject *> val
-        elif buf.size >= 0:
+        elif buf.size > 0:
+            if buf.size != arr.stride:
+                raise ValueError(
+                    "Column %r: received %d bytes, expected %d" %
+                    (desc.colnames[i], buf.size, arr.stride))
             memcpy(<char *> arr.buf_ptr, buf.ptr, buf.size)
         else:
-            memcpy(<char *>arr.mask_ptr, &mask_true, 1)
+            # NULL, or an empty value, which other parsers return as None.
+            memset(<char *> arr.mask_ptr, 1, arr.mask_stride)
+            # Don't expose uninitialized memory through the array's .data.
+            memset(<char *> arr.buf_ptr, 0, arr.stride)
 
         # Update the pointer into the array for the next time
         arrays[i].buf_ptr += arr.stride
-        arrays[i].mask_ptr += 1
+        arrays[i].mask_ptr += arr.mask_stride
 
     return 0
 
@@ -175,6 +200,7 @@ cdef inline int unpack_row(
 def make_native_byteorder(arr):
     """
     Make sure all values have a native endian in the NumPy arrays.
+    Handles both 1D (scalar types) and 2D (VectorType) arrays.
     """
     if is_little_endian and not arr.dtype.kind == 'O':
         # We have arrays in big-endian order. First swap the bytes
@@ -183,5 +209,6 @@ def make_native_byteorder(arr):
         #
         # Ignore any object arrays of dtype('O')
         # Note: arr.newbyteorder() was removed in NumPy 2.0, use view() instead
-        return arr.byteswap().view(arr.dtype.newbyteorder())
+        # In place: nothing else references the array yet.
+        return arr.byteswap(inplace=True).view(arr.dtype.newbyteorder())
     return arr
