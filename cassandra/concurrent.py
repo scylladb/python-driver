@@ -15,7 +15,6 @@
 
 from collections import deque, namedtuple
 from concurrent.futures import Future
-from heapq import heappush, heappop
 from itertools import cycle
 from operator import index
 from threading import Condition, Thread
@@ -116,18 +115,6 @@ class _ConcurrentExecutor(object):
         self._pending_executions = deque()
         self._stopped = False
 
-    def execute(self, concurrency, fail_fast):
-        self._fail_fast = fail_fast
-        self._results_queue = []
-        self._current = 0
-        self._exec_count = 0
-        self._stopped = False
-        with self._condition:
-            for n in range(concurrency):
-                if not self._execute_next():
-                    break
-        return self._results()
-
     def _execute_next(self):
         # lock must be held
         if self._stopped:
@@ -188,15 +175,22 @@ class _ConcurrentExecutor(object):
 
 class ConcurrentExecutorGenResults(_ConcurrentExecutor):
 
+    _input_error = None
+
     def execute(self, concurrency, fail_fast):
-        self._input_error = None
+        self._fail_fast = fail_fast
+        # Completed, not yet yielded results by idx.
+        self._completed = {}
         # Held throughout, so no other thread can complete a request while the flag is set.
         with self._condition:
             self._consumer_pulling = True
             try:
-                return _ConcurrentExecutor.execute(self, concurrency, fail_fast)
+                for n in range(concurrency):
+                    if not self._execute_next():
+                        break
             finally:
                 self._consumer_pulling = False
+        return self._results()
 
     def _execute_next(self):
         # lock must be held
@@ -221,28 +215,35 @@ class ConcurrentExecutorGenResults(_ConcurrentExecutor):
 
     def _put_result(self, result, idx, success):
         with self._condition:
-            heappush(self._results_queue, (idx, ExecutionResult(success, result)))
+            # First completion wins; a future reports again when the consumer
+            # pages its result and a later page fails.
+            completed = self._completed
+            if idx < self._current or idx in completed:
+                return
+            completed[idx] = ExecutionResult(success, result)
             if not success and self._fail_fast:
                 self._stopped = True
             else:
                 self._execute_next()
-            self._condition.notify()
+            # The consumer only ever waits for the next result in order.
+            if idx == self._current:
+                self._condition.notify()
 
     def _results(self):
+        completed = self._completed
         with self._condition:
             while self._current < self._exec_count:
-                while not self._results_queue or self._results_queue[0][0] != self._current:
+                while self._current not in completed:
                     self._condition.wait()
-                while self._results_queue and self._results_queue[0][0] == self._current:
-                    _, res = heappop(self._results_queue)
-                    try:
-                        self._condition.release()
-                        if self._fail_fast and not res[0]:
-                            raise res[1]
-                        yield res
-                    finally:
-                        self._condition.acquire()
-                    self._current += 1
+                res = completed.pop(self._current)
+                self._current += 1
+                try:
+                    self._condition.release()
+                    if self._fail_fast and not res[0]:
+                        raise res[1]
+                    yield res
+                finally:
+                    self._condition.acquire()
             if self._input_error is not None:
                 raise self._input_error
 

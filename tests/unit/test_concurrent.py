@@ -1418,6 +1418,50 @@ class ConcurrentListExecutorTest(unittest.TestCase):
                 _session_with(lambda future: future.callback(['r'])), Lazy(length), concurrency=1)
             assert [r.success for r in results] == [True, True]
 
+    def test_generator_duplicate_completion_counted_once(self):
+        # A duplicate report must not be yielded, block the generator, or submit more work.
+        futures = []
+        inline = []
+
+        def on_execute(future):
+            futures.append(future)
+            if future.params[0] == 0:
+                future.errback(OperationTimedOut())
+                future.callback(['late'])
+            elif inline:
+                future.callback(['r'])
+
+        session = _session_with(on_execute)
+        results = execute_concurrent(session, [("q", (i,)) for i in range(4)],
+                                     concurrency=1, raise_on_first_error=False, results_generator=True)
+        assert session.execute_async.call_count == 2
+        inline.append(True)
+        futures[1].callback(['r'])
+        results = self._run(list, results)
+        assert [r.success for r in results] == [False, True, True, True]
+        assert session.execute_async.call_count == 4
+
+    def test_generator_survives_failed_paging_of_yielded_result(self):
+        # Completing before add_callbacks() leaves the errback registered, so
+        # a failed later page reports the same statement again.
+        errbacks = []
+
+        def on_execute(future):
+            future.callback(['r'])
+            errbacks.append(future.errback)
+
+        results = execute_concurrent(_session_with(on_execute), [("q", (i,)) for i in range(4)],
+                                     concurrency=2, raise_on_first_error=False, results_generator=True)
+
+        def consume():
+            seen = []
+            for r in results:
+                seen.append(r.success)
+                if len(seen) == 1:
+                    errbacks[0](OperationTimedOut())
+            return seen
+        assert self._run(consume) == [True] * 4
+
     def test_late_error_after_success_is_ignored(self):
         def on_execute(future):
             future.callback(['ok'])
