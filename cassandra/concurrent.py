@@ -210,32 +210,73 @@ class ConcurrentExecutorGenResults(_ConcurrentExecutor):
 class ConcurrentExecutorListResults(_ConcurrentExecutor):
 
     _exception = None
+    _input_error = None
 
     def execute(self, concurrency, fail_fast):
         self._exception = None
-        return super(ConcurrentExecutorListResults, self).execute(concurrency, fail_fast)
+        self._input_error = None
+        # Grown as indexes complete; never sized from len() of a possibly lazy input.
+        self._result_list = []
+        self._fail_fast = fail_fast
+        self._current = 0
+        self._exec_count = 0
+        self._stopped = False
+        with self._condition:
+            try:
+                for n in range(concurrency):
+                    if not self._execute_next():
+                        break
+            except BaseException as exc:
+                # The caller's iterable failed; surfaced by _results().
+                self._stopped = True
+                self._input_error = exc
+        return self._results()
 
     def _put_result(self, result, idx, success):
-        self._results_queue.append((idx, ExecutionResult(success, result)))
         with self._condition:
+            # First completion wins, so that no statement is ever counted twice.
+            results = self._result_list
+            size = len(results)
+            if idx < size:
+                if results[idx] is not None:
+                    return
+                results[idx] = ExecutionResult(success, result)
+            else:
+                if idx > size:
+                    results.extend([None] * (idx - size))
+                results.append(ExecutionResult(success, result))
             self._current += 1
             if not success and self._fail_fast:
                 self._stopped = True
                 if self._exception is None:
                     self._exception = result
                 self._condition.notify()
-            elif not self._execute_next() and self._current == self._exec_count:
-                self._condition.notify()
+            else:
+                try:
+                    has_next = self._execute_next()
+                except BaseException as exc:
+                    # The caller's iterable failed; on an IO thread this would be lost.
+                    self._stopped = True
+                    self._input_error = exc
+                    self._condition.notify()
+                    return
+                if not has_next and self._current == self._exec_count:
+                    self._condition.notify()
 
     def _results(self):
         with self._condition:
             while self._current < self._exec_count:
+                if self._input_error is not None:
+                    raise self._input_error
                 if self._exception is not None and self._fail_fast:
                     raise self._exception
                 self._condition.wait()
+        if self._input_error is not None:
+            raise self._input_error
         if self._exception is not None and self._fail_fast:  # raise the exception even if there was no wait
             raise self._exception
-        return [r[1] for r in sorted(self._results_queue)]
+        # A copy: a late report must not write into the caller's list.
+        return self._result_list[:]
 
 
 

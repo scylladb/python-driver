@@ -109,6 +109,10 @@ Bug Fixes
   it already did for ``keyspace`` and ``routing_key``. A batch on a tablet table
   can now be sent to the replicas and the shard of its tablet, when the driver
   knows them, instead of being routed by the token ring.
+* With list results (the default, ``results_generator=False``),
+  ``execute_concurrent()`` and ``execute_concurrent_with_args()`` now raise an
+  exception from the caller's statement iterable, instead of recording it as a
+  result or losing it.
 
 Behavior Changes
 ----------------
