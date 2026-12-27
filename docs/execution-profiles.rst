@@ -111,6 +111,9 @@ present. To override the default, specify a policy with the :data:`~.cluster.EXE
     cluster = Cluster(execution_profiles={EXEC_PROFILE_DEFAULT: profile})
 
 
+For a default profile that prefers the application's rack, see
+:ref:`rack-aware-routing`.
+
 Adding named profiles
 ~~~~~~~~~~~~~~~~~~~~~
 

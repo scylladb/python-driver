@@ -115,6 +115,9 @@ Users are free to setup additional profiles to be used by name:
 
 Also, parameters passed to ``Session.execute`` or attached to ``Statement``\s are still honored as before.
 
+For a worked example of routing requests to a nearby rack with the default
+execution profile, see :ref:`rack-aware-routing`.
+
 Executing Queries
 -----------------
 Now that we have a :class:`.Session` we can begin to execute queries. The simplest
