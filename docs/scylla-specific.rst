@@ -38,7 +38,9 @@ Use the datacenter and rack names reported by the cluster (for example, by
 The row from ``system.local`` describes the coordinator that answered *this*
 query. The example replaces the default load-balancing policy. To keep
 token-aware replica selection as well, wrap the rack-aware policy in
-:class:`~cassandra.policies.TokenAwarePolicy`.
+:class:`~cassandra.policies.TokenAwarePolicy`. When the driver can identify
+the replicas for a request, it tries a live replica in another rack of the
+same datacenter before a non-replica in the local rack.
 
 On AWS, an Availability Zone name such as ``us-east-1a`` can identify a
 different physical zone in another account. Compare
