@@ -10,6 +10,7 @@ Core Driver
    cassandra/cluster
    cassandra/client-routes
    cassandra/policies
+   cassandra/error-category
    cassandra/auth
    cassandra/metadata
    cassandra/metrics
