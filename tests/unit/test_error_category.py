@@ -16,11 +16,13 @@ import pytest
 
 from cassandra import (ConsistencyLevel, OperationTimedOut, OperationType, RateLimitReached,
                        UnsupportedOperation, WriteType)
+from cassandra.cluster import NoHostAvailable
 from cassandra.connection import (ConnectionBusy, ConnectionException, ConnectionSendError,
                                   ConnectionShutdown)
 from cassandra.error_category import ErrorCategory, error_category
 from cassandra.pool import NoConnectionsAvailable
-from cassandra.protocol import ErrorMessage, RateLimitReachedException, error_classes
+from cassandra.protocol import (ErrorMessage, InvalidRequestException, RateLimitReachedException,
+                                ServerError, UnavailableErrorMessage, error_classes)
 
 CONCLUSIVE = ErrorCategory.CONCLUSIVE
 INTERMITTENT = ErrorCategory.INTERMITTENT
@@ -98,3 +100,28 @@ def test_rate_limit(rejected_by_coordinator, expected):
 ])
 def test_driver_error(error, expected):
     assert error_category(error) is expected
+
+
+def server_error():
+    return ServerError(code=0x0000, message='an error', info={})
+
+
+def invalid():
+    return InvalidRequestException(code=0x2200, message='an error', info={}).to_exception()
+
+
+def unavailable():
+    return UnavailableErrorMessage(code=0x1000, message='an error', info=ERROR_CODES[0x1000][1]).to_exception()
+
+
+@pytest.mark.parametrize('errors, expected', [
+    ({}, INTERMITTENT),
+    ({'h1': unavailable(), 'h2': NoConnectionsAvailable()}, INTERMITTENT),
+    ({'h1': unavailable(), 'h2': invalid()}, CONCLUSIVE),
+    ({'h1': invalid(), 'h2': server_error(), 'h3': unavailable()}, UNCERTAIN),
+    ({'h1': NoHostAvailable('nested', {'h2': server_error()})}, UNCERTAIN),
+    (['127.0.0.1'], UNCERTAIN),
+    (None, UNCERTAIN),
+])
+def test_no_host_available(errors, expected):
+    assert error_category(NoHostAvailable('Unable to complete the operation', errors)) is expected

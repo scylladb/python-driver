@@ -18,9 +18,11 @@ whether the request ran.
 """
 
 import enum
+from collections.abc import Mapping
 
 from cassandra import (FunctionFailure, InvalidRequest, RateLimitReached, ReadFailure,
                        ReadTimeout, Unauthorized, Unavailable, UnsupportedOperation)
+from cassandra.cluster import NoHostAvailable
 from cassandra.connection import ConnectionBusy
 from cassandra.pool import NoConnectionsAvailable
 from cassandra.protocol import (FunctionFailureMessage, InvalidRequestException,
@@ -102,6 +104,11 @@ def error_category(error):
     full or in part, and the driver may already have sent it again after
     UNAVAILABLE.
 
+    :exc:`~cassandra.cluster.NoHostAvailable` holds the last error from each
+    node the driver tried. It is uncertain if any of them is, else
+    conclusive if any of them is, else intermittent. It is intermittent when
+    it holds no errors: the driver had no node to send the request to.
+
     Some errors are uncertain only because the driver can't tell whether the
     request was sent:
 
@@ -137,6 +144,8 @@ def error_category(error):
             else:
                 raise
     """
+    if isinstance(error, NoHostAvailable):
+        return _category_of_attempts(error.errors)
     if isinstance(error, RateLimitReached):
         return _category_of_rate_limit(error.rejected_by_coordinator)
     if isinstance(error, RateLimitReachedException):
@@ -150,3 +159,14 @@ def error_category(error):
 
 def _category_of_rate_limit(rejected_by_coordinator):
     return ErrorCategory.INTERMITTENT if rejected_by_coordinator else ErrorCategory.UNCERTAIN
+
+
+def _category_of_attempts(errors):
+    if not isinstance(errors, Mapping):
+        return ErrorCategory.UNCERTAIN
+    # The driver may still be adding errors from another thread.
+    found = {error_category(e) for e in list(errors.values())}
+    for category in (ErrorCategory.UNCERTAIN, ErrorCategory.CONCLUSIVE):
+        if category in found:
+            return category
+    return ErrorCategory.INTERMITTENT
