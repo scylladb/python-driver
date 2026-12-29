@@ -30,7 +30,7 @@ from uuid import UUID
 import ipaddress
 
 from cassandra.util import (OrderedDict, OrderedMap, OrderedMapSerializedKey,
-                            sortedset, Time, Date, Point, LineString, Polygon)
+                            sortedset, Time, Date, Duration, Point, LineString, Polygon)
 
 
 def cql_quote(term):
@@ -69,6 +69,7 @@ class Encoder(object):
             datetime.time: self.cql_encode_time,
             Date: self.cql_encode_date_ext,
             Time: self.cql_encode_time,
+            Duration: self.cql_encode_duration,
             dict: self.cql_encode_map_collection,
             OrderedDict: self.cql_encode_map_collection,
             OrderedMap: self.cql_encode_map_collection,
@@ -122,6 +123,12 @@ class Encoder(object):
         Default encoder for all objects that do not have a specific encoder function
         registered. This function simply calls :meth:`str()` on the object.
         """
+        return str(val)
+
+    def cql_encode_duration(self, val):
+        parts = (val.months, val.days, val.nanoseconds)
+        if any(part < 0 for part in parts) and any(part > 0 for part in parts):
+            raise ValueError("Duration months, days and nanoseconds must have the same sign")
         return str(val)
 
     def cql_encode_float(self, val):

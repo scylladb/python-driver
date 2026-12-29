@@ -21,7 +21,7 @@ from cassandra.protocol import ColumnMetadata
 from cassandra.query import (bind_params, ValueSequence, PreparedStatement,
                              BoundStatement, UNSET_VALUE)
 from cassandra.cqltypes import Int32Type
-from cassandra.util import OrderedDict
+from cassandra.util import Duration, OrderedDict
 
 from tests.util import assertListEqual
 
@@ -77,6 +77,19 @@ class ParamBindingTest(unittest.TestCase):
         assert bind_params("%s", (d,), Encoder()) == '1234567890.123456789012345678'
         assert bind_params("%s", (Decimal('1.50'),), Encoder()) == '1.50'
         assert bind_params("%s", (Decimal('-Infinity'),), Encoder()) == '-Infinity'
+
+    def test_duration_parameter(self):
+        encoder = Encoder()
+        for value, expected in [
+            (Duration(1, 2, 3), "1mo2d3ns"),
+            (Duration(-1, 0, -3), "-1mo0d3ns"),
+            (Duration(), "0mo0d0ns"),
+        ]:
+            assert bind_params("%s", (value,), encoder) == expected
+
+        for value in [Duration(1, -2, 3), Duration(-1, 0, 3), Duration(0, 1, -3)]:
+            with pytest.raises(ValueError, match="same sign"):
+                bind_params("%s", (value,), encoder)
 
 class BoundStatementTestV3(unittest.TestCase):
 
