@@ -45,6 +45,9 @@ on:
         required: false
         default: true
 
+permissions:
+  contents: read
+
 jobs:
   prepare-matrix:
     name: "Prepare matrix to run for ${{ inputs.python-version }} on `${{ inputs.target }}`"

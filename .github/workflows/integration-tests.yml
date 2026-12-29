@@ -30,6 +30,9 @@ concurrency:
   group: integration-tests-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
 jobs:
   changes:
     if: github.event_name == 'pull_request' && !inputs.full-matrix && !inputs.ignore-disable-label

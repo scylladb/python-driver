@@ -15,8 +15,6 @@ on:
 
 permissions:
   contents: read
-  issues: write
-  pull-requests: write
 
 concurrency:
   group: release-notes-${{ github.event.merge_group.head_ref || inputs.pr_number || 'recovery' }}
@@ -24,6 +22,10 @@ concurrency:
 
 jobs:
   classify:
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
     if: github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
