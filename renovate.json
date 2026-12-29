@@ -3,11 +3,16 @@
   "extends": [
     "config:recommended"
   ],
+  "commitBodyTable": true,
+  "prBodyTemplate": "{{{header}}}{{{table}}}{{{warnings}}}{{{notes}}}",
+  "prBodyColumns": ["Package", "Type", "Update", "Change", "Pending", "Release notes"],
+  "prBodyDefinitions": {"Release notes": "{{#each releases}}{{#if releaseNotes.url}}[{{{version}}}]({{{releaseNotes.url}}}) {{/if}}{{/each}}"},
   "packageRules": [
     {
       "matchManagers": ["github-actions"],
       "pinDigests": true,
-      "minimumReleaseAge": "90 days"
+      "schedule": ["* * * * 6"],
+      "minimumReleaseAge": "60 days"
     }
   ]
 }
