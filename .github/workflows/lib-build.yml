@@ -58,10 +58,12 @@ jobs:
     steps:
       - name: Prepare matrix json from input matrix list
         id: prepare
+        env:
+          TARGETS: ${{ inputs.target }}
         run: |
           echo -n "[" > /tmp/matrix.json
           was_added=""
-          for target in $(echo "${{ inputs.target }}" | tr -d " " | tr "," "\n")
+          for target in $(echo "$TARGETS" | tr -d " " | tr "," "\n")
           do
            if [[ "${target}" == "linux" ]]; then
              [ -n "$was_added" ] && echo -n ","  >> /tmp/matrix.json
