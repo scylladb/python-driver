@@ -110,6 +110,9 @@ class Metadata(object):
     keyspaces = None
     """
     A map from keyspace names to matching :class:`~.KeyspaceMetadata` instances.
+
+    Schema refreshes update this map, and the maps inside it, in place from another
+    thread. Loop over a copy, for example ``keyspaces.copy().items()``.
     """
 
     partitioner = None
@@ -138,7 +141,7 @@ class Metadata(object):
         Returns a string that can be executed as a query in order to recreate
         the entire schema.  The string is formatted to be human readable.
         """
-        return "\n\n".join(ks.export_as_string() for ks in self.keyspaces.values())
+        return "\n\n".join(ks.export_as_string() for ks in self.keyspaces.copy().values())
 
     def refresh(self, connection, timeout, target_type=None, change_type=None, fetch_size=None,
                 metadata_request_timeout=None, **kwargs):
@@ -179,16 +182,16 @@ class Metadata(object):
             self.keyspaces[keyspace_meta.name] = keyspace_meta
             if old_keyspace_meta:
                 self._keyspace_updated(keyspace_meta.name)
-                for table_name in old_keyspace_meta.tables.keys():
+                for table_name in old_keyspace_meta.tables.copy():
                     if table_name not in keyspace_meta.tables:
                         self._table_removed(keyspace_meta.name, table_name)
             else:
                 self._keyspace_added(keyspace_meta.name)
 
         # remove not-just-added keyspaces
-        removed_keyspaces = [name for name in self.keyspaces.keys()
+        removed_keyspaces = [name for name in self.keyspaces.copy()
                              if name not in current_keyspaces]
-        self.keyspaces = dict((name, meta) for name, meta in self.keyspaces.items()
+        self.keyspaces = dict((name, meta) for name, meta in self.keyspaces.copy().items()
                               if name in current_keyspaces)
         for ksname in removed_keyspaces:
             self._keyspace_removed(ksname)
@@ -982,9 +985,9 @@ class KeyspaceMetadata(object):
         cql = "\n\n".join(
             [self.as_cql_query() + ';'] +
             self.user_type_strings() +
-            [f.export_as_string() for f in self.functions.values()] +
-            [a.export_as_string() for a in self.aggregates.values()] +
-            [t.export_as_string() for t in self.tables.values()])
+            [f.export_as_string() for f in self.functions.copy().values()] +
+            [a.export_as_string() for a in self.aggregates.copy().values()] +
+            [t.export_as_string() for t in self.tables.copy().values()])
 
         if self._exc_info:
             import traceback

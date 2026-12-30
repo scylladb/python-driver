@@ -78,6 +78,9 @@ Features
 
 Bug Fixes
 ---------
+* Exporting a keyspace or the whole schema as CQL, and a full schema refresh, no
+  longer raise ``RuntimeError: dictionary changed size during iteration`` when
+  another schema refresh runs at the same time.
 * Exclude Cython-generated C sources from distributions while retaining the
   handwritten C extensions (CASSPYTHON-21).
 * Skip libev callbacks after the Python interpreter has shut down, before

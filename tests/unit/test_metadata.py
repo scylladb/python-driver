@@ -1492,3 +1492,32 @@ class TableExportConcurrentRefreshTest(unittest.TestCase):
                 self.assertIn("FIRST;", exported)
                 self.assertIn("SECOND;", exported)
                 self.assertEqual(items, {})
+
+    def test_keyspace_and_schema_export_tolerate_refresh(self):
+        keyspace = KeyspaceMetadata("ks", True, "SimpleStrategy", {"replication_factor": "1"})
+        metadata = Metadata()
+        for items, export in ((keyspace.tables, keyspace.export_as_string),
+                              (keyspace.functions, keyspace.export_as_string),
+                              (keyspace.aggregates, keyspace.export_as_string),
+                              (metadata.keyspaces, metadata.export_schema_as_string)):
+            first, second = Mock(), Mock()
+            items.update(first=first, second=second)
+            first.export_as_string.side_effect = lambda: items.clear() or "FIRST"
+            second.export_as_string.return_value = "SECOND"
+            assert export().endswith("FIRST\n\nSECOND")
+
+    def test_rebuild_tolerates_concurrent_updates(self):
+        def keyspace(name, *tables):
+            meta = KeyspaceMetadata(name, True, "SimpleStrategy", {"replication_factor": "1"})
+            meta.tables.update((table, Mock()) for table in tables)
+            return meta
+
+        metadata = Metadata()
+        old = keyspace("ks", "t1", "t2")
+        metadata.keyspaces["ks"] = old
+        parser = Mock()
+        parser.get_all_keyspaces.return_value = [keyspace("ks")]
+        with patch.object(metadata, "_table_removed",
+                          side_effect=lambda *args: old.tables.clear()) as removed:
+            metadata._rebuild_all(parser)
+        assert [call.args for call in removed.call_args_list] == [("ks", "t1"), ("ks", "t2")]

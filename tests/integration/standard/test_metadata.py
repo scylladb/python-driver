@@ -1113,7 +1113,7 @@ class TestCodeCoverage(unittest.TestCase):
         cluster = TestCluster()
         cluster.connect()
 
-        for keyspace in cluster.metadata.keyspaces:
+        for keyspace in list(cluster.metadata.keyspaces):
             keyspace_metadata = cluster.metadata.keyspaces[keyspace]
             assert isinstance(keyspace_metadata.export_as_string(), str)
             assert isinstance(keyspace_metadata.as_cql_query(), str)
