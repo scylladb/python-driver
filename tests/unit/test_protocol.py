@@ -17,17 +17,22 @@ import struct
 import unittest
 
 from typing import ClassVar
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from cassandra import ConsistencyLevel, ProtocolVersion, UnsupportedOperation
 from cassandra.protocol import (
     PrepareMessage, QueryMessage, ExecuteMessage,
     BatchMessage, StartupMessage, OptionsMessage, RegisterMessage,
     AuthResponseMessage, ProtocolHandler, _MessageType,
-    ResultMessage, RESULT_KIND_ROWS
+    ResultMessage, RESULT_KIND_ROWS,
+    _UNSET_VALUE, write_value, write_string, write_longstring,
+    write_consistency_level, write_byte, write_uint,
+    _VALUES_FLAG, _WRITE_QUERY_PARAMS_DIRECT_THRESHOLD,
+    _WRITE_QUERY_PARAMS_FLUSH_THRESHOLD,
 )
 from cassandra.protocol_features import ProtocolFeatures
 from cassandra.query import BatchType
+from cassandra.marshal import int32_pack, uint16_pack, uint32_pack, v3_header_pack
 import pytest
 
 
@@ -555,3 +560,427 @@ class FrameByteIdentityTest(unittest.TestCase):
 
     def test_frames_with_default_features(self):
         self._assert_frames(ProtocolFeatures())
+
+
+class _WriteCountingStream(object):
+    """A BytesIO proxy that records every f.write() call.
+
+    Used to assert how many write calls _QueryMessage._write_query_params()
+    makes and how the param bytes are split across them.
+    """
+
+    def __init__(self):
+        self._buf = io.BytesIO()
+        self.writes = []
+
+    def write(self, data):
+        self.writes.append(bytes(data))
+        return self._buf.write(data)
+
+    def getvalue(self):
+        return self._buf.getvalue()
+
+
+class WriteQueryParamsBufferAccumulationTest(unittest.TestCase):
+    """
+    Tests for the buffer accumulation optimization in
+    _QueryMessage._write_query_params().
+
+    The optimization replaces per-parameter write_value(f, param) calls with
+    list.append + b"".join + single f.write().  These tests verify both the
+    serialized bytes and the number of f.write() calls: the bytes are
+    identical to the original write_value() behaviour, small params are
+    emitted in as few writes as possible, large params are written directly,
+    and the transient buffer is flushed before it can grow unboundedly.
+    """
+
+    # -- helpers ----------------------------------------------------------
+
+    @staticmethod
+    def _reference_write_value_bytes(params):
+        """Build expected bytes using the original write_value() function."""
+        buf = io.BytesIO()
+        buf.write(uint16_pack(len(params)))
+        for p in params:
+            write_value(buf, p)
+        return buf.getvalue()
+
+    @classmethod
+    def _expected_execute_body(cls, query_id, consistency_level, params,
+                               protocol_version=4):
+        """Build the full expected body of a minimal ExecuteMessage."""
+        buf = io.BytesIO()
+        # ExecuteMessage.send_body() writes the query_id as a [string]
+        write_string(buf, query_id)
+        # v5+ EXECUTE carries a result-metadata-id; empty without a cached id
+        if ProtocolVersion.uses_prepared_metadata(protocol_version):
+            write_string(buf, b'')
+        write_consistency_level(buf, consistency_level)
+        # minimal message: no flags besides _VALUES_FLAG, written as a single
+        # byte on protocol versions 3 and 4 and as a 4-byte uint on v5+
+        if ProtocolVersion.uses_int_query_flags(protocol_version):
+            write_uint(buf, _VALUES_FLAG)
+        else:
+            write_byte(buf, _VALUES_FLAG)
+        buf.write(cls._reference_write_value_bytes(params))
+        return buf.getvalue()
+
+    @staticmethod
+    def _execute_msg_bytes(msg, protocol_version):
+        """Serialize an ExecuteMessage and return the raw bytes."""
+        buf = io.BytesIO()
+        msg.send_body(buf, protocol_version)
+        return buf.getvalue()
+
+    # -- basic write_value parity -----------------------------------------
+
+    def test_normal_params(self):
+        """Normal (non-NULL, non-UNSET) byte-string parameters."""
+        params = [b'hello', b'world', b'\x00\x01\x02']
+        msg = ExecuteMessage(query_id=b'qid', query_params=params,
+                             consistency_level=1)
+        raw = self._execute_msg_bytes(msg, protocol_version=4)
+        expected = self._expected_execute_body(b'qid', 1, params)
+        self.assertEqual(expected, raw)
+
+    def test_null_params(self):
+        """NULL parameters must serialize as int32(-1)."""
+        params = [None, None]
+        msg = ExecuteMessage(query_id=b'qid', query_params=params,
+                             consistency_level=1)
+        raw = self._execute_msg_bytes(msg, protocol_version=4)
+        expected = self._expected_execute_body(b'qid', 1, params)
+        self.assertEqual(expected, raw)
+
+    def test_unset_params(self):
+        """UNSET parameters must serialize as int32(-2)."""
+        params = [_UNSET_VALUE, _UNSET_VALUE]
+        msg = ExecuteMessage(query_id=b'qid', query_params=params,
+                             consistency_level=4)
+        raw = self._execute_msg_bytes(msg, protocol_version=4)
+        expected = self._expected_execute_body(b'qid', 4, params)
+        self.assertEqual(expected, raw)
+
+    def test_mixed_params(self):
+        """Mix of normal, NULL and UNSET params in one message."""
+        params = [b'data', None, _UNSET_VALUE, b'more', None]
+        msg = ExecuteMessage(query_id=b'qid', query_params=params,
+                             consistency_level=1)
+        raw = self._execute_msg_bytes(msg, protocol_version=4)
+        expected = self._expected_execute_body(b'qid', 1, params)
+        self.assertEqual(expected, raw)
+
+    def test_empty_bytes_param(self):
+        """An empty bytes value (length 0) must differ from NULL (length -1)."""
+        params = [b'']
+        msg = ExecuteMessage(query_id=b'qid', query_params=params,
+                             consistency_level=1)
+        raw = self._execute_msg_bytes(msg, protocol_version=4)
+        expected = self._expected_execute_body(b'qid', 1, params)
+        self.assertEqual(expected, raw)
+        # Verify it's NOT serialized as NULL: the actual (raw) body carries a
+        # zero length prefix followed by zero value bytes, never int32(-1)
+        self.assertNotIn(int32_pack(-1), raw)
+
+    def test_empty_query_params_list(self):
+        """An empty params list should write count=0 and nothing else."""
+        params = []
+        expected_params = self._reference_write_value_bytes(params)
+        self.assertEqual(expected_params, uint16_pack(0))
+        msg = ExecuteMessage(query_id=b'qid', query_params=params,
+                             consistency_level=1)
+        raw = self._execute_msg_bytes(msg, protocol_version=4)
+        expected = self._expected_execute_body(b'qid', 1, params)
+        self.assertEqual(expected, raw)
+
+    def test_none_query_params(self):
+        """When query_params is None, no param block or _VALUES_FLAG is written."""
+        msg1 = ExecuteMessage(query_id=b'qid', query_params=None,
+                              consistency_level=1)
+        raw1 = self._execute_msg_bytes(msg1, protocol_version=4)
+        expected1 = io.BytesIO()
+        write_string(expected1, b'qid')
+        write_consistency_level(expected1, 1)
+        write_byte(expected1, 0)  # flags: no _VALUES_FLAG, no param block follows
+        self.assertEqual(expected1.getvalue(), raw1)
+
+    def test_large_vector_param(self):
+        """Large parameter simulating a high-dimensional vector embedding."""
+        # 768-dimensional float32 vector = 3072 bytes
+        vector_bytes = struct.pack('768f', *([0.123456] * 768))
+        params = [vector_bytes]
+        msg = ExecuteMessage(query_id=b'qid', query_params=params,
+                             consistency_level=1)
+        raw = self._execute_msg_bytes(msg, protocol_version=4)
+        expected = self._expected_execute_body(b'qid', 1, params)
+        self.assertEqual(expected, raw)
+
+    def test_params_cross_direct_threshold(self):
+        """Mixed small and large (direct-written) params must serialize exactly."""
+        params = [b'\xab' * 30000, None, _UNSET_VALUE, b'\xcd' * 30000, b'x'] * 4
+        msg = ExecuteMessage(query_id=b'qid', query_params=params,
+                             consistency_level=1)
+        raw = self._execute_msg_bytes(msg, protocol_version=4)
+        expected = self._expected_execute_body(b'qid', 1, params)
+        self.assertEqual(expected, raw)
+
+    def test_query_message_with_params(self):
+        """QueryMessage (not just ExecuteMessage) uses the same code path."""
+        params = [b'val1', None, b'val2']
+        msg = QueryMessage(query='SELECT * FROM t WHERE k=? AND v=? AND w=?',
+                           consistency_level=1,
+                           query_params=params)
+        raw = io.BytesIO()
+        msg.send_body(raw, protocol_version=4)
+        expected = io.BytesIO()
+        write_longstring(expected, msg.query)
+        # _write_query_params writes consistency level, then the flags byte,
+        # then the param section
+        write_consistency_level(expected, 1)
+        write_byte(expected, _VALUES_FLAG)
+        expected.write(self._reference_write_value_bytes(params))
+        self.assertEqual(expected.getvalue(), raw.getvalue())
+
+    def test_proto_v3_vs_v4_params(self):
+        """The param encoding should be identical across protocol versions."""
+        params = [b'abc', None, b'xyz']
+        msg_v3 = ExecuteMessage(query_id=b'qid', query_params=params,
+                                consistency_level=1)
+        msg_v4 = ExecuteMessage(query_id=b'qid', query_params=params,
+                                consistency_level=1)
+        raw_v3 = self._execute_msg_bytes(msg_v3, protocol_version=3)
+        raw_v4 = self._execute_msg_bytes(msg_v4, protocol_version=4)
+        expected_v3 = self._expected_execute_body(b'qid', 1, params,
+                                                  protocol_version=3)
+        expected_v4 = self._expected_execute_body(b'qid', 1, params,
+                                                  protocol_version=4)
+        self.assertEqual(expected_v3, raw_v3)
+        self.assertEqual(expected_v4, raw_v4)
+
+    def test_proto_v5_params(self):
+        """On v5 the query flags are a 4-byte uint, then the same param bytes."""
+        params = [b'abc', None, b'xyz']
+        msg = ExecuteMessage(query_id=b'qid', query_params=params,
+                             consistency_level=1)
+        raw = self._execute_msg_bytes(msg, protocol_version=5)
+        expected = self._expected_execute_body(b'qid', 1, params,
+                                               protocol_version=5)
+        self.assertEqual(expected, raw)
+        # v5: query_id(5) + metadata-id sentinel(2) + consistency(2), then
+        # the 4-byte uint flags prefix
+        self.assertEqual(uint32_pack(_VALUES_FLAG), raw[9:13])
+        self.assertEqual(self._reference_write_value_bytes(params), raw[13:])
+
+    def test_encode_message_roundtrip(self):
+        """Full encode_message path exercises header + body framing."""
+        params = [b'roundtrip']
+        msg = QueryMessage(query='SELECT 1',
+                           consistency_level=1,
+                           query_params=params)
+        # encode_message returns the full on-wire frame
+        frame = ProtocolHandler.encode_message(msg, stream_id=1,
+                                               protocol_version=4,
+                                               compressor=None,
+                                               allow_beta_protocol_version=False,
+                                               protocol_features=None)
+        # both the pure-Python and Cython handlers return plain bytes
+        # (BytesIO.getvalue())
+        self.assertEqual(bytes, type(frame))
+        # 9-byte header as ProtocolHandler._write_header writes it, then body
+        body = io.BytesIO()
+        write_longstring(body, msg.query)
+        write_consistency_level(body, 1)
+        write_byte(body, _VALUES_FLAG)
+        body.write(self._reference_write_value_bytes(params))
+        expected_frame = (v3_header_pack(4, 0, 1, msg.opcode)
+                          + int32_pack(len(body.getvalue()))
+                          + body.getvalue())
+        self.assertEqual(expected_frame, frame)
+
+    def test_many_params(self):
+        """50 parameters to exercise the accumulation loop at scale."""
+        params = [b'param_%03d' % i for i in range(50)]
+        msg = ExecuteMessage(query_id=b'qid', query_params=params,
+                             consistency_level=1)
+        raw = self._execute_msg_bytes(msg, protocol_version=4)
+        expected = self._expected_execute_body(b'qid', 1, params)
+        self.assertEqual(expected, raw)
+
+    def test_single_null_param(self):
+        """Regression: a single NULL param should serialize correctly."""
+        params = [None]
+        msg = ExecuteMessage(query_id=b'qid', query_params=params,
+                             consistency_level=1)
+        raw = self._execute_msg_bytes(msg, protocol_version=4)
+        expected = self._expected_execute_body(b'qid', 1, params)
+        self.assertEqual(expected, raw)
+
+    def test_single_unset_param(self):
+        """Regression: a single UNSET param should serialize correctly."""
+        params = [_UNSET_VALUE]
+        msg = ExecuteMessage(query_id=b'qid', query_params=params,
+                             consistency_level=4)
+        raw = self._execute_msg_bytes(msg, protocol_version=4)
+        expected = self._expected_execute_body(b'qid', 4, params)
+        self.assertEqual(expected, raw)
+
+    # -- write-count behaviour --------------------------------------------
+
+    def test_all_small_params_single_write(self):
+        """All-small params: the whole param section is written in one call."""
+        params = [b'a' * 255, b'b' * 255, b'c' * 10, None, _UNSET_VALUE]
+        f = _WriteCountingStream()
+        msg = ExecuteMessage(query_id=b'qid', query_params=params,
+                             consistency_level=1)
+        msg.send_body(f, protocol_version=4)
+        expected = self._expected_execute_body(b'qid', 1, params)
+        self.assertEqual(expected, f.getvalue())
+        # query_id (2 writes), consistency, flags, then one joined param write
+        self.assertEqual(5, len(f.writes))
+        self.assertEqual(self._reference_write_value_bytes(params),
+                         f.writes[-1])
+
+    def test_253_params_single_param_section_write(self):
+        """253 params (the fast-path bound) still emit the whole param
+        section in exactly one write.
+
+        With 253 params the accumulated buffer peaks at
+        2 + 259 * 253 = 65529 bytes (the 2-byte count prefix plus at most
+        259 bytes per param: a 255-byte payload and its int32 length
+        prefix), below the 64KiB flush threshold, so the flush check can
+        never fire and the fast path skips it entirely."""
+        params = [b'a' * 255 for _ in range(253)]
+        f = _WriteCountingStream()
+        msg = ExecuteMessage(query_id=b'qid', query_params=params,
+                             consistency_level=1)
+        msg.send_body(f, protocol_version=4)
+        expected = self._expected_execute_body(b'qid', 1, params)
+        self.assertEqual(expected, f.getvalue())
+        # two writes for the query_id string, one for the consistency level,
+        # one for the flags byte, and one write for the whole param section
+        self.assertEqual(5, len(f.writes))
+        self.assertEqual(self._reference_write_value_bytes(params),
+                         f.writes[-1])
+
+    def test_254_params_boundary_still_single_write(self):
+        """254 params take the flush-accounting path, but the flush fires
+        exactly at the final param (2 + 259 * 254 = 65788 >= 64KiB) and
+        replaces the final join write, so the section is still one write."""
+        params = [b'a' * 255 for _ in range(254)]
+        f = _WriteCountingStream()
+        msg = ExecuteMessage(query_id=b'qid', query_params=params,
+                             consistency_level=1)
+        msg.send_body(f, protocol_version=4)
+        expected = self._expected_execute_body(b'qid', 1, params)
+        self.assertEqual(expected, f.getvalue())
+        self.assertEqual(5, len(f.writes))
+        self.assertEqual(self._reference_write_value_bytes(params),
+                         f.writes[-1])
+
+    def test_255_params_flush_mid_section(self):
+        """255 params force a mid-loop flush: the section is split across
+        two writes (>1), unlike the single-join fast path."""
+        params = [b'a' * 255 for _ in range(255)]
+        f = _WriteCountingStream()
+        msg = ExecuteMessage(query_id=b'qid', query_params=params,
+                             consistency_level=1)
+        msg.send_body(f, protocol_version=4)
+        expected = self._expected_execute_body(b'qid', 1, params)
+        self.assertEqual(expected, f.getvalue())
+        # query_id (2), consistency, flags, then the flush after param 254
+        # and the final join
+        self.assertEqual(6, len(f.writes))
+        for chunk in f.writes[4:]:
+            # a flush chunk holds at most one param beyond the flush
+            # threshold (its int32 length prefix + 255-byte payload)
+            self.assertLessEqual(
+                len(chunk),
+                _WRITE_QUERY_PARAMS_FLUSH_THRESHOLD
+                + 4 + _WRITE_QUERY_PARAMS_DIRECT_THRESHOLD - 1)
+
+    def test_small_n_fast_path_skips_flush_accounting(self):
+        """The <=253-param fast path must ignore the flush threshold
+        entirely: with the threshold patched down to a tiny value, 253
+        params still emit one write, while 254 params (accounting path)
+        flush mid-loop."""
+        params = [b'a' * 255 for _ in range(253)]
+        f = _WriteCountingStream()
+        msg = ExecuteMessage(query_id=b'qid', query_params=params,
+                             consistency_level=1)
+        with patch('cassandra.protocol._WRITE_QUERY_PARAMS_FLUSH_THRESHOLD',
+                   16):
+            msg.send_body(f, protocol_version=4)
+        expected = self._expected_execute_body(b'qid', 1, params)
+        self.assertEqual(expected, f.getvalue())
+        self.assertEqual(5, len(f.writes))
+        self.assertEqual(self._reference_write_value_bytes(params),
+                         f.writes[-1])
+
+        params = [b'a' * 255 for _ in range(254)]
+        f = _WriteCountingStream()
+        msg = ExecuteMessage(query_id=b'qid', query_params=params,
+                             consistency_level=1)
+        with patch('cassandra.protocol._WRITE_QUERY_PARAMS_FLUSH_THRESHOLD',
+                   16):
+            msg.send_body(f, protocol_version=4)
+        expected = self._expected_execute_body(b'qid', 1, params)
+        self.assertEqual(expected, f.getvalue())
+        # the accounting path honors the threshold: the section is written
+        # in several flush chunks
+        self.assertGreater(len(f.writes[4:]), 1)
+
+    def test_large_param_written_directly(self):
+        """A param >= the direct threshold (256 bytes) is written directly."""
+        # Literals, not the constant: derived inputs survived mutation testing
+        # for any threshold value; 256 here and 255 below pin it.
+        big = b'y' * 256
+        params = [b'x', None, big]
+        f = _WriteCountingStream()
+        msg = ExecuteMessage(query_id=b'qid', query_params=params,
+                             consistency_level=1)
+        msg.send_body(f, protocol_version=4)
+        expected = self._expected_execute_body(b'qid', 1, params)
+        self.assertEqual(expected, f.getvalue())
+        # query_id (2), consistency level (1), flags byte (1), joined prefix
+        # buffer (1), then the large value written directly (1)
+        self.assertEqual(6, len(f.writes))
+        self.assertEqual(big, f.writes[-1])
+        # the large value is not part of the joined prefix buffer write
+        self.assertNotIn(big, f.writes[4])
+
+    def test_param_below_direct_threshold_stays_buffered(self):
+        """A 255-byte param (one below the direct threshold) is joined into
+        the single param-section write, not written directly."""
+        small = b'a' * 255
+        params = [b'x', None, small]
+        f = _WriteCountingStream()
+        msg = ExecuteMessage(query_id=b'qid', query_params=params,
+                             consistency_level=1)
+        msg.send_body(f, protocol_version=4)
+        expected = self._expected_execute_body(b'qid', 1, params)
+        self.assertEqual(expected, f.getvalue())
+        # query_id (2), consistency, flags, one joined param write (255 B in it)
+        self.assertEqual(5, len(f.writes))
+        self.assertEqual(self._reference_write_value_bytes(params),
+                         f.writes[-1])
+
+    def test_flush_threshold_bounds_transient_buffer(self):
+        """2000 x 255-byte params force mid-loop flushes at the 64KB cap."""
+        params = [b'a' * 255 for _ in range(2000)]
+        f = _WriteCountingStream()
+        msg = ExecuteMessage(query_id=b'qid', query_params=params,
+                             consistency_level=1)
+        msg.send_body(f, protocol_version=4)
+        expected = self._expected_execute_body(b'qid', 1, params)
+        self.assertEqual(expected, f.getvalue())
+        # without the flush cap this ~518KB section would be one write;
+        # writes[4:] skips query_id (2), consistency and flags
+        param_writes = f.writes[4:]
+        self.assertGreater(len(param_writes), 1)
+        for chunk in param_writes:
+            # a flush chunk holds at most one param beyond the flush
+            # threshold (its int32 length prefix + 255-byte payload)
+            self.assertLessEqual(
+                len(chunk),
+                _WRITE_QUERY_PARAMS_FLUSH_THRESHOLD
+                + 4 + _WRITE_QUERY_PARAMS_DIRECT_THRESHOLD - 1)

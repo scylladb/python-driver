@@ -544,6 +544,17 @@ _PREPARED_WITH_KEYSPACE_FLAG = 0x01
 _PAGE_SIZE_BYTES_FLAG = 0x40000000
 _PAGING_OPTIONS_FLAG = 0x80000000
 
+# Values this big are written directly so they are never copied into a join.
+_WRITE_QUERY_PARAMS_DIRECT_THRESHOLD = 256
+
+# Flushing here bounds the join buffer, however many small values there are.
+_WRITE_QUERY_PARAMS_FLUSH_THRESHOLD = 64 * 1024
+
+# Most params whose buffer (2 + 259 each, 65529 B) stays under the flush cap.
+_WRITE_QUERY_PARAMS_FAST_PATH_MAX_PARAMS = (
+    (_WRITE_QUERY_PARAMS_FLUSH_THRESHOLD - 2)
+    // (_WRITE_QUERY_PARAMS_DIRECT_THRESHOLD + 3))
+
 
 class _QueryMessage(_MessageType):
 
@@ -603,9 +614,55 @@ class _QueryMessage(_MessageType):
             write_byte(f, flags)
 
         if self.query_params is not None:
-            write_short(f, len(self.query_params))
-            for param in self.query_params:
-                write_value(f, param)
+            # One join+write for small params instead of up to 2*N+1 writes; the
+            # flush accounting only runs where the buffer could reach the cap.
+            params = self.query_params
+            _int32_pack = int32_pack
+            parts = [uint16_pack(len(params))]
+            if len(params) <= _WRITE_QUERY_PARAMS_FAST_PATH_MAX_PARAMS:
+                # cannot reach _WRITE_QUERY_PARAMS_FLUSH_THRESHOLD
+                for param in params:
+                    if param is None:
+                        parts.append(_int32_pack(-1))
+                    elif param is _UNSET_VALUE:
+                        parts.append(_int32_pack(-2))
+                    else:
+                        n = len(param)
+                        parts.append(_int32_pack(n))
+                        if n >= _WRITE_QUERY_PARAMS_DIRECT_THRESHOLD:
+                            f.write(b"".join(parts))
+                            f.write(param)
+                            parts = []
+                        else:
+                            parts.append(param)
+                if parts:
+                    f.write(b"".join(parts))
+            else:
+                buffered = 2  # the count prefix in parts[0]
+                for param in params:
+                    if param is None:
+                        parts.append(_int32_pack(-1))
+                        buffered += 4
+                    elif param is _UNSET_VALUE:
+                        parts.append(_int32_pack(-2))
+                        buffered += 4
+                    else:
+                        n = len(param)
+                        parts.append(_int32_pack(n))
+                        if n >= _WRITE_QUERY_PARAMS_DIRECT_THRESHOLD:
+                            f.write(b"".join(parts))
+                            f.write(param)
+                            parts = []
+                            buffered = 0
+                        else:
+                            parts.append(param)
+                            buffered += n + 4
+                    if buffered >= _WRITE_QUERY_PARAMS_FLUSH_THRESHOLD:
+                        f.write(b"".join(parts))
+                        parts = []
+                        buffered = 0
+                if parts:
+                    f.write(b"".join(parts))
         if self.fetch_size:
             write_int(f, self.fetch_size)
         if self.paging_state:
@@ -680,9 +737,6 @@ class ExecuteMessage(_QueryMessage):
         return (self.skip_meta
                 and protocol_features is not None
                 and protocol_features.use_metadata_id)
-
-    def _write_query_params(self, f, protocol_version, protocol_features=None):
-        super(ExecuteMessage, self)._write_query_params(f, protocol_version, protocol_features)
 
     def send_body(self, f, protocol_version, protocol_features=None):
         write_string(f, self.query_id)
