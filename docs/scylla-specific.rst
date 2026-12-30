@@ -1,6 +1,53 @@
 Scylla Specific Features
 ========================
 
+.. _rack-aware-routing:
+
+Rack-aware routing
+------------------
+
+When an application runs in the same rack as some ScyllaDB nodes, configure
+:class:`~cassandra.policies.RackAwareRoundRobinPolicy` to try live hosts in
+that rack first, then hosts in other racks in the same datacenter. Remote
+datacenters are excluded by default. This is a preference for which node
+coordinates a request; it does not change the replication strategy or the
+request's consistency level.
+
+Use the datacenter and rack names reported by the cluster (for example, by
+``nodetool status``). In this example the application is near ``rack1`` in
+``dc1``. Replace those names and the contact point with your own:
+
+.. code-block:: python
+
+    from cassandra.cluster import Cluster, ExecutionProfile, EXEC_PROFILE_DEFAULT
+    from cassandra.policies import RackAwareRoundRobinPolicy
+
+    profile = ExecutionProfile(
+        load_balancing_policy=RackAwareRoundRobinPolicy(
+            local_dc="dc1", local_rack="rack1"
+        )
+    )
+    with Cluster(
+        contact_points=["127.0.0.1"],
+        execution_profiles={EXEC_PROFILE_DEFAULT: profile},
+    ) as cluster:
+        session = cluster.connect()
+        coordinator = session.execute("SELECT data_center, rack FROM system.local").one()
+        print(coordinator.data_center, coordinator.rack)
+
+The row from ``system.local`` describes the coordinator that answered *this*
+query. The example replaces the default load-balancing policy. To keep
+token-aware replica selection as well, wrap the rack-aware policy in
+:class:`~cassandra.policies.TokenAwarePolicy`. When the driver can identify
+the replicas for a request, it tries a live replica in another rack of the
+same datacenter before a non-replica in the local rack.
+
+On AWS, an Availability Zone name such as ``us-east-1a`` can identify a
+different physical zone in another account. Compare
+`Availability Zone IDs <https://docs.aws.amazon.com/ram/latest/userguide/working-with-az-ids.html>`_
+when matching an application to a cluster across accounts; pass the rack
+name the cluster actually reports, not the AZ ID unless that is its rack name.
+
 Shard Awareness
 ---------------
 
