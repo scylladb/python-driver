@@ -15,9 +15,12 @@ import unittest
 
 import datetime
 import tempfile
+import threading
 import time
 import uuid
 from binascii import unhexlify
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
 
 import cassandra
 from cassandra import util
@@ -562,6 +565,58 @@ try:
     utc_timezone = datetime.timezone.utc
 except AttributeError:
     utc_timezone = UTC()
+
+
+class VectorClassReuseTests(unittest.TestCase):
+    """Type caches key on vector classes, so a new class per parse makes them grow without bound."""
+
+    prefix = 'org.apache.cassandra.db.marshal.'
+
+    def vector(self, subtype, size):
+        return '%sVectorType(%s, %d)' % (self.prefix, subtype, size)
+
+    def test_repeated_parse_does_not_grow_the_caches(self):
+        inner = self.vector(self.prefix + 'Int32Type', 3)
+        for casstype in (inner,
+                         self.vector(inner, 2),
+                         '%sListType(%s)' % (self.prefix, inner)):
+            first = lookup_casstype(casstype)
+            sizes = len(VectorType._vector_cache), len(ListType._apply_parameters_cache)
+            for _ in range(5):
+                assert lookup_casstype(casstype) is first
+            assert (len(VectorType._vector_cache), len(ListType._apply_parameters_cache)) == sizes
+
+    def test_different_parameters_give_different_classes(self):
+        class _CustomVector(VectorType):
+            pass
+
+        base = VectorType.apply_parameters([Int32Type, 3], None)
+        others = [VectorType.apply_parameters([Int32Type, 4], None),
+                  VectorType.apply_parameters([FloatType, 3], None),
+                  VectorType.apply_parameters([base, 3], None),
+                  _CustomVector.apply_parameters([Int32Type, 3], None)]
+        assert len({base, *others}) == 5
+        assert (base.subtype, base.vector_size) == (Int32Type, 3)
+        assert issubclass(others[-1], _CustomVector)
+
+    def test_concurrent_misses_share_one_class(self):
+        class SlowMissCache(dict):
+            """Hold every first lookup until all threads have missed."""
+            barrier = threading.Barrier(4)
+            local = threading.local()
+
+            def get(self, key, default=None):
+                result = super().get(key, default)
+                if not getattr(self.local, 'waited', False):
+                    self.local.waited = True
+                    self.barrier.wait(timeout=10)
+                return result
+
+        with patch.object(VectorType, '_vector_cache', SlowMissCache()):
+            with ThreadPoolExecutor(4) as pool:
+                classes = list(pool.map(
+                    lambda _: VectorType.apply_parameters([Int32Type, 3], None), range(4)))
+        assert len(set(classes)) == 1
 
 
 class DateRangeTypeTests(unittest.TestCase):
