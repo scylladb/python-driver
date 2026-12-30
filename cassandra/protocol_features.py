@@ -29,12 +29,13 @@ class ProtocolFeatures(object):
     tablets_routing_v2 = False
     lwt_info = None
     use_metadata_id = False
+    is_scylla = False
 
     # Keyword-only so that independently developed protocol extensions can add
     # new fields without conflicting over positional-argument order.
     def __init__(self, *, rate_limit_error=None, shard_id=0, sharding_info=None,
                  tablets_routing_v1=False, tablets_routing_v2=False, lwt_info=None,
-                 use_metadata_id=False):
+                 use_metadata_id=False, is_scylla=False):
         self.rate_limit_error = rate_limit_error
         self.shard_id = shard_id
         self.sharding_info = sharding_info
@@ -42,6 +43,7 @@ class ProtocolFeatures(object):
         self.tablets_routing_v2 = tablets_routing_v2
         self.lwt_info = lwt_info
         self.use_metadata_id = use_metadata_id
+        self.is_scylla = is_scylla
 
     @staticmethod
     def parse_from_supported(supported):
@@ -51,9 +53,19 @@ class ProtocolFeatures(object):
         tablets_routing_v2 = ProtocolFeatures.parse_tablets_v2_info(supported)
         lwt_info = ProtocolFeatures.parse_lwt_info(supported)
         use_metadata_id = ProtocolFeatures.parse_use_metadata_id(supported)
+        is_scylla = ProtocolFeatures.detect_scylla(supported)
         return ProtocolFeatures(rate_limit_error=rate_limit_error, shard_id=shard_id, sharding_info=sharding_info,
                                 tablets_routing_v1=tablets_routing_v1, tablets_routing_v2=tablets_routing_v2,
-                                lwt_info=lwt_info, use_metadata_id=use_metadata_id)
+                                lwt_info=lwt_info, use_metadata_id=use_metadata_id, is_scylla=is_scylla)
+
+    @staticmethod
+    def detect_scylla(supported):
+        """
+        Detect ScyllaDB from any of its SUPPORTED extensions. The sharding
+        fields alone are not enough: the server omits them when
+        ``enable_shard_aware_drivers`` is false.
+        """
+        return any(key.startswith(('SCYLLA_', 'TABLETS_ROUTING_')) for key in supported)
 
     @staticmethod
     def maybe_parse_rate_limit_error(supported):
@@ -99,6 +111,11 @@ class ProtocolFeatures(object):
 
         if not (shard_id or shards_count or partitioner == "org.apache.cassandra.dht.Murmur3Partitioner" or
             sharding_algorithm == "biased-token-round-robin" or sharding_ignore_msb):
+            return 0, None
+
+        if shard_id is None or shards_count is None or sharding_ignore_msb is None:
+            # A non-None sharding_info must always mean usable shard routing.
+            log.warning("Incomplete Scylla sharding info in SUPPORTED (options=%s); disabling shard-aware routing", options)
             return 0, None
 
         return int(shard_id), _ShardingInfo(shard_id, shards_count, partitioner, sharding_algorithm, sharding_ignore_msb,

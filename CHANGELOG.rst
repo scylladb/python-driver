@@ -109,6 +109,12 @@ Bug Fixes
   it already did for ``keyspace`` and ``routing_key``. A batch on a tablet table
   can now be sent to the replicas and the shard of its tablet, when the driver
   knows them, instead of being routed by the token ring.
+* ScyllaDB nodes with ``enable_shard_aware_drivers: false`` are now recognized
+  as ScyllaDB. The driver used to treat them as Cassandra, and so tried the
+  unsupported ``system.peers_v2`` table first and left ``USING TIMEOUT`` out of
+  its metadata queries.
+* Trigger metadata is loaded again from Cassandra. Since 3.29.10 the schema
+  parser took every server for ScyllaDB, which has no triggers.
 
 Behavior Changes
 ----------------

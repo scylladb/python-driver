@@ -1487,7 +1487,7 @@ class DriverConfigReporter:
         # USING TIMEOUT is a ScyllaDB extension, so against anything else the
         # driver does not append it and there is no server-side limit to report:
         # ControlConnection._try_connect drops metadata_request_timeout on a
-        # connection with no sharding info, and this reports what the driver
+        # connection to anything else, and this reports what the driver
         # will do rather than only what it was configured to do. A configured
         # zero means the same thing, letting the server's own default apply.
         if is_scylla:

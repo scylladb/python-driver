@@ -64,13 +64,13 @@ class _FakeConnection(object):
     """
     Answers system_schema queries with canned rows keyed by the table named in
     the FROM clause. ``failures`` maps a table to the exception it fails with.
-    ``shard_id`` is what SchemaParserV3._is_not_scylla() looks at.
+    ``is_scylla`` is what SchemaParserV3._is_not_scylla() looks at.
     """
 
     def __init__(self, rows, scylla=True, tablets_routing_v2=False, failures=None):
         self.rows = rows
         self.failures = failures or {}
-        self.features = SimpleNamespace(shard_id=0 if scylla else None,
+        self.features = SimpleNamespace(is_scylla=scylla,
                                         tablets_routing_v2=tablets_routing_v2)
         self.queries = []
 

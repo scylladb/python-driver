@@ -371,7 +371,8 @@ class TestLocalPortMetadata:
         self.local_row['release_version'] = version
         self.local_row.pop('broadcast_port')
         self.local_row.pop('rpc_port')
-        self.connection.features.sharding_info = object() if scylla else None
+        # Not sharding_info: the server can disable shard awareness.
+        self.connection.features.is_scylla = scylla
         self.control._token_meta_enabled = tokens_enabled
         # Ignore remembered versions when querying a new connection.
         remembered_host = self.cluster.metadata.get_host_by_host_id(HOST_ID_1)
@@ -385,6 +386,17 @@ class TestLocalPortMetadata:
         host = self.cluster.metadata.get_host_by_host_id(HOST_ID_1)
         assert host.broadcast_port is None
         assert host.broadcast_rpc_port is None
+
+    @pytest.mark.parametrize('scylla', [True, False])
+    def test_scylla_without_sharding_info_is_not_cassandra(self, scylla):
+        self.cluster.metadata_request_timeout = 2
+        self.connection.features.is_scylla = scylla
+
+        self.control._try_connect(self.connection.endpoint)
+
+        assert self.connection.features.sharding_info is None
+        assert self.control._uses_peers_v2 is not scylla
+        assert (self.control._metadata_request_timeout is not None) is scylla
 
     @pytest.mark.parametrize('version', ['4.0.0.681', '2025.1.0'])
     @pytest.mark.parametrize('tokens_enabled', [True, False])
