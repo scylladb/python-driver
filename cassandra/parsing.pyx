@@ -16,6 +16,8 @@
 Module containing the definitions and declarations (parsing.pxd) for parsers.
 """
 
+from cassandra.deserializers cimport Deserializer
+
 cdef class ParseDesc:
     """Description of what structure to parse"""
 
@@ -24,7 +26,14 @@ cdef class ParseDesc:
         self.coltypes = coltypes
         self.column_encryption_policy = column_encryption_policy
         self.coldescs = coldescs
-        self.deserializers = deserializers
+        # External callers may still pass obj_array() or a list; tuple() is a no-op on tuples.
+        self.deserializers = tuple(deserializers)
+        # The row parsers read these with unchecked casts and indexing.
+        if len(self.deserializers) != len(colnames):
+            raise ValueError("deserializers must have one entry per column (%d)" % len(colnames))
+        for deserializer in self.deserializers:
+            if not isinstance(deserializer, Deserializer):
+                raise TypeError("Expected a Deserializer, got %r" % (deserializer,))
         self.protocol_version = protocol_version
         self.rowsize = len(colnames)
 

@@ -72,7 +72,7 @@ cdef class TupleRowParser(RowParser):
             get_buf(reader, &buf)
 
             # Deserialize bytes to python object
-            deserializer = desc.deserializers[i]
+            deserializer = <Deserializer>desc.deserializers[i]
             coldesc = desc.coldescs[i]
             uses_ce = ce_policy and ce_policy.contains_column(coldesc)
             try:
