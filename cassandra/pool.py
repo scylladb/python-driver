@@ -25,10 +25,6 @@ import copy
 import uuid
 from threading import Lock, RLock, Condition
 import weakref
-try:
-    from weakref import WeakSet
-except ImportError:
-    from cassandra.util import WeakSet  # NOQA
 
 from cassandra import AuthenticationFailed, _lifecycle
 from cassandra.connection import (ConnectionException, ConnectionSendError, EndPoint,

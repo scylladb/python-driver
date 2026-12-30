@@ -598,7 +598,7 @@ class TestAscii(BaseCassEngTestCase):
 
     def test_type_checking(self):
         Ascii().validate('string')
-        Ascii().validate(u'unicode')
+        Ascii().validate('unicode')
         Ascii().validate(bytearray('bytearray', encoding='ascii'))
 
         with pytest.raises(ValidationError):
@@ -721,7 +721,7 @@ class TestText(BaseCassEngTestCase):
 
     def test_type_checking(self):
         Text().validate('string')
-        Text().validate(u'unicode')
+        Text().validate('unicode')
         Text().validate(bytearray('bytearray', encoding='ascii'))
 
         with pytest.raises(ValidationError):

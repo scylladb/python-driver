@@ -416,4 +416,4 @@ Named tables are a way of querying a table without creating an class.  They're u
     user.objects()
     user.objects()[0]
 
-    # {u'pk': 1, u't': datetime.datetime(2014, 6, 26, 17, 10, 31, 774000)}
+    # {'pk': 1, 't': datetime.datetime(2014, 6, 26, 17, 10, 31, 774000)}

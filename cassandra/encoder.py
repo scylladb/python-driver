@@ -101,9 +101,10 @@ class Encoder(object):
 
     def cql_encode_unicode(self, val):
         """
-        Converts :class:`unicode` objects to UTF-8 encoded strings with quote escaping.
+        Escapes quotes in :class:`str` objects. Same as :meth:`cql_encode_str`,
+        kept for compatibility.
         """
-        return cql_quote(val.encode('utf-8'))
+        return cql_quote(val)
 
     def cql_encode_str(self, val):
         """

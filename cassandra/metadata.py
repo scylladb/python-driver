@@ -2389,7 +2389,7 @@ class SchemaParserV22(_SchemaParser):
 
                     # Some thrift tables define names in composite types (see PYTHON-192)
                     if not column_aliases and hasattr(comparator, 'fieldnames'):
-                        column_aliases = filter(None, comparator.fieldnames)
+                        column_aliases = [name for name in comparator.fieldnames if name]
             else:
                 is_compact = True
                 if column_aliases or not col_rows or is_dct_comparator:

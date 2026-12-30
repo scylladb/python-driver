@@ -22,14 +22,14 @@ from binascii import unhexlify
 import cassandra
 from cassandra import util
 from cassandra.cqltypes import (
-    CassandraType, DateRangeType, DateType, DecimalType,
+    AsciiType, CassandraType, DateRangeType, DateType, DecimalType,
     EmptyValue, LongType, SetType, UTF8Type,
     _cqltypes, cql_typename, int8_pack, int64_pack, int64_unpack, lookup_casstype,
     lookup_casstype_simple, parse_casstype_args,
     int32_pack, Int32Type, ListType, MapType, VectorType,
     FloatType
 )
-from cassandra.encoder import cql_quote
+from cassandra.encoder import Encoder, cql_quote
 from cassandra.pool import Host
 from cassandra.metadata import Token
 from cassandra.policies import ConvictionPolicy, SimpleConvictionPolicy
@@ -297,14 +297,14 @@ class TypeTests(unittest.TestCase):
 
     def test_write_read_string(self):
         with tempfile.TemporaryFile() as f:
-            value = u'test'
+            value = 'test'
             write_string(f, value)
             f.seek(0)
             assert read_string(f) == value
 
     def test_write_read_longstring(self):
         with tempfile.TemporaryFile() as f:
-            value = u'test'
+            value = 'test'
             write_longstring(f, value)
             f.seek(0)
             assert read_longstring(f) == value
@@ -329,8 +329,16 @@ class TypeTests(unittest.TestCase):
             f.seek(0)
             assert read_inet(f) == value
 
+    def test_text_types_serialize_str_and_bytes(self):
+        assert AsciiType.serialize('abc', 4) == b'abc'
+        assert AsciiType.serialize(b'abc', 4) == b'abc'
+        assert UTF8Type.serialize('\u00e9', 4) == b'\xc3\xa9'
+        assert UTF8Type.serialize(b'\xc3\xa9', 4) == b'\xc3\xa9'
+
+    def test_cql_encode_unicode(self):
+        assert Encoder().cql_encode_unicode("Fran\u00e7ois' caf\u00e9") == "'Fran\u00e7ois'' caf\u00e9'"
+
     def test_cql_quote(self):
-        assert cql_quote(u'test') == "'test'"
         assert cql_quote('test') == "'test'"
         assert cql_quote(0) == '0'
 
