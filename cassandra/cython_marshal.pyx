@@ -17,6 +17,9 @@
 from libc.stdint cimport (int8_t, int16_t, int32_t, int64_t,
                           uint8_t, uint16_t, uint32_t, uint64_t)
 from libc.string cimport memcpy
+from libc.math cimport isinf
+from cpython.bytes cimport PyBytes_AS_STRING, PyBytes_FromStringAndSize
+from cpython.float cimport PyFloat_AS_DOUBLE, PyFloat_CheckExact
 from cassandra.buffer cimport Buffer, buf_read, to_bytes
 
 cdef bint is_little_endian
@@ -50,6 +53,35 @@ cdef inline num_t unpack_num(Buffer *buf, num_t *dummy=NULL): # dummy pointer be
         memcpy(out, src, sizeof(num_t))
 
     return ret
+
+def pack_floats(values):
+    """
+    Pack a list or tuple of Python floats as big-endian 32-bit floats.
+    Returns None for anything else, so that the caller's struct handles it or raises.
+    """
+    if type(values) is not list and type(values) is not tuple:
+        return None
+    cdef Py_ssize_t i, n = len(values)
+    cdef bytes packed = PyBytes_FromStringAndSize(NULL, n * 4)
+    cdef unsigned char *out = <unsigned char *> PyBytes_AS_STRING(packed)
+    cdef double value
+    cdef float single
+    cdef uint32_t bits
+    for i in range(n):
+        item = values[i]
+        if not PyFloat_CheckExact(item):
+            return None
+        value = PyFloat_AS_DOUBLE(item)
+        single = <float> value
+        if isinf(single) and not isinf(value):
+            return None
+        memcpy(&bits, &single, 4)
+        out[0] = bits >> 24
+        out[1] = (bits >> 16) & 0xff
+        out[2] = (bits >> 8) & 0xff
+        out[3] = bits & 0xff
+        out += 4
+    return packed
 
 cdef varint_unpack(Buffer *term):
     """Unpack a variable-sized integer"""
