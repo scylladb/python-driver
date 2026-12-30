@@ -107,6 +107,11 @@ class AsyncioTimerTests(TimerTestMixin, unittest.TestCase):
         # Assert that the cancellation was honored
         assert not callback.was_invoked()
 
+    def test_timer_comparison_with_other_type(self):
+        timer = self.create_timer(60, lambda: None)
+        self.addCleanup(timer.cancel)
+        assert timer.__lt__(object()) is NotImplemented
+
 
 def _asyncio_only(cls):
     # Same gating as AsyncioTimerTests, so these run exactly where the timer

@@ -55,7 +55,7 @@ class AsyncioTimer(object):
         try:
             return self._handle < other._handle
         except AttributeError:
-            raise NotImplemented
+            return NotImplemented
 
     def cancel(self):
         self._handle.cancel()
