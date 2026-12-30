@@ -15,7 +15,6 @@
 import copy
 from datetime import datetime, timedelta
 from functools import partial
-import time
 from warnings import warn
 
 from cassandra.query import SimpleStatement, BatchType as CBatchType
@@ -27,7 +26,8 @@ from cassandra.cqlengine.operators import (InOperator, EqualsOperator, GreaterTh
                                            LessThanOrEqualOperator, ContainsOperator, BaseWhereOperator)
 from cassandra.cqlengine.statements import (WhereClause, SelectStatement, DeleteStatement,
                                             UpdateStatement, InsertStatement,
-                                            BaseCQLStatement, MapDeleteClause, ConditionalClause)
+                                            BaseCQLStatement, MapDeleteClause, ConditionalClause,
+                                            timestamp_micros)
 
 
 class QueryException(CQLEngineException):
@@ -233,10 +233,7 @@ class BatchQuery(object):
             if isinstance(self.timestamp, int):
                 ts = self.timestamp
             elif isinstance(self.timestamp, (datetime, timedelta)):
-                ts = self.timestamp
-                if isinstance(self.timestamp, timedelta):
-                    ts += datetime.now()  # Apply timedelta
-                ts = int(time.mktime(ts.timetuple()) * 1e+6 + ts.microsecond)
+                ts = timestamp_micros(self.timestamp)
             else:
                 raise ValueError("Batch expects a long, a timedelta, or a datetime")
 
