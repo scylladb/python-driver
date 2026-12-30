@@ -52,6 +52,7 @@ from cassandra.marshal import (int8_pack, int8_unpack, int16_pack, int16_unpack,
 from cassandra import util
 
 _little_endian_flag = 1  # we always serialize LE
+_DIGITS_TO_ASCII = bytes.maketrans(bytes(range(10)), b'0123456789')
 import ipaddress
 
 apache_cassandra_type_prefix = 'org.apache.cassandra.db.marshal.'
@@ -489,7 +490,7 @@ class DecimalType(_CassandraType):
                 sign, digits, exponent = Decimal(dec).as_tuple()
             except Exception:
                 raise TypeError("Invalid type for Decimal value: %r", dec)
-        unscaled = int(''.join([str(digit) for digit in digits]))
+        unscaled = int(bytes(digits).translate(_DIGITS_TO_ASCII))
         if sign:
             unscaled *= -1
         scale = int32_pack(-exponent)
