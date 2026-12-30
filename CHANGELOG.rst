@@ -109,9 +109,17 @@ Bug Fixes
   it already did for ``keyspace`` and ``routing_key``. A batch on a tablet table
   can now be sent to the replicas and the shard of its tablet, when the driver
   knows them, instead of being routed by the token ring.
+* The NumPy row parser now rejects a fixed-width value of the wrong size instead
+  of writing past the end of the array, and masks an empty value instead of
+  returning uninitialized memory.
 
 Behavior Changes
 ----------------
+* The NumPy row parser returns a ``vector`` column of ``float``, ``double``,
+  ``int`` or ``bigint`` as a 2D masked array of shape ``(rows, dimension)``
+  instead of a 1D array of Python lists. A NULL vector, previously ``None``, is a
+  fully masked row. Code that needs one object per row, such as
+  ``pandas.DataFrame``, must convert the array first.
 * ``TABLETS_ROUTING_V2`` is now negotiated under the wire name
   ``TABLETS_ROUTING_V2_EXPERIMENTAL_V2``, matching the revision of the
   experimental extension in ScyllaDB that adds a routing hint to ``BATCH``
