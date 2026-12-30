@@ -100,7 +100,7 @@ jobs:
         with:
           name: release-candidate
           path: ${{ runner.temp }}/candidate
-      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           python-version: '3.14'
       - name: Build candidate docs with a local tag and pinned tooling
@@ -171,7 +171,7 @@ jobs:
           path: ${{ runner.temp }}/docs
       - name: Validate and collect artifacts before granting credentials
         run: python3 "$RUNNER_TEMP/tools/stages.py" validate-artifacts --candidate "$RUNNER_TEMP/candidate" --builds "$RUNNER_TEMP/builds" --docs "$RUNNER_TEMP/docs" --output "$RUNNER_TEMP/validated"
-      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           python-version: '3.13'
           enable-cache: false
