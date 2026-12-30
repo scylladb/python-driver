@@ -74,7 +74,7 @@ version = { attr = "cassandra.__version__" }                  # any module attri
 readme = { file = "README.rst", content-type = "text/x-rst" }
 
 [build-system]
-requires = ["setuptools>=70", "Cython"]
+requires = ["setuptools>=70", "Cython>=3.1"]
 
 build-backend = "setuptools.build_meta"
 
@@ -179,7 +179,6 @@ environment = { CASS_DRIVER_BUILD_EXTENSIONS_ARE_MUST = "yes", CFLAGS = "-g0 -O3
 environment-pass = ["CASS_DRIVER_BUILD_CONCURRENCY"]
 skip = [
     "cp39*",
-    "cp3*t-*",
     "*i686",
     "*win32",
     "*musllinux*",
