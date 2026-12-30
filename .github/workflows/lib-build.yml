@@ -45,6 +45,12 @@ on:
         required: false
         default: true
 
+      use-cache:
+        description: "Restore and save shared caches. Set to false when the packages are published"
+        type: boolean
+        required: false
+        default: true
+
 permissions:
   contents: read
 
@@ -180,7 +186,7 @@ jobs:
         uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
         with:
           python-version: ${{ inputs.python-version }}
-          enable-cache: true
+          enable-cache: ${{ inputs.use-cache }}
 
       - name: Install cibuildwheel
         if: runner.os != 'Windows'
@@ -197,7 +203,7 @@ jobs:
           echo "CIBW_BUILD=cp3* pp311*" >> "$env:GITHUB_ENV"
 
       - name: Cache Conan
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && inputs.use-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.conan2
@@ -304,7 +310,7 @@ jobs:
         uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
         with:
           python-version: ${{ inputs.python-version }}
-          enable-cache: true
+          enable-cache: ${{ inputs.use-cache }}
 
       - name: Build sdist
         run: uv build --sdist

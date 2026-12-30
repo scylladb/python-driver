@@ -72,6 +72,7 @@ jobs:
     uses: ./.github/workflows/lib-build.yml
     with:
       source-bundle: release-candidate
+      use-cache: false
 
   integration:
     if: needs.candidate.outputs.release == 'true'
@@ -173,6 +174,7 @@ jobs:
       - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
         with:
           python-version: '3.13'
+          enable-cache: false
       - name: Check every distribution's rendering and metadata
         run: uvx --from 'twine==6.2.0' twine check --strict "$RUNNER_TEMP"/validated/packages/*
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
