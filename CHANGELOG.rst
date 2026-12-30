@@ -75,6 +75,9 @@ Features
   it logs the generic shard mismatch warning instead. Either way that pool stops
   choosing source ports for a while. The option's documentation is expanded
   (DRIVER-389).
+* Add ``cassandra.error_category.error_category()``, which tells whether a request
+  that failed may have run: it sorts any exception, including ``NoHostAvailable``,
+  into conclusive, intermittent or uncertain (DRIVER-1349).
 
 Bug Fixes
 ---------
