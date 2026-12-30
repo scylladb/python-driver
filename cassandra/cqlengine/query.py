@@ -1318,8 +1318,12 @@ class ModelQuerySet(AbstractQuerySet):
                 nulled_columns.add(col_name)
                 continue
 
+            n_assignments = len(us.assignments)
             us.add_update(col, val, operation=col_op)
-            updated_columns.add(col_name)
+            # an omitted clause (e.g. empty map update/remove) leaves its column
+            # out of the UPDATE, so its IF condition must stay on the DELETE
+            if len(us.assignments) > n_assignments:
+                updated_columns.add(col_name)
 
         if us.assignments:
             self._execute(us)
