@@ -472,6 +472,33 @@ class ProtocolFeaturesPlumbingTest(unittest.TestCase):
                                        allow_beta_protocol_version=False, protocol_features=features)
         assert msg.seen_features[0] is features
 
+    def test_encode_message_compresses_only_large_bodies_before_v5(self):
+        class Message(_MessageType):
+            opcode = 0x0A
+
+            def __init__(self, body):
+                self.body = body
+
+            def send_body(self, f, protocol_version, protocol_features=None):
+                f.write(self.body)
+
+        def frame(body, version, payload=None):
+            msg = Message(body)
+            msg.custom_payload = payload
+            return ProtocolHandler.encode_message(msg, stream_id=1, protocol_version=version,
+                                                  compressor=lambda b: b'<%d>' % len(b),
+                                                  allow_beta_protocol_version=False,
+                                                  protocol_features=ProtocolFeatures())
+
+        for version in (ProtocolVersion.V3, ProtocolVersion.V4, ProtocolVersion.DSE_V1):
+            for body in (b'', b'x' * 63):
+                assert frame(body, version) == struct.pack('>BBhBi', version, 0, 1, 0x0A, len(body)) + body
+            assert frame(b'x' * 64, version) == struct.pack('>BBhBi', version, 1, 1, 0x0A, 4) + b'<64>'
+        # v5 compresses whole segments instead
+        assert frame(b'x' * 500, ProtocolVersion.V5)[1] == 0
+        # the custom payload is part of the body: 2 + (2 + 1) + (4 + 1) bytes
+        assert frame(b'x' * 54, ProtocolVersion.V4, {'k': b'v'})[9:] == b'<64>'
+
     def test_encode_message_fails_without_protocol_features(self):
         msg = self.CapturingMessage()
 

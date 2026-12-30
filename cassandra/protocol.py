@@ -74,6 +74,9 @@ _message_types_by_opcode = {}
 
 _UNSET_VALUE = object()
 
+# lz4 makes smaller requests larger. Same default as ScyllaDB uses for responses.
+_MIN_COMPRESS_LENGTH = 64
+
 
 def register_class(cls):
     _message_types_by_opcode[cls.opcode] = cls
@@ -1175,30 +1178,27 @@ class _ProtocolHandler(object):
         if allow_beta_protocol_version:
             flags |= USE_BETA_FLAG
 
-        buff = io.BytesIO()
-        buff.seek(9)
-
         # With checksumming, the compression is done at the segment frame encoding
-        if (compressor and not ProtocolVersion.has_checksumming_support(protocol_version)):
-            body = io.BytesIO()
-            if msg.custom_payload:
-                write_bytesmap(body, msg.custom_payload)
-            msg.send_body(body, protocol_version, protocol_features)
-            body = body.getvalue()
+        compress = compressor and not ProtocolVersion.has_checksumming_support(protocol_version)
 
-            if len(body) > 0:
+        buff = io.BytesIO()
+        if not compress:
+            buff.seek(9)
+
+        if msg.custom_payload:
+            write_bytesmap(buff, msg.custom_payload)
+        msg.send_body(buff, protocol_version, protocol_features)
+
+        if compress:
+            # The body starts at 0 here, so getvalue() does not copy it
+            body = buff.getvalue()
+            if len(body) >= _MIN_COMPRESS_LENGTH:
                 body = compressor(body)
                 flags |= COMPRESSED_FLAG
+            return b''.join((v3_header_pack(protocol_version, flags, stream_id, msg.opcode),
+                             int32_pack(len(body)), body))
 
-            buff.write(body)
-            length = len(body)
-        else:
-            if msg.custom_payload:
-                write_bytesmap(buff, msg.custom_payload)
-            msg.send_body(buff, protocol_version, protocol_features)
-
-            length = buff.tell() - 9
-
+        length = buff.tell() - 9
         buff.seek(0)
         cls._write_header(buff, protocol_version, flags, stream_id, msg.opcode, length)
         return buff.getvalue()
