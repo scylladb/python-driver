@@ -148,6 +148,10 @@ _GRAPH_PAGING_MIN_DSE_VERSION = Version('6.8.0')
 
 _NOT_SET = object()
 
+# Shared by finished ResponseFutures, so that kept results don't each hold an Event. Never clear it.
+_FINISHED_EVENT = Event()
+_FINISHED_EVENT.set()
+
 
 def _cancel_and_notify(future):
     # A bare Future's cancel() doesn't wake concurrent.futures.wait() callers;
@@ -7936,8 +7940,8 @@ class ResponseFuture(object):
         self._make_query_plan()
         self._event = Event()
         self._errors = {}
-        self._callbacks = []
-        self._errbacks = []
+        self._callbacks = None
+        self._errbacks = None
         # Maps fallback (connection, request id) pairs to the callback this
         # future installed. Request ids may be reused as soon as a response
         # callback returns, while the future can remain pending for a retry,
@@ -8873,7 +8877,11 @@ class ResponseFuture(object):
                 raise self._final_exception
             self._page_generation += 1
             self.message.paging_state = self._paging_state
-            self._event.clear()
+            if self._event is _FINISHED_EVENT:
+                self._event = Event()
+            else:
+                # Keep the same Event: another thread may be waiting on it.
+                self._event.clear()
             self._final_result = _NOT_SET
             self._final_exception = None
             self._control_connection_query_attempted = False
@@ -9233,18 +9241,23 @@ class ResponseFuture(object):
             if self._retry_aborted or self._is_final():
                 return
             self._final_result = response
+            event = self._event
+            if self._paging_state is None:
+                # No more pages: release what only a pending request needs.
+                self._event = _FINISHED_EVENT
+                self.query_plan = ()
             # save off current callbacks inside lock for execution outside it
             # -- prevents case where _final_result is set, then a callback is
             # added and executed on the spot, then executed again as a
             # registered callback
             to_call = tuple(
                 partial(fn, response, *args, **kwargs)
-                for (fn, args, kwargs) in self._callbacks
+                for (fn, args, kwargs) in self._callbacks or ()
             )
 
         if self._metrics is not None:
             self._metrics.request_timer.addValue(time.time() - self._start_time)
-        self._event.set()
+        event.set()
 
         # apply each callback
         for callback_partial in to_call:
@@ -9275,7 +9288,7 @@ class ResponseFuture(object):
             # registered errback
             to_call = tuple(
                 partial(fn, response, *args, **kwargs)
-                for (fn, args, kwargs) in self._errbacks
+                for (fn, args, kwargs) in self._errbacks or ()
             )
 
         if abort_retry:
@@ -9396,7 +9409,10 @@ class ResponseFuture(object):
             ...     log.exception("Operation failed:")
 
         """
-        self._event.wait()
+        event = self._event
+        # wait() always locks; a fork could leave the shared Event's lock held.
+        if not event.is_set():
+            event.wait()
         if self._final_result is not _NOT_SET:
             return ResultSet(self, self._final_result)
         else:
@@ -9487,6 +9503,8 @@ class ResponseFuture(object):
             # Always add fn to self._callbacks, even when we're about to
             # execute it, to prevent races with functions like
             # start_fetching_next_page that reset _final_result
+            if self._callbacks is None:
+                self._callbacks = []
             self._callbacks.append((fn, args, kwargs))
             if self._final_result is not _NOT_SET:
                 run_now = True
@@ -9505,6 +9523,8 @@ class ResponseFuture(object):
             # Always add fn to self._errbacks, even when we're about to execute
             # it, to prevent races with functions like start_fetching_next_page
             # that reset _final_exception
+            if self._errbacks is None:
+                self._errbacks = []
             self._errbacks.append((fn, args, kwargs))
             if self._final_exception:
                 run_now = True
@@ -9542,8 +9562,8 @@ class ResponseFuture(object):
 
     def clear_callbacks(self):
         with self._callback_lock:
-            self._callbacks = []
-            self._errbacks = []
+            self._callbacks = None
+            self._errbacks = None
 
     def __str__(self):
         result = "(no result yet)" if self._final_result is _NOT_SET else self._final_result

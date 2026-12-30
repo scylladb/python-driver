@@ -27,7 +27,8 @@ from cassandra._lifecycle import LifecycleCoordinator
 from cassandra.metadata import Metadata
 from cassandra.cqltypes import Int32Type, ListType
 from cassandra.cluster import (Cluster, Session, ResponseFuture, NoHostAvailable, ProtocolVersion,
-                               ControlConnection, ControlConnectionQueryFallback, _NOT_SET)
+                               ControlConnection, ControlConnectionQueryFallback, _NOT_SET,
+                               _FINISHED_EVENT)
 from cassandra.connection import (Connection, ConnectionBusy, ConnectionException,
                                   ConnectionSendError, ConnectionShutdown,
                                   DefaultEndPoint)
@@ -952,6 +953,46 @@ class ResponseFutureTests(unittest.TestCase):
         rf._set_result(None, None, None, self.make_mock_response(expected_result[0], expected_result[1]))
         result = rf.result()[0]
         assert result == expected_result
+
+    def test_finished_future_releases_event_and_query_plan(self):
+        rf = self.make_response_future(self.make_session())
+        waiting = rf._event
+        rf._set_final_result(['row'])
+        assert waiting.is_set()
+        assert rf._event is _FINISHED_EVENT
+        assert rf.query_plan == ()
+        assert rf.result().one() == 'row'
+
+    def test_unfinished_paging_keeps_event_and_query_plan(self):
+        rf = self.make_response_future(self.make_session())
+        own_event, plan = rf._event, rf.query_plan
+        rf._paging_state = b'next'
+        rf._set_final_result(['row'])
+        assert rf._event is own_event and own_event.is_set()
+        assert rf.query_plan is plan
+        # A thread may already be waiting on this Event for the next page.
+        rf.send_request = Mock()
+        rf.start_fetching_next_page()
+        assert rf._event is own_event and not own_event.is_set()
+
+    def test_finished_result_does_not_lock_shared_event(self):
+        rf = self.make_response_future(self.make_session())
+        rf._set_final_result(['row'])
+        with patch.object(_FINISHED_EVENT, 'wait', side_effect=AssertionError):
+            assert rf.result().one() == 'row'
+
+    def test_fetching_next_page_never_clears_shared_event(self):
+        # A racing response can set the paging state after the future finished.
+        rf = self.make_response_future(self.make_session())
+        rf._set_final_result(['row'])
+        rf._paging_state = b'next'
+        rf.send_request = Mock()
+        rf.start_fetching_next_page()
+        assert _FINISHED_EVENT.is_set()
+        assert not rf._event.is_set()
+        rf._paging_state = None
+        rf._set_final_result(['last'])
+        assert rf.result().one() == 'last'
 
     def test_unknown_result_class(self):
         session = self.make_session()
@@ -3436,6 +3477,24 @@ class ResponseFutureTests(unittest.TestCase):
 
         callback.assert_called_once_with([expected_result], arg, **kwargs)
         callback2.assert_called_once_with([expected_result], arg2, **kwargs2)
+
+    def test_callbacks_lazily_allocated_and_cleared(self):
+        session = self.make_session()
+        rf = self.make_response_future(session)
+        rf.send_request()
+        # the synchronous path registers no callbacks, so no lists are allocated
+        assert rf._callbacks is None and rf._errbacks is None
+
+        rf.add_callback(Mock())
+        rf.add_errback(Mock())
+        rf.clear_callbacks()
+        assert rf._callbacks is None and rf._errbacks is None
+
+        callback = Mock()
+        rf.add_callback(callback)
+        rf.add_errback(Mock())
+        rf._set_result(None, None, None, self.make_mock_response(1, 2))
+        callback.assert_called_once_with([(1, 2)])
 
     def test_multiple_errbacks(self):
         session = self.make_session()
