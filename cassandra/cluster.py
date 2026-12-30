@@ -1266,7 +1266,10 @@ class Cluster(object):
 
     prepare_on_all_hosts = True
     """
-    Specifies whether statements should be prepared on all hosts, or just one.
+    Specifies whether statements should be prepared on all connected local hosts, or just one.
+
+    Hosts that the load balancing policies consider :attr:`~.HostDistance.REMOTE` are skipped: a statement
+    is prepared there when it is first executed, at the cost of an extra roundtrip for that request.
 
     This can reasonably be disabled on long-running applications with numerous clients preparing statements on startup,
     where a randomized initial condition of the load balancing policy can be expected to distribute prepares from
@@ -1275,7 +1278,8 @@ class Cluster(object):
 
     reprepare_on_up = True
     """
-    Specifies whether all known prepared statements should be prepared on a node when it comes up.
+    Specifies whether all known prepared statements should be prepared on a local node when it comes up.
+    As with :attr:`.prepare_on_all_hosts`, :attr:`~.HostDistance.REMOTE` nodes are skipped.
 
     May be used to avoid overwhelming a node on return, or if it is supposed that the node was only marked down due to
     network. If statements are not reprepared, they are prepared on the first execution, causing
@@ -3385,7 +3389,9 @@ class Cluster(object):
 
     def _prepare_host(self, host, continuation, failed):
         # Empty preparation keeps the common notification path synchronous.
-        if not self.reprepare_on_up or not self._prepared_statements:
+        # Remote hosts rarely serve requests; they prepare on first use.
+        if (not self.reprepare_on_up or not self._prepared_statements or
+                self.profile_manager.distance(host) == HostDistance.REMOTE):
             continuation()
             return
         token = self._lifecycle.begin_preparation(host)
@@ -4314,13 +4320,14 @@ class Session(object):
 
     def prepare_on_all_hosts(self, query, excluded_host, keyspace=None):
         """
-        Prepare the given query on all hosts, excluding ``excluded_host``.
+        Prepare the given query on all local hosts, excluding ``excluded_host``.
         Intended for internal use only.
         """
         futures = []
         for pool in tuple(self._pools.values()):
             host = pool.host
-            if host != excluded_host and host.is_up:
+            if (host != excluded_host and host.is_up and
+                    self._profile_manager.distance(host) != HostDistance.REMOTE):
                 future = ResponseFuture(self, PrepareMessage(query=query, keyspace=keyspace),
                                             None, self.default_timeout)
 

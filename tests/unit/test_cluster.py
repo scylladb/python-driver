@@ -278,6 +278,38 @@ class ClusterTest(unittest.TestCase):
         assert set(cluster.control_connection._application_sessions) == set()
         assert cluster.control_connection._get_application_keyspace() is _NOT_SET
 
+    def test_statements_are_prepared_in_advance_on_local_hosts_only(self):
+        cluster = Cluster()
+        self.addCleanup(cluster.shutdown)
+        distances = {}
+        cluster.profile_manager = Mock()
+        cluster.profile_manager.distance.side_effect = distances.get
+        cluster._prepared_statements = {b'id': Mock()}
+        cluster._prepare_all_queries = Mock()
+
+        pools = {}
+        for i, distance in enumerate((HostDistance.LOCAL_RACK, HostDistance.LOCAL,
+                                      HostDistance.REMOTE), start=1):
+            host = Host("127.0.0.%d" % i, SimpleConvictionPolicy, host_id=uuid.uuid4())
+            host.set_up()
+            cluster.metadata.add_or_return_host(host)
+            distances[host] = distance
+            pools[host] = Mock(host=host)
+        rack, local, remote = pools
+
+        session = new_session_with_pool_state(pools)
+        session.cluster = cluster
+        session._profile_manager = cluster.profile_manager
+        with patch('cassandra.cluster.ResponseFuture') as future:
+            session.prepare_on_all_hosts("SELECT 1", excluded_host=None)
+        assert future.return_value._query.call_args_list == [call(rack), call(local)]
+
+        for host in pools:
+            ready = Event()
+            cluster._prepare_host(host, ready.set, Mock())
+            assert ready.wait(10)
+        assert cluster._prepare_all_queries.call_args_list == [call(rack), call(local)]
+
     def test_on_add_waits_until_every_session_pool_is_scheduled(self):
         cluster = Cluster()
         self.addCleanup(cluster.shutdown)

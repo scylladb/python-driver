@@ -24,7 +24,7 @@ from cassandra.protocol import ErrorMessage, SyntaxException
 from cassandra.query import (PreparedStatement, BoundStatement, SimpleStatement,
                              BatchStatement, BatchType, dict_factory, TraceUnavailable)
 from cassandra.cluster import NoHostAvailable, ExecutionProfile, EXEC_PROFILE_DEFAULT, Cluster
-from cassandra.policies import RoundRobinPolicy, WhiteListRoundRobinPolicy
+from cassandra.policies import HostDistance, RoundRobinPolicy, WhiteListRoundRobinPolicy
 from tests.integration import use_singledc, PROTOCOL_VERSION, BasicSharedKeyspaceUnitTestCase, \
     greaterthanprotocolv3, MockLoggingHandler, get_supported_protocol_versions, local, get_cluster, setup_keyspace, \
     greaterthanorequalcass40, TestCluster, xfail_scylla, xfail_scylla_version_lt, \
@@ -569,6 +569,33 @@ class PreparedStatementArgTest(unittest.TestCase):
             for host in clus.metadata.all_hosts():
                 session.execute(select_statement, (1, ), host=host)
             assert 2 == mock_handler.get_message_count('debug', "Re-preparing")
+
+    def test_prepare_skips_remote_hosts(self):
+        """
+        With the default settings, a statement is prepared in advance on local
+        hosts, and on first use on remote ones.
+        """
+        class OneRemoteHostPolicy(RoundRobinPolicy):
+            def distance(self, host):
+                return HostDistance.REMOTE if host.address.endswith('.3') else HostDistance.LOCAL
+
+            def make_query_plan(self, working_keyspace=None, query=None):
+                return sorted(super().make_query_plan(working_keyspace, query), key=self.distance)
+
+        with MockLoggingHandler().set_module_name(cluster.__name__) as mock_handler:
+            clus = TestCluster(execution_profiles={
+                EXEC_PROFILE_DEFAULT: ExecutionProfile(load_balancing_policy=OneRemoteHostPolicy())})
+            self.addCleanup(clus.shutdown)
+            session = clus.connect(wait_for_all_pools=True)
+
+            # A unique alias, because servers keep statements prepared by earlier runs.
+            select_statement = session.prepare(
+                "SELECT k AS k_%s FROM test3rf.test WHERE k = ?" % uuid.uuid4().hex)
+            reprepared = []
+            for host in sorted(clus.metadata.all_hosts(), key=lambda h: h.address):
+                session.execute(select_statement, (1, ), host=host)
+                reprepared.append(mock_handler.get_message_count('debug', "Re-preparing"))
+            assert reprepared == [0, 0, 1]
 
     def test_prepare_batch_statement(self):
         """

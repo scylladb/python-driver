@@ -26,6 +26,13 @@ Compatibility Changes
   its own address. Earlier releases sent every connection to such a node to
   ``Cluster.port``, so in mixed direct and proxied deployments that enable the option,
   the nodes' shard-aware port must now be reachable as well.
+* Prepared statements are no longer prepared in advance on ``HostDistance.REMOTE``
+  hosts, neither by ``Session.prepare()`` nor when such a host is added or comes up.
+  They are prepared there on first use, which costs that request one extra roundtrip
+  per statement, also right after a failover to another data center. Qualify table
+  names with their keyspace if the session keyspace changes after a statement was
+  prepared, or if sessions with different keyspaces share it.
+  Policies that ignore remote hosts, as the default one does, are unaffected (#988).
 
 Removed
 -------
