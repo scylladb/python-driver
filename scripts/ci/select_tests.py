@@ -13,7 +13,7 @@ import warnings
 
 ROOT = Path(__file__).resolve().parents[2]
 SUPPORT_FILES = {
-    ".gitattributes", ".gitignore", ".github/dependabot.yml",
+    ".gitattributes", ".gitignore",
     "CONTRIBUTING.rst", "CHANGELOG.rst", "LICENSE",
 }
 INTEGRATION = ["tests/integration/standard", "tests/integration/cqlengine"]

@@ -61,7 +61,7 @@ class SelectionTests(unittest.TestCase):
             "CONTRIBUTING.rst", "CHANGELOG.rst", "AGENTS.md", "LICENSE",
             ".github/pull_request_template.md",
             ".github/ISSUE_TEMPLATE/bug.md",
-            ".gitignore", ".gitattributes", ".github/dependabot.yml",
+            ".gitignore", ".gitattributes",
         ])
         self.assertEqual(plan["mode"], "none")
         self.assertEqual(plan["unit"], [])

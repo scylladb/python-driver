@@ -13,6 +13,9 @@ on:
         description: "target os to build for: linux,macos-x86,macos-arm,windows,linux-aarch64"
         default: "linux,macos-x86,macos-arm,windows,linux-aarch64"
 
+permissions:
+  contents: read
+
 jobs:
   build:
     uses: ./.github/workflows/lib-build.yml
