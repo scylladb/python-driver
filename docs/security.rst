@@ -31,8 +31,12 @@ For example, suppose Cassandra is setup with its default
 Custom Authenticators
 ^^^^^^^^^^^^^^^^^^^^^
 If you're using something other than Cassandra's ``PasswordAuthenticator``,
-:class:`~.SaslAuthProvider` is provided for generic SASL authentication mechanisms,
-utilizing the ``pure-sasl`` package.
+:class:`~.SaslAuthProvider` is provided for generic SASL authentication mechanisms.
+Its bundled SASL client retains the ANONYMOUS, PLAIN, EXTERNAL, CRAM-MD5,
+DIGEST-MD5, and GSSAPI mechanisms, including callback-based credentials and
+mechanism-specific keyword arguments. GSSAPI requires the optional ``kerberos``
+package on Unix or ``winkerberos`` on Windows. The client is derived from
+``pure-sasl`` 0.6.2; its original MIT notice is included in ``cassandra/sasl.py``.
 If these do not suit your needs, you may need to create your own subclasses of
 :class:`~.AuthProvider` and :class:`~.Authenticator`.  You can use the Sasl classes
 as example implementations.

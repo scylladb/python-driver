@@ -45,7 +45,6 @@ dev = [
     # Keep the patched 9.x range without a literal "<": cibuildwheel runs
     # test-group installs through cmd.exe, where "<" is input redirection.
     "pytest~=9.1",
-    "pure-sasl",
     "cryptography>=42.0",
     "cython>=3.2",
     "setuptools",
