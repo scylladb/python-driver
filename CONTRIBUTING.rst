@@ -221,7 +221,7 @@ Selection follows these rules:
 
 * Documentation/support-only changes select no driver tests. This includes
   ordinary ``docs/`` pages, Markdown files, ``CONTRIBUTING.rst``, ``CHANGELOG.rst``, ``LICENSE``,
-  ``.gitignore``, ``.gitattributes``, and ``.github/dependabot.yml``.
+  ``.gitignore``, and ``.gitattributes``.
   Applicable docs builds and release-note classification continue.
 * A changed standalone Python test under ``tests/unit/`` or the standard and
   cqlengine integration suites selects that file. Modules imported by other
