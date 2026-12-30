@@ -10,9 +10,10 @@ import unittest
 
 import itertools
 import uuid
+from functools import total_ordering
 
-from cassandra.connection import (ClientRoutesEndPoint, DefaultEndPoint,
-                                  SniEndPointFactory, UnixSocketEndPoint)
+from cassandra.connection import (ClientRoutesEndPoint, DefaultEndPoint, EndPoint,
+                                  SniEndPoint, SniEndPointFactory, UnixSocketEndPoint)
 
 from unittest.mock import patch
 
@@ -165,3 +166,97 @@ class TlsSessionCacheKeyTest(unittest.TestCase):
                          UnixSocketEndPoint('/tmp/a'),
                          ClientRoutesEndPoint(uuid.uuid4(), None, '10.0.0.1', 9042)):
             hash(endpoint.tls_session_cache_key)
+
+
+def _endpoints_in_sort_order():
+    """
+    Return endpoints of every built-in kind in the order they sort in. Some
+    share their address, or their address and port, with an endpoint of
+    another kind: comparing such endpoints field by field used to fail or
+    give answers that depended on the order of the operands.
+    """
+    return [
+        UnixSocketEndPoint('/tmp/a.sock'),
+        UnixSocketEndPoint('/tmp/cql.sock'),
+        DefaultEndPoint('/tmp/cql.sock', 9042),
+        DefaultEndPoint('10.0.0.1', 9042),
+        DefaultEndPoint('10.0.0.1', 9142),
+        DefaultEndPoint('proxy.example.com', 9042),
+        SniEndPoint('proxy.example.com', 'node-a', 9042),
+        SniEndPoint('proxy.example.com', 'node-b', 9042),
+        ClientRoutesEndPoint(uuid.UUID(int=1), None, '10.0.0.1', 9042),
+        ClientRoutesEndPoint(uuid.UUID(int=1), None, '10.0.0.1'),
+        ClientRoutesEndPoint(uuid.UUID(int=2), None, '10.0.0.1', 9042),
+    ]
+
+
+@total_ordering
+class _AddressEndPoint(EndPoint):
+    """An application-defined endpoint kind with its own ordering."""
+
+    def __init__(self, address):
+        self._address = address
+
+    @property
+    def address(self):
+        return self._address
+
+    def __eq__(self, other):
+        return isinstance(other, _AddressEndPoint) and self.address == other.address
+
+    def __hash__(self):
+        return hash(self.address)
+
+    def __lt__(self, other):
+        return self.address < other.address
+
+
+class EndPointOrderingTest(unittest.TestCase):
+
+    def test_sorts_endpoints_of_mixed_kinds(self):
+        expected = _endpoints_in_sort_order()
+        for shift in range(len(expected)):
+            endpoints = expected[shift:] + expected[:shift]
+            assert sorted(endpoints) == expected
+            assert sorted(reversed(endpoints)) == expected
+
+    def test_comparisons_agree_with_equality_for_every_pair(self):
+        # The two lists hold distinct but equal objects, so that equal
+        # endpoints are compared as well.
+        for (i, a), (j, b) in itertools.product(
+                enumerate(_endpoints_in_sort_order()),
+                enumerate(_endpoints_in_sort_order())):
+            assert (a < b) == (i < j), (a, b)
+            assert (a <= b) == (i <= j), (a, b)
+            assert (a > b) == (i > j), (a, b)
+            assert (a >= b) == (i >= j), (a, b)
+            assert (a == b) == (i == j), (a, b)
+            if a == b:
+                assert hash(a) == hash(b), (a, b)
+
+    def test_subclass_sorts_with_the_kind_it_derives_from(self):
+        class AliasEndPoint(DefaultEndPoint):
+            pass
+
+        alias = AliasEndPoint('10.0.0.1', 9042)
+        default = DefaultEndPoint('10.0.0.1', 9042)
+
+        assert alias == default and default == alias
+        assert not alias < default and not default < alias
+        assert UnixSocketEndPoint('/tmp/cql.sock') < alias < DefaultEndPoint('10.0.0.2', 9042)
+        assert alias < SniEndPoint('10.0.0.1', 'node-a', 9042)
+
+    def test_other_objects_decide_comparisons_with_them(self):
+        endpoint = DefaultEndPoint('10.0.0.1', 9042)
+
+        assert endpoint.__lt__('10.0.0.1') is NotImplemented
+        with self.assertRaises(TypeError):
+            endpoint < '10.0.0.2'
+        with self.assertRaises(TypeError):
+            sorted([UnixSocketEndPoint('/tmp/cql.sock'), 9042])
+
+        custom = _AddressEndPoint('10.0.0.0')
+        assert endpoint.__lt__(custom) is NotImplemented
+        # Both operand orders reach the custom kind's own ordering.
+        assert custom < endpoint and endpoint > custom
+        assert not endpoint < custom and not custom > endpoint
