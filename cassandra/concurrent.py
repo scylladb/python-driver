@@ -13,11 +13,11 @@
 # limitations under the License.
 
 
-from collections import namedtuple
+from collections import deque, namedtuple
 from concurrent.futures import Future
-from heapq import heappush, heappop
 from itertools import cycle
 from operator import index
+from _thread import start_new_thread
 from threading import Condition, Thread
 
 from cassandra.cluster import ResultSet, EXEC_PROFILE_DEFAULT
@@ -49,7 +49,10 @@ def execute_concurrent(session, statements_and_parameters, concurrency=100, rais
       memory footprint when the results set will be large -- results are yielded
       as they return instead of materializing the entire list at once. The trade for lower memory
       footprint is marginal CPU overhead (more thread coordination and sorting out-of-order results
-      on-the-fly).
+      on-the-fly). While the consumer is busy, at most 100 times `concurrency` statements are
+      submitted ahead of it; beyond that, submission waits until it asks for more. If the
+      iterator is closed early, the remaining statements are still executed and their results
+      are discarded. CPython closes it as soon as it is dropped; elsewhere, call its ``close()``.
 
     `execution_profile` argument is the execution profile to use for this
     request, and is passed directly to :meth:`Session.execute_async`. In
@@ -113,19 +116,8 @@ class _ConcurrentExecutor(object):
         self._current = 0
         self._exec_count = 0
         self._executing = False
+        self._pending_executions = deque()
         self._stopped = False
-
-    def execute(self, concurrency, fail_fast):
-        self._fail_fast = fail_fast
-        self._results_queue = []
-        self._current = 0
-        self._exec_count = 0
-        self._stopped = False
-        with self._condition:
-            for n in range(concurrency):
-                if not self._execute_next():
-                    break
-        return self._results()
 
     def _execute_next(self):
         # lock must be held
@@ -137,7 +129,9 @@ class _ConcurrentExecutor(object):
             self._execute(idx, statement, params)
             return True
         except StopIteration:
-            pass
+            # Never advance an exhausted caller iterator again.
+            self._stopped = True
+            return False
 
     def _execute(self, idx, statement, params):
         # When execute_async completes synchronously (e.g. immediate timeout),
@@ -145,58 +139,159 @@ class _ConcurrentExecutor(object):
         # -> _execute.  Without protection this recurses once per remaining
         # statement and blows the stack.
         #
-        # ``_executing`` marks that we are already inside this method higher up
-        # the call stack.  When a synchronous callback re-enters, we just stash
-        # the pending work in ``_pending_executions`` and let the outermost
-        # invocation drain it in a loop -- no recursion.
+        # ``_executing`` marks that we are inside this method higher up the
+        # stack; re-entrant calls queue their work in ``_pending_executions``
+        # and the outermost call drains it in a loop -- no recursion.
         if self._executing:
             self._pending_executions.append((idx, statement, params))
             return
 
         self._executing = True
-        self._pending_executions = [(idx, statement, params)]
+        pending = self._pending_executions
         try:
-            while self._pending_executions:
-                p_idx, p_statement, p_params = self._pending_executions.pop(0)
+            while True:
                 try:
                     future = self.session.execute_async(
-                        p_statement, p_params,
+                        statement, params,
                         execution_profile=self._execution_profile)
-                    args = (future, p_idx)
+                    # Plain functions + self in args: no bound method per request.
+                    args = (self, future, idx)
                     future.add_callbacks(
                         callback=self._on_success, callback_args=args,
                         errback=self._on_error, errback_args=args)
                 except Exception as exc:
-                    self._put_result(exc, p_idx, False)
+                    self._put_result(exc, idx, False)
+                if not pending:
+                    break
+                idx, statement, params = pending.popleft()
         finally:
             self._executing = False
 
-    def _on_success(self, result, future, idx):
+    @staticmethod
+    def _on_success(result, executor, future, idx):
         future.clear_callbacks()
-        self._put_result(ResultSet(future, result), idx, True)
+        executor._put_result(ResultSet(future, result), idx, True)
 
-    def _on_error(self, result, future, idx):
-        self._put_result(result, idx, False)
+    @staticmethod
+    def _on_error(result, executor, future, idx):
+        executor._put_result(result, idx, False)
 
 
 class ConcurrentExecutorGenResults(_ConcurrentExecutor):
 
+    # Unyielded statements allowed while the consumer is busy, as a multiple of
+    # concurrency. Not applied while it waits: then a slow request is to blame, not it.
+    _window_factor = 100
+
+    _owed = 0  # submissions skipped because the window was full; the consumer makes up for them
+    _waiting = False
+    _abandoned = False
+    _input_error = None
+
+    def execute(self, concurrency, fail_fast):
+        self._fail_fast = fail_fast
+        # Completed, not yet yielded results by idx.
+        self._completed = {}
+        self._window = concurrency * self._window_factor
+        # Held throughout, so no other thread can complete a request while the flag is set.
+        with self._condition:
+            self._consumer_pulling = True
+            try:
+                for n in range(concurrency):
+                    if not self._execute_next():
+                        break
+            except BaseException:
+                self._abandoned = True  # nobody will read the results
+                raise
+            finally:
+                self._consumer_pulling = False
+        results = self._results()
+        next(results)  # start it, so that closing it runs its cleanup even if it is never read
+        return results
+
+    def _execute_next(self):
+        # lock must be held
+        if self._stopped:
+            return False
+        if self._exec_count - self._current >= self._window and not (self._waiting or self._abandoned):
+            self._owed += 1
+            return True
+        try:
+            (idx, (statement, params)) = next(self._enum_statements)
+        except StopIteration:
+            self._stopped = True
+            return False
+        except BaseException as exc:
+            self._stopped = True
+            # Don't delay Ctrl-C, sys.exit() etc. on the consumer's own thread.
+            if self._consumer_pulling and not isinstance(exc, Exception):
+                raise
+            # The caller's iterable failed; lost on an IO thread, so _results() raises it in order.
+            if self._abandoned:
+                self._log_input_error(exc)
+            else:
+                self._input_error = exc
+            return False
+        self._exec_count += 1
+        self._execute(idx, statement, params)
+        return True
+
     def _put_result(self, result, idx, success):
         with self._condition:
-            heappush(self._results_queue, (idx, ExecutionResult(success, result)))
+            # First completion wins; a future reports again when the consumer
+            # pages its result and a later page fails.
+            completed = self._completed
+            if idx < self._current or idx in completed:
+                return
+            if not self._abandoned:
+                completed[idx] = ExecutionResult(success, result)
+            # The consumer only ever waits for the next result in order.
+            awaited = idx == self._current
+            if awaited:
+                self._waiting = False
             if not success and self._fail_fast:
                 self._stopped = True
             else:
                 self._execute_next()
-            self._condition.notify()
+            if awaited:
+                self._condition.notify()
+
+    def _execute_owed(self):
+        # lock must be held
+        self._consumer_pulling = True
+        try:
+            self._execute_next()
+            self._owed -= 1  # still owed if interrupted, e.g. by Ctrl-C
+        finally:
+            self._consumer_pulling = False
+
+    def _execute_abandoned(self):
+        with self._condition:
+            self._completed.clear()
+            if self._input_error is not None:
+                self._log_input_error(self._input_error)
+            while self._owed:
+                self._owed -= 1
+                self._execute_next()
+
+    def _log_input_error(self, exc):
+        log.error("The statements iterable of a closed results generator failed; "
+                  "its remaining statements are not executed", exc_info=exc)
 
     def _results(self):
-        with self._condition:
-            while self._current < self._exec_count:
-                while not self._results_queue or self._results_queue[0][0] != self._current:
-                    self._condition.wait()
-                while self._results_queue and self._results_queue[0][0] == self._current:
-                    _, res = heappop(self._results_queue)
+        completed = self._completed
+        try:
+            yield  # execute() advances to here
+            with self._condition:
+                while self._current < self._exec_count:
+                    while self._current not in completed:
+                        self._waiting = True
+                        if self._owed:
+                            self._execute_owed()
+                        else:
+                            self._condition.wait()
+                    res = completed.pop(self._current)
+                    self._current += 1
                     try:
                         self._condition.release()
                         if self._fail_fast and not res[0]:
@@ -204,38 +299,95 @@ class ConcurrentExecutorGenResults(_ConcurrentExecutor):
                         yield res
                     finally:
                         self._condition.acquire()
-                    self._current += 1
+                    if self._owed:
+                        self._execute_owed()
+                if self._input_error is not None:
+                    exc, self._input_error = self._input_error, None
+                    raise exc
+        finally:
+            if self._input_error is not None or not self._stopped:
+                # Closed early: run the remaining statements without keeping their results.
+                # The garbage collector may close a generator on any thread, whatever locks it
+                # holds, so take none here: not even those of Thread.start() or an executor.
+                self._abandoned = True
+                try:
+                    start_new_thread(self._execute_abandoned, ())
+                except RuntimeError as exc:  # thread limit, or interpreter shutdown
+                    # Logging takes a lock too, but nothing else is left to report this.
+                    log.warning("Cannot execute the remaining statements of a closed "
+                                "results generator: %s", exc)
 
 
 class ConcurrentExecutorListResults(_ConcurrentExecutor):
 
     _exception = None
+    _input_error = None
 
     def execute(self, concurrency, fail_fast):
         self._exception = None
-        return super(ConcurrentExecutorListResults, self).execute(concurrency, fail_fast)
+        self._input_error = None
+        # Grown as indexes complete; never sized from len() of a possibly lazy input.
+        self._result_list = []
+        self._fail_fast = fail_fast
+        self._current = 0
+        self._exec_count = 0
+        self._stopped = False
+        with self._condition:
+            try:
+                for n in range(concurrency):
+                    if not self._execute_next():
+                        break
+            except BaseException as exc:
+                # The caller's iterable failed; surfaced by _results().
+                self._stopped = True
+                self._input_error = exc
+        return self._results()
 
     def _put_result(self, result, idx, success):
-        self._results_queue.append((idx, ExecutionResult(success, result)))
         with self._condition:
+            # First completion wins, so that no statement is ever counted twice.
+            results = self._result_list
+            size = len(results)
+            if idx < size:
+                if results[idx] is not None:
+                    return
+                results[idx] = ExecutionResult(success, result)
+            else:
+                if idx > size:
+                    results.extend([None] * (idx - size))
+                results.append(ExecutionResult(success, result))
             self._current += 1
             if not success and self._fail_fast:
                 self._stopped = True
                 if self._exception is None:
                     self._exception = result
                 self._condition.notify()
-            elif not self._execute_next() and self._current == self._exec_count:
-                self._condition.notify()
+            else:
+                try:
+                    has_next = self._execute_next()
+                except BaseException as exc:
+                    # The caller's iterable failed; on an IO thread this would be lost.
+                    self._stopped = True
+                    self._input_error = exc
+                    self._condition.notify()
+                    return
+                if not has_next and self._current == self._exec_count:
+                    self._condition.notify()
 
     def _results(self):
         with self._condition:
             while self._current < self._exec_count:
+                if self._input_error is not None:
+                    raise self._input_error
                 if self._exception is not None and self._fail_fast:
                     raise self._exception
                 self._condition.wait()
+        if self._input_error is not None:
+            raise self._input_error
         if self._exception is not None and self._fail_fast:  # raise the exception even if there was no wait
             raise self._exception
-        return [r[1] for r in sorted(self._results_queue)]
+        # A copy: a late report must not write into the caller's list.
+        return self._result_list[:]
 
 
 

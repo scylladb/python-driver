@@ -3868,6 +3868,10 @@ class Session(object):
         If `results_generator` is :const:`False`, results are returned after
         all requests finish. If it is :const:`True`, an iterator yields results
         in input order as they become available, reducing peak memory use.
+        At most 100 times `concurrency` statements are submitted ahead of a
+        busy consumer. If the iterator is closed early, the remaining
+        statements are still executed and their results discarded. CPython
+        closes it as soon as it is dropped; elsewhere, call its ``close()``.
 
         `execution_profile` is passed to :meth:`execute_async` for every
         request. In legacy configuration mode, each request uses
