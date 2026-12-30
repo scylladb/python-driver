@@ -198,6 +198,18 @@ class TypeTests(unittest.TestCase):
         assert 3 == ctype.vector_size
         assert FloatType == ctype.subtype
 
+    def test_parse_udt_with_all_digit_names(self):
+        """Hex-encoded names such as 'address' can be all digits, but are not vector dimensions."""
+        marshal = 'org.apache.cassandra.db.marshal.'
+        for keyspace, name in (('ks', 'address'), ('123', 'person')):
+            with self.subTest(keyspace=keyspace, name=name):
+                ctype = parse_casstype_args('{0}VectorType({0}UserType({1},{2},6e:{0}VectorType({0}Int32Type, 3)), 2)'.format(
+                    marshal, keyspace, name.encode().hex()))
+                assert ctype.vector_size == 2
+                udt = ctype.subtype
+                assert (udt.keyspace, udt.typename, udt.fieldnames) == (keyspace, name, ('n',))
+                assert udt.subtypes[0].vector_size == 3
+
     def test_parse_casstype_vector_of_vectors(self):
         inner_type = "org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.FloatType, 4)"
         ctype = parse_casstype_args("org.apache.cassandra.db.marshal.VectorType(%s, 3)" % (inner_type))

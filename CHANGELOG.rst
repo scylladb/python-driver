@@ -78,6 +78,9 @@ Features
 
 Bug Fixes
 ---------
+* Using a vector of a user-defined type no longer fails with ``AttributeError``
+  when the hex form of the type's name is all digits, as for ``address``, or when
+  the keyspace name is all digits.
 * Exclude Cython-generated C sources from distributions while retaining the
   handwritten C extensions (CASSPYTHON-21).
 * Skip libev callbacks after the Python interpreter has shut down, before
