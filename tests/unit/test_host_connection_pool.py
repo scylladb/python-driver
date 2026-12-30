@@ -20,7 +20,7 @@ from cassandra.shard_info import _ShardingInfo
 
 import unittest
 from threading import Barrier, Thread, Event, Lock, RLock
-from unittest.mock import Mock, NonCallableMagicMock, MagicMock, PropertyMock, patch
+from unittest.mock import Mock, NonCallableMagicMock, MagicMock, PropertyMock, call, patch
 
 from cassandra import AuthenticationFailed
 from cassandra.cluster import Cluster, Session, ShardAwareOptions
@@ -4397,3 +4397,46 @@ def test_fresh_initial_success_retry_survives_its_add_completion(
     assert not scheduled
     listener.on_add.assert_called_once_with(host)
     assert not healthy.is_shutdown
+
+
+def test_pool_reuses_session_tablet_without_second_lookup():
+    # The session looks the tablet up once; the pool must not repeat it.
+    tablet = Mock()
+    tablet.get_replica_shard_id.return_value = 3
+    pool = Mock(spec=HostConnection, is_shutdown=False, supports_tablet_routing=True, _connections={3: Mock(orphaned_threshold_reached=False)})
+    pool._session.cluster.shard_aware_options.disable = False
+    pool.host.sharding_info = Mock()
+    pool._session.cluster.metadata._tablets.get_tablet_for_key.side_effect = AssertionError("second lookup")
+    HostConnection._get_connection_for_routing_key(
+        pool, b'k', 'ks', 'tb', routing_token=Mock(), routing_tablet=tablet)
+    tablet.get_replica_shard_id.assert_called_once()
+
+
+def test_pool_looks_up_tablet_when_only_token_given():
+    # A caller passing routing_token without routing_tablet must still get tablet routing.
+    tablet = Mock()
+    tablet.get_replica_shard_id.return_value = 3
+    conn = Mock(orphaned_threshold_reached=False)
+    pool = Mock(spec=HostConnection, is_shutdown=False, supports_tablet_routing=True, _connections={3: conn})
+    pool._session.cluster.shard_aware_options.disable = False
+    pool.host.sharding_info = Mock()
+    lookup = pool._session.cluster.metadata._tablets.get_tablet_for_key
+    lookup.return_value = tablet
+    assert HostConnection._get_connection_for_routing_key(
+        pool, b'k', 'ks', 'tb', routing_token=Mock()) is conn
+    lookup.assert_called_once()
+    tablet.get_replica_shard_id.assert_called_once()
+
+
+def test_pool_looks_tablet_up_again_after_stream_wait():
+    # The tablet may have moved during the wait, so only the first selection uses the caller's.
+    tablet = Mock()
+    full = Mock(is_closed=False, in_flight=1, max_request_id=1, keyspace=None, lock=Lock())
+    free = Mock(is_closed=False, in_flight=0, max_request_id=1, keyspace=None, lock=Lock(),
+                get_request_id=Mock(return_value=7))
+    pool = Mock(spec=HostConnection, _keyspace=None, _stream_available_condition=MagicMock())
+    pool._get_connection_for_routing_key.side_effect = [full, free]
+    assert HostConnection.borrow_connection(
+        pool, 1.0, b'k', 'ks', 'tb', routing_token='t', routing_tablet=tablet) == (free, 7)
+    assert pool._get_connection_for_routing_key.call_args_list == [
+        call(b'k', 'ks', 'tb', 't', tablet), call(b'k', 'ks', 'tb', 't')]
