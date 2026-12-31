@@ -9639,25 +9639,25 @@ class ResultSet(object):
         return self
 
     def next(self):
-        try:
+        while True:
+            try:
+                return next(self._page_iter)
+            except StopIteration:
+                if not self.response_future.has_more_pages:
+                    if not self._list_mode:
+                        self._current_rows = []
+                    raise
+
+            if not self.response_future._continuous_paging_session:
+                self.fetch_next_page()
+                self._page_iter = iter(self._current_rows)
+
+                # Some servers can return empty pages in this case; Scylla is known to do
+                # so in some circumstances. Loop rather than recursing so long runs of
+                # consecutive empty pages do not exhaust the call stack.
+                continue
+
             return next(self._page_iter)
-        except StopIteration:
-            if not self.response_future.has_more_pages:
-                if not self._list_mode:
-                    self._current_rows = []
-                raise
-
-        if not self.response_future._continuous_paging_session:
-            self.fetch_next_page()
-            self._page_iter = iter(self._current_rows)
-
-            # Some servers can return empty pages in this case; Scylla is known to do
-            # so in some circumstances.  Guard against this by recursing to handle
-            # the next(iter) call.  If we have an empty page in that case it will
-            # get handled by the StopIteration handler when we recurse.
-            return self.next()
-
-        return next(self._page_iter)
 
     __next__ = next
 
