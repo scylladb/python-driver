@@ -126,11 +126,11 @@ To compile the extensions, ensure that GCC and the Python headers are available.
 
 On Ubuntu and Debian, this can be accomplished by running::
 
-    $ sudo apt-get install gcc python-dev
+    $ sudo apt-get install gcc python3-dev
 
 On RedHat and RedHat-based systems like CentOS and Fedora::
 
-    $ sudo yum install gcc python-devel
+    $ sudo dnf install gcc python3-devel
 
 On OS X, homebrew installations of Python should provide the necessary headers.
 
