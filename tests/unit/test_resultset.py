@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import sys
 import unittest
 from unittest.mock import Mock, PropertyMock, patch
 
@@ -52,6 +53,46 @@ class ResultSetTests(unittest.TestCase):
         rs = ResultSet(response_future, [])
         itr = iter(rs)
         assertListEqual(list(itr), expected)
+
+    def test_iter_paged_with_many_empty_pages(self):
+        expected = [0, 1, 2]
+        empty_pages = sys.getrecursionlimit() + 100
+        pages = [ResultSet(Mock(), []) for _ in range(empty_pages)] + [ResultSet(Mock(), expected)]
+        page_idx = 0
+
+        response_future = Mock(_continuous_paging_session=None)
+
+        def next_page():
+            nonlocal page_idx
+            page = pages[page_idx]
+            page_idx += 1
+            return page
+
+        type(response_future).has_more_pages = PropertyMock(side_effect=lambda: page_idx < len(pages))
+        response_future.result.side_effect = next_page
+
+        rs = ResultSet(response_future, [])
+        assertListEqual(list(rs), expected)
+        assert response_future.start_fetching_next_page.call_count == empty_pages + 1
+
+    def test_iter_paged_with_many_empty_pages_exhausted(self):
+        empty_pages = sys.getrecursionlimit() + 100
+        page_idx = 0
+
+        response_future = Mock(_continuous_paging_session=None)
+
+        def next_page():
+            nonlocal page_idx
+            page_idx += 1
+            return ResultSet(Mock(), [])
+
+        type(response_future).has_more_pages = PropertyMock(side_effect=lambda: page_idx < empty_pages)
+        response_future.result.side_effect = next_page
+
+        rs = ResultSet(response_future, [])
+        assertListEqual(list(rs), [])
+        assert rs.current_rows == []
+        assert response_future.start_fetching_next_page.call_count == empty_pages
 
     def test_list_non_paged(self):
         # list access on RS for backwards-compatibility
