@@ -109,6 +109,9 @@ Bug Fixes
   it already did for ``keyspace`` and ``routing_key``. A batch on a tablet table
   can now be sent to the replicas and the shard of its tablet, when the driver
   knows them, instead of being routed by the token ring.
+* The Cython LZ4 codec no longer releases the GIL for frames under 2 KiB.
+  Releasing it on every small frame forced GIL handoffs between driver threads,
+  costing more CPU and context switches than the compression itself.
 
 Behavior Changes
 ----------------
