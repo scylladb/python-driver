@@ -109,6 +109,9 @@ Bug Fixes
   it already did for ``keyspace`` and ``routing_key``. A batch on a tablet table
   can now be sent to the replicas and the shard of its tablet, when the driver
   knows them, instead of being routed by the token ring.
+* ``Session.wait_for_schema_agreement()`` no longer always fails when the session
+  has another ``row_factory`` than the default, such as ``dict_factory``. Its
+  requests also no longer go through the session's ``client_protocol_handler``.
 
 Behavior Changes
 ----------------

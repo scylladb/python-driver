@@ -5736,7 +5736,7 @@ class Session(object):
                         continue
 
                     row = rows.one()
-                    schema_version = getattr(row, "schema_version", None) if row is not None else None
+                    schema_version = row[0] if row is not None else None
                     mismatches[schema_version].append(host.endpoint)
                 else:
                     errors[host.endpoint] = OperationTimedOut(last_host=host, timeout=max(0.0, deadline - time.time()))
@@ -5769,11 +5769,14 @@ class Session(object):
     def _query_local_schema_version(self, host: Host, query: str, deadline: float) -> Future:
         remaining = max(0.0, deadline - time.time())
         try:
-            response_future = self.execute_async(
-                query,
-                timeout=self._schema_agreement_query_timeout(remaining),
-                host=host,
-            )
+            # Not execute_async(), because the row_factory and the
+            # client_protocol_handler that the application chose for the session
+            # are only for the application's own requests.
+            response_future = self._create_response_future(
+                query, None, False, None,
+                timeout=self._schema_agreement_query_timeout(remaining), host=host)
+            response_future.row_factory = tuple_factory
+            response_future.send_request()
         except OperationTimedOut as timeout:
             log.debug("[session] Timed out waiting for schema version from %s: %s", host, timeout)
             raise
@@ -5781,7 +5784,7 @@ class Session(object):
             log.debug("[session] Error querying schema version from %s: %s", host, exc)
             raise
 
-        # execute_async returns cassandra.cluster.ResponseFuture, which does not have bulk waiting logic for it.
+        # response_future is a cassandra.cluster.ResponseFuture, which does not have bulk waiting logic for it.
         # That is why _query_local_schema_version returns concurrent.futures.Future
         #  so that schema agreement logic could use concurrent.futures.wait_futures to wait on them.
         # schema_version_future is an adapter between cassandra.cluster.ResponseFuture and concurrent.futures.Future

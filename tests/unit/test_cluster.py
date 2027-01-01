@@ -33,16 +33,16 @@ import uuid
 from cassandra import ConsistencyLevel, DriverException, Timeout, Unavailable, RequestExecutionException, ReadTimeout, WriteTimeout, CoordinationFailure, ReadFailure, WriteFailure, FunctionFailure, AlreadyExists,\
     InvalidRequest, Unauthorized, AuthenticationFailed, OperationTimedOut, UnsupportedOperation, RequestValidationException, ConfigurationException, ProtocolVersion
 from cassandra.cluster import _Scheduler, Session, Cluster, ResultSet, SchemaAgreementScope, ControlConnectionQueryFallback, default_lbp_factory, \
-    ExecutionProfile, ProfileManager, _ConfigMode, EXEC_PROFILE_DEFAULT, _NOT_SET
+    ExecutionProfile, ProfileManager, ResponseFuture, _ConfigMode, EXEC_PROFILE_DEFAULT, _NOT_SET
 from cassandra.connection import (Connection, ConnectionBusy, ConnectionException,
                                   DefaultEndPoint)
-from cassandra.protocol import OverloadedErrorMessage
+from cassandra.protocol import OverloadedErrorMessage, ProtocolHandler
 from cassandra.ssl_session_cache import SSLSessionCache
 from cassandra.driver_config import DriverConfigReporter
 from cassandra.metadata import Metadata
 from cassandra.pool import Host, _HostReconnectionHandler
 from cassandra.policies import DCAwareRoundRobinPolicy, ExponentialReconnectionPolicy, HostDistance, RetryPolicy, RoundRobinPolicy, DowngradingConsistencyRetryPolicy, SimpleConvictionPolicy
-from cassandra.query import SimpleStatement, named_tuple_factory, tuple_factory
+from cassandra.query import SimpleStatement, dict_factory, named_tuple_factory, tuple_factory
 from tests.unit.utils import (mock_session_pools, move_host, new_session_with_pool_state,
                               run_isolated_subprocess)
 from tests import connection_class
@@ -5531,8 +5531,10 @@ class SessionTest(unittest.TestCase):
             if isinstance(self._outcome, Exception):
                 errback(self._outcome, *errback_args, **errback_kwargs)
             else:
-                row = SimpleNamespace(schema_version=self._outcome)
-                callback([row], *callback_args, **callback_kwargs)
+                callback([(self._outcome,)], *callback_args, **callback_kwargs)
+
+        def send_request(self):
+            pass
 
         def add_callbacks(self, callback, errback,
                           callback_args=(), callback_kwargs=None,
@@ -5555,7 +5557,7 @@ class SessionTest(unittest.TestCase):
         def result(self):
             if isinstance(self._outcome, Exception):
                 raise self._outcome
-            return ResultSet(self, [SimpleNamespace(schema_version=self._outcome)])
+            return ResultSet(self, [(self._outcome,)])
 
     def setUp(self):
         if connection_class is None:
@@ -5566,7 +5568,7 @@ class SessionTest(unittest.TestCase):
         return self.MockSchemaVersionFuture(outcome)
 
     def _host_query_count(self, session, target_host):
-        return sum(1 for call in session.execute_async.call_args_list if call.kwargs.get('host') is target_host)
+        return sum(1 for call in session._create_response_future.call_args_list if call.kwargs.get('host') is target_host)
 
     def _new_schema_agreement_session(self, schema_versions, distances=None):
         hosts = []
@@ -5595,14 +5597,12 @@ class SessionTest(unittest.TestCase):
             session._pools[host] = self.MockPool(host, connection)
             connections[host] = connection
 
-        def execute_async(query, parameters=None, trace=False,
-                            custom_payload=None, execution_profile=None,
-                            paging_state=None, timeout=None, host=None, execute_as=None):
+        def create_response_future(query, parameters, trace, custom_payload, timeout, host):
             connection = connections[host]
             outcome = connection.future_outcomes.pop(0) if len(connection.future_outcomes) > 1 else connection.future_outcomes[0]
             return self._mock_schema_future(outcome)
 
-        session.execute_async = Mock(side_effect=execute_async)
+        session._create_response_future = Mock(side_effect=create_response_future)
 
         return session, hosts, connections
 
@@ -5749,7 +5749,7 @@ class SessionTest(unittest.TestCase):
         session, hosts, _ = self._new_schema_agreement_session(["a"] * 11)
 
         assert session.wait_for_schema_agreement(wait_time=1)
-        assert [call.kwargs['host'] for call in session.execute_async.call_args_list] == list(hosts)
+        assert [call.kwargs['host'] for call in session._create_response_future.call_args_list] == list(hosts)
 
     @mock_session_pools
     def test_wait_for_schema_agreement_rack_scope_only_queries_local_rack_connections(self, *_):
@@ -5786,6 +5786,24 @@ class SessionTest(unittest.TestCase):
 
         assert self._host_query_count(session, hosts[0]) == 0
         assert self._host_query_count(session, hosts[1]) == 1
+
+    @mock_session_pools
+    def test_wait_for_schema_agreement_ignores_session_settings(self, *_):
+        """
+        The session's row_factory and client_protocol_handler are only for the
+        application's requests, not for this one.
+        """
+        cluster = Cluster(protocol_version=4)
+        self.addCleanup(cluster.shutdown)
+        host = Host("127.0.0.1", SimpleConvictionPolicy, host_id=uuid.uuid4())
+        session = Session(cluster, [host])
+        session.row_factory = dict_factory
+        session.client_protocol_handler = Mock()
+        with patch.object(ResponseFuture, 'send_request', autospec=True) as send_request:
+            session._query_local_schema_version(host, "SELECT schema_version FROM system.local", time.time() + 1)
+        response_future, = send_request.call_args.args
+        assert response_future.row_factory is tuple_factory
+        assert response_future._protocol_handler is ProtocolHandler
 
     @mock_session_pools
     def test_wait_for_schema_agreement_rejects_unknown_scope(self, *_):
