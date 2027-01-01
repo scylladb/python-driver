@@ -75,6 +75,10 @@ Features
   it logs the generic shard mismatch warning instead. Either way that pool stops
   choosing source ports for a while. The option's documentation is expanded
   (DRIVER-389).
+* ``CREATE``, ``ALTER`` and ``DROP`` statements no longer wait about a second in
+  a cluster of several nodes. The session that changed the schema now asks each
+  node for its schema version, instead of waiting for the versions to appear in
+  ``system.peers`` of one node (#453).
 
 Bug Fixes
 ---------
@@ -109,6 +113,9 @@ Bug Fixes
   it already did for ``keyspace`` and ``routing_key``. A batch on a tablet table
   can now be sent to the replicas and the shard of its tablet, when the driver
   knows them, instead of being routed by the token ring.
+* ``Session.wait_for_schema_agreement()`` no longer always fails when the session
+  has another ``row_factory`` than the default, such as ``dict_factory``. Its
+  requests also no longer go through the session's ``client_protocol_handler``.
 
 Behavior Changes
 ----------------

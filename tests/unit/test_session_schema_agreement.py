@@ -50,8 +50,10 @@ class MockSchemaVersionFuture:
         if isinstance(self._outcome, Exception):
             errback(self._outcome, *errback_args, **errback_kwargs)
         else:
-            row = SimpleNamespace(schema_version=self._outcome)
-            callback([row], *callback_args, **callback_kwargs)
+            callback([(self._outcome,)], *callback_args, **callback_kwargs)
+
+    def send_request(self):
+        pass
 
     def add_callbacks(self, callback, errback,
                       callback_args=(), callback_kwargs=None,
@@ -74,11 +76,11 @@ class MockSchemaVersionFuture:
     def result(self):
         if isinstance(self._outcome, Exception):
             raise self._outcome
-        return ResultSet(self, [SimpleNamespace(schema_version=self._outcome)])
+        return ResultSet(self, [(self._outcome,)])
 
 
 def _host_query_count(session, target_host):
-    return sum(1 for call in session.execute_async.call_args_list if call.kwargs.get("host") is target_host)
+    return sum(1 for call in session._create_response_future.call_args_list if call.kwargs.get("host") is target_host)
 
 
 def _new_session(schema_versions, distances=None, metadata_request_timeout=timedelta(seconds=2), timeout=2.0):
@@ -115,14 +117,12 @@ def _new_session(schema_versions, distances=None, metadata_request_timeout=timed
         session._pools[host] = MockPool(host)
         connections[host] = connection
 
-    def execute_async(query, parameters=None, trace=False,
-                     custom_payload=None, execution_profile=None,
-                     paging_state=None, timeout=None, host=None, execute_as=None):
+    def create_response_future(query, parameters, trace, custom_payload, timeout, host):
         connection = connections[host]
         outcome = connection.future_outcomes.pop(0) if len(connection.future_outcomes) > 1 else connection.future_outcomes[0]
         return MockSchemaVersionFuture(outcome)
 
-    session.execute_async = Mock(side_effect=execute_async)
+    session._create_response_future = Mock(side_effect=create_response_future)
 
     return session, hosts, connections
 
@@ -146,7 +146,7 @@ def test_wait_for_schema_agreement_rejects_non_positive_wait_time(wait_time):
     with pytest.raises(ValueError, match="wait_time must be greater than 0"):
         session.wait_for_schema_agreement(wait_time=wait_time)
 
-    assert session.execute_async.call_count == 0
+    assert session._create_response_future.call_count == 0
 
 
 def test_wait_for_schema_agreement_returns_false_when_no_hosts_match_scope(monkeypatch):
@@ -155,7 +155,7 @@ def test_wait_for_schema_agreement_returns_false_when_no_hosts_match_scope(monke
     monkeypatch.setattr(cluster_module, "time", clock)
 
     assert session.wait_for_schema_agreement(wait_time=1) is False
-    assert session.execute_async.call_count == 0
+    assert session._create_response_future.call_count == 0
     assert clock.clock == pytest.approx(1.0)
 
 
@@ -168,10 +168,10 @@ def test_wait_for_schema_agreement_uses_host_targeted_session_queries():
         ControlConnection._SELECT_SCHEMA_LOCAL,
         timedelta(seconds=2),
     )
-    assert session.execute_async.call_count == 2
-    assert [call.args[0] for call in session.execute_async.call_args_list] == [expected_query, expected_query]
-    assert [call.kwargs["host"] for call in session.execute_async.call_args_list] == hosts
-    for call in session.execute_async.call_args_list:
+    assert session._create_response_future.call_count == 2
+    assert [call.args[0] for call in session._create_response_future.call_args_list] == [expected_query, expected_query]
+    assert [call.kwargs["host"] for call in session._create_response_future.call_args_list] == hosts
+    for call in session._create_response_future.call_args_list:
         assert 0 < call.kwargs["timeout"] <= 0.1
 
 
@@ -192,13 +192,11 @@ def test_wait_for_schema_agreement_queries_hosts_in_order_under_one_deadline(mon
     clock = FakeTime()
     monkeypatch.setattr(cluster_module, "time", clock)
 
-    def execute_async(query, parameters=None, trace=False,
-                     custom_payload=None, execution_profile=None,
-                     paging_state=None, timeout=None, host=None, execute_as=None):
+    def create_response_future(query, parameters, trace, custom_payload, timeout, host):
         clock.sleep(0.01)
         return MockSchemaVersionFuture("a")
 
-    session.execute_async = Mock(side_effect=execute_async)
+    session._create_response_future = Mock(side_effect=create_response_future)
 
     assert session.wait_for_schema_agreement(wait_time=1)
-    assert [call.kwargs["host"] for call in session.execute_async.call_args_list] == hosts
+    assert [call.kwargs["host"] for call in session._create_response_future.call_args_list] == hosts
