@@ -75,6 +75,10 @@ Features
   it logs the generic shard mismatch warning instead. Either way that pool stops
   choosing source ports for a while. The option's documentation is expanded
   (DRIVER-389).
+* ``CREATE``, ``ALTER`` and ``DROP`` statements no longer wait about a second in
+  a cluster of several nodes. The session that changed the schema now asks each
+  node for its schema version, instead of waiting for the versions to appear in
+  ``system.peers`` of one node (#453).
 
 Bug Fixes
 ---------

@@ -427,6 +427,12 @@ class NoHostAvailable(Exception):
         self.errors = errors
 
 
+# For how long, in seconds, the client that changed the schema asks all the hosts
+# for their schema versions, before it waits for them to appear in system.peers.
+# It is never more than half of max_schema_agreement_wait, to leave time for that.
+_QUICK_SCHEMA_AGREEMENT_WAIT = 1.0
+
+
 class SchemaAgreementScope(str, Enum):
     """Scope selectors for :meth:`.Session.wait_for_schema_agreement`."""
 
@@ -5694,9 +5700,10 @@ class Session(object):
                     scope_label, schema_mismatches)
         return False
 
-    def _get_schema_mismatches_for_scope(self, deadline: float,
-                                         scope: SchemaAgreementScope) -> Optional[Dict[Any, Any]]:
-        hosts = self._get_schema_agreement_hosts(scope)
+    def _get_schema_mismatches_for_scope(self, deadline: float, scope: SchemaAgreementScope,
+                                         hosts: Optional[Tuple[Host, ...]] = None) -> Optional[Dict[Any, Any]]:
+        if hosts is None:
+            hosts = self._get_schema_agreement_hosts(scope)
         mismatches = defaultdict(list)
         errors = {}
         scope_label = 'local rack' if scope is SchemaAgreementScope.RACK else (
@@ -5713,6 +5720,10 @@ class Session(object):
 
         schema_version_futures = []
         for host in hosts:
+            if time.time() >= deadline:
+                # Sending a request waits if the connection is very busy.
+                errors[host.endpoint] = OperationTimedOut(last_host=host)
+                continue
             try:
                 schema_version_future = self._query_local_schema_version(host, query, deadline)
             except Exception as exc:
@@ -5748,6 +5759,40 @@ class Session(object):
         if errors:
             mismatches['unavailable'] = errors
         return dict(mismatches)
+
+    def _quickly_agree_on_schema(self, coordinator: Host) -> bool:
+        """
+        Check for a short time whether all the hosts have the same schema
+        version, by asking each of them for its own version.
+
+        After a schema change this is faster than reading the versions from
+        system.peers of one host, because that host learns the versions of the
+        others by gossip, which has a round only once a second.
+
+        Returns False if they don't agree yet, and also if we aren't connected
+        to all the hosts that may be up, or to the coordinator of the schema
+        change: without it, the others could agree on the old schema. Then the
+        caller needs to check in another way. This is also so if there is only
+        one host, because then that way is fast enough.
+        """
+        if len(self.cluster.metadata.all_hosts()) < 2:
+            return False
+        deadline = time.time() + min(_QUICK_SCHEMA_AGREEMENT_WAIT, self.cluster.max_schema_agreement_wait / 2)
+        delay = 0.01
+        while time.time() < deadline:
+            connected = self._get_schema_agreement_hosts(SchemaAgreementScope.CLUSTER)
+            if coordinator not in connected or any(host.is_up is not False and host not in connected
+                                                   for host in self.cluster.metadata.all_hosts()):
+                return False
+            # Ask exactly the hosts that we just checked.
+            mismatches = self._get_schema_mismatches_for_scope(deadline, SchemaAgreementScope.CLUSTER, connected)
+            if mismatches is None:
+                return True
+            if 'unavailable' in mismatches or None in mismatches:
+                return False
+            time.sleep(max(0.0, min(delay, deadline - time.time())))
+            delay *= 2
+        return False
 
     def _get_schema_agreement_hosts(self, scope: SchemaAgreementScope) -> Tuple[Host, ...]:
         if scope is SchemaAgreementScope.RACK:
@@ -7814,7 +7859,27 @@ def refresh_schema_and_set_result(control_conn, response_future, connection, **k
     try:
         log.debug("Refreshing schema in response to schema change. "
                   "%s", kwargs)
-        response_future.is_schema_agreed = control_conn._refresh_schema(connection, **kwargs)
+        # Only the client that changed the schema does this. The others, which
+        # get an event about the change, don't need to hurry, and if there are
+        # many of them, each should not send a request to every host.
+        max_wait = response_future.session.cluster.max_schema_agreement_wait
+        start = time.time()
+        try:
+            agreed = response_future.session._quickly_agree_on_schema(response_future.coordinator_host)
+        except Exception:
+            # Nothing is lost: the wait below doesn't depend on this.
+            log.debug("Failed to ask the hosts for their schema versions:", exc_info=True)
+            agreed = False
+        if agreed or max_wait <= 0:
+            remaining = 0  # Don't wait.
+        else:
+            remaining = max_wait - (time.time() - start)
+            if remaining <= 0:
+                log.debug("Skipping schema refresh due to lack of schema agreement")
+                response_future.is_schema_agreed = False
+                return
+        response_future.is_schema_agreed = control_conn._refresh_schema(
+            connection, schema_agreement_wait=remaining, **kwargs)
     except Exception:
         log.exception("Exception refreshing schema in response to schema change:")
         response_future.session.submit(control_conn.refresh_schema, **kwargs)

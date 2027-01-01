@@ -32,8 +32,9 @@ import uuid
 
 from cassandra import ConsistencyLevel, DriverException, Timeout, Unavailable, RequestExecutionException, ReadTimeout, WriteTimeout, CoordinationFailure, ReadFailure, WriteFailure, FunctionFailure, AlreadyExists,\
     InvalidRequest, Unauthorized, AuthenticationFailed, OperationTimedOut, UnsupportedOperation, RequestValidationException, ConfigurationException, ProtocolVersion
-from cassandra.cluster import _Scheduler, Session, Cluster, ResultSet, SchemaAgreementScope, ControlConnectionQueryFallback, default_lbp_factory, \
-    ExecutionProfile, ProfileManager, ResponseFuture, _ConfigMode, EXEC_PROFILE_DEFAULT, _NOT_SET
+from cassandra.cluster import _Scheduler, Session, Cluster, ControlConnection, ResultSet, SchemaAgreementScope, ControlConnectionQueryFallback, default_lbp_factory, \
+    ExecutionProfile, ProfileManager, ResponseFuture, _ConfigMode, EXEC_PROFILE_DEFAULT, \
+    _NOT_SET, refresh_schema_and_set_result
 from cassandra.connection import (Connection, ConnectionBusy, ConnectionException,
                                   DefaultEndPoint)
 from cassandra.protocol import OverloadedErrorMessage, ProtocolHandler
@@ -5786,6 +5787,131 @@ class SessionTest(unittest.TestCase):
 
         assert self._host_query_count(session, hosts[0]) == 0
         assert self._host_query_count(session, hosts[1]) == 1
+
+    @mock_session_pools
+    def test_quickly_agree_on_schema(self, *_):
+        # The second host gets the new schema only after the first check.
+        session, hosts, connections = self._new_schema_agreement_session(["b", "a"])
+        connections[hosts[1]].future_outcomes = ["a", "b"]
+
+        assert session._quickly_agree_on_schema(hosts[0])
+        for host in hosts:
+            assert self._host_query_count(session, host) == 2
+
+    @mock_session_pools
+    def test_quickly_agree_on_schema_gives_up(self, *_):
+        session, hosts, _ = self._new_schema_agreement_session(["b", "a"])
+        with patch('cassandra.cluster._QUICK_SCHEMA_AGREEMENT_WAIT', 0.1):
+            assert not session._quickly_agree_on_schema(hosts[0])
+        # The delay between the checks becomes longer.
+        assert 2 <= self._host_query_count(session, hosts[0]) <= 5
+
+    @mock_session_pools
+    def test_quickly_agree_on_schema_needs_all_hosts(self, *_):
+        # No host is asked if one that may be up, or the coordinator, can't be.
+        session, hosts, _ = self._new_schema_agreement_session(
+            ["a", "a", "a"], distances=[HostDistance.LOCAL, HostDistance.LOCAL, HostDistance.IGNORED])
+        assert not session._quickly_agree_on_schema(hosts[0])
+        hosts[2].set_down()
+        assert not session._quickly_agree_on_schema(hosts[2])
+        assert session._create_response_future.call_count == 0
+        assert session._quickly_agree_on_schema(hosts[0])
+
+    @mock_session_pools
+    def test_quickly_agree_on_schema_error(self, *_):
+        # It gives up immediately if a host fails or has no schema version.
+        for bad in (ConnectionException("no"), None):
+            with self.subTest(bad=bad):
+                session, hosts, _ = self._new_schema_agreement_session(["a", bad])
+                assert not session._quickly_agree_on_schema(hosts[0])
+                assert self._host_query_count(session, hosts[0]) == 1
+
+    def _refresh_after_schema_change(self, max_wait, quick, quick_duration=0.0):
+        """
+        Run refresh_schema_and_set_result() with a real ControlConnection, when
+        _quickly_agree_on_schema() takes quick_duration seconds and returns (or
+        raises) quick, and the nodes never agree according to system.peers.
+        Returns the response future, whether the schema was read, and for how
+        long system.peers was polled.
+        """
+        clock = self.FakeTime()
+        cluster = Mock(is_shutdown=False, max_schema_agreement_wait=max_wait)
+        control_conn = ControlConnection(cluster, 2.0, 0, 0, 0)
+        control_conn._time = clock
+        control_conn._get_peers_query = Mock(return_value="SELECT schema_version FROM system.peers")
+        control_conn._get_schema_mismatches = Mock(return_value={"a": ["host1"], "b": ["host2"]})
+        connection = Mock()
+        connection.wait_for_responses.return_value = (Mock(), Mock())
+        future = Mock()
+        future.session.cluster = cluster
+        def quickly_agree(coordinator):
+            assert coordinator is future.coordinator_host
+            clock.clock += quick_duration
+            if isinstance(quick, Exception):
+                raise quick
+            return quick
+        future.session._quickly_agree_on_schema.side_effect = quickly_agree
+        with patch('cassandra.cluster.time', new=clock):
+            refresh_schema_and_set_result(control_conn, future, connection, keyspace='ks')
+        future._set_final_result.assert_called_once_with(None)
+        future.session.submit.assert_not_called()
+        return future, cluster.metadata.refresh.called, clock.clock - quick_duration
+
+    def test_refresh_schema_after_schema_change(self):
+        # If the quick check succeeded, system.peers isn't read.
+        future, refreshed, polled = self._refresh_after_schema_change(10, True, 0.1)
+        assert future.is_schema_agreed is True
+        assert refreshed
+        assert polled == 0
+
+        # If it didn't, or failed in an unexpected way, system.peers is read,
+        # and the two together don't take more than max_schema_agreement_wait.
+        for quick in (False, ValueError("bad row")):
+            with self.subTest(quick=quick):
+                future, refreshed, polled = self._refresh_after_schema_change(10, quick, 1.0)
+                assert future.is_schema_agreed is False
+                assert not refreshed
+                assert polled == pytest.approx(9.0)
+
+    def test_refresh_schema_after_schema_change_no_time_left(self):
+        # No time left isn't the same as max_schema_agreement_wait = 0, which
+        # means not to wait for agreement and always read the schema.
+        future, refreshed, polled = self._refresh_after_schema_change(0.5, False, 2.0)
+        assert future.is_schema_agreed is False
+        assert not refreshed
+        assert polled == 0
+
+        future, refreshed, polled = self._refresh_after_schema_change(0, False)
+        assert future.is_schema_agreed is True
+        assert refreshed
+        assert polled == 0
+
+    @mock_session_pools
+    def test_quickly_agree_on_schema_single_host(self, *_):
+        session, hosts, _ = self._new_schema_agreement_session(["a"])
+        assert not session._quickly_agree_on_schema(hosts[0])
+        assert session._create_response_future.call_count == 0
+
+    @mock_session_pools
+    def test_quickly_agree_on_schema_busy_connections(self, *_):
+        # If sending the first request took too long, the others aren't sent.
+        session, hosts, _ = self._new_schema_agreement_session(["a", "a", "a"])
+        clock = self.FakeTime()
+        create = session._create_response_future.side_effect
+        def slow_create(*args, **kwargs):
+            clock.clock += 2
+            return create(*args, **kwargs)
+        session._create_response_future.side_effect = slow_create
+        with patch('cassandra.cluster.time', new=clock):
+            assert not session._quickly_agree_on_schema(hosts[0])
+        assert session._create_response_future.call_count == 1
+
+    @mock_session_pools
+    def test_quickly_agree_on_schema_disabled(self, *_):
+        session, hosts, _ = self._new_schema_agreement_session(["a", "a"])
+        session.cluster.max_schema_agreement_wait = 0
+        assert not session._quickly_agree_on_schema(hosts[0])
+        assert session._create_response_future.call_count == 0
 
     @mock_session_pools
     def test_wait_for_schema_agreement_ignores_session_settings(self, *_):
