@@ -58,7 +58,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/release/native_queue.py prepare --output "$RUNNER_TEMP/candidate"
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.candidate.outputs.release == 'true'
         with:
           name: release-candidate
@@ -105,7 +105,7 @@ jobs:
           python-version: '3.14'
       - name: Build candidate docs with a local tag and pinned tooling
         run: python3 "$RUNNER_TEMP/tools/stages.py" build-docs --candidate "$RUNNER_TEMP/candidate" --output "$RUNNER_TEMP/docs"
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-docs
           path: ${{ runner.temp }}/docs
@@ -177,7 +177,7 @@ jobs:
           enable-cache: false
       - name: Check every distribution's rendering and metadata
         run: uvx --from 'twine==6.2.0' twine check --strict "$RUNNER_TEMP"/validated/packages/*
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-validated
           path: ${{ runner.temp }}/validated
